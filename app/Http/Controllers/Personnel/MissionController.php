@@ -220,6 +220,8 @@ class MissionController extends Controller
             'lng' => $coordinates['lng'],
             'priority' => $concern?->severity === 'critical' ? 'high' : 'med',
             'status' => $statusValue,
+            'review_hold_at' => $mission->review_hold_at?->format('M d, Y g:i A'),
+            'review_request_pending' => (bool) $mission->review_hold_at,
             'assignment_acknowledged' => $assignmentAcknowledged,
             'due_date' => $mission->due_date ? $mission->due_date->format('M d, Y') : null,
             'is_overdue' => (bool) $mission->is_overdue,
@@ -242,6 +244,97 @@ class MissionController extends Controller
         return Inertia::render('Personnel/Missions/Show', [
             'mission' => $formattedMission,
         ]);
+    }
+
+    public function requestConcernReview(Request $request, string $id): RedirectResponse
+    {
+        $personnel = $this->getPersonnelRecord($request);
+        if (! $personnel) {
+            abort(403, 'Unauthorized personnel account context.');
+        }
+
+        $validated = $request->validate([
+            'kind' => ['required', 'in:unverified,suspected_false'],
+            'evidence' => ['required', 'string', 'min:20', 'max:2000', 'regex:/\S/'],
+        ]);
+        $barangayId = $request->user()->barangay_id;
+
+        $result = DB::transaction(function () use ($id, $personnel, $request, $validated, $barangayId) {
+            $mission = Mission::query()
+                ->where('barangay_id', $barangayId)
+                ->lockForUpdate()
+                ->findOrFail($id);
+            app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+
+            $isAssigned = DB::table('mission_personnel')
+                ->where('mission_id', $mission->id)
+                ->where('personnel_id', $personnel->id)
+                ->exists();
+            if (! $isAssigned) {
+                abort(403, 'Only assigned personnel may request an administrative review.');
+            }
+
+            $status = $mission->status instanceof \UnitEnum ? $mission->status->value : $mission->status;
+            if (in_array($status, ['verified', 'cancelled'], true)) {
+                return 'mission_closed';
+            }
+
+            $hasPendingRequest = DB::table('concern_review_requests')
+                ->where('mission_id', $mission->id)
+                ->where('status', 'pending')
+                ->exists();
+            if ($hasPendingRequest) {
+                return 'request_pending';
+            }
+
+            $reviewRequestId = (string) Str::uuid();
+            DB::table('concern_review_requests')->insert([
+                'id' => $reviewRequestId,
+                'mission_id' => $mission->id,
+                'concern_id' => $mission->concern_id,
+                'reported_by' => $request->user()->id,
+                'kind' => $validated['kind'],
+                'evidence' => trim($validated['evidence']),
+                'status' => 'pending',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $mission->update(['review_hold_at' => now()]);
+
+            Notification::notifyBarangayAdmins(
+                $barangayId,
+                'concern_review_requested',
+                'Mission paused for concern review',
+                'Assigned personnel requested an administrative review. The mission is on hold until an admin decides how to proceed.',
+                ['mission_id' => $mission->id, 'concern_id' => $mission->concern_id, 'review_request_id' => $reviewRequestId],
+            );
+
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $barangayId,
+                'actor_id' => $request->user()->id,
+                'action' => 'REQUEST_CONCERN_REVIEW',
+                'entity_type' => 'Mission',
+                'entity_id' => $mission->id,
+                'metadata' => json_encode([
+                    'review_request_id' => $reviewRequestId,
+                    'kind' => $validated['kind'],
+                    'evidence' => trim($validated['evidence']),
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+
+            return 'created';
+        });
+
+        if ($result === 'mission_closed') {
+            return back()->withErrors(['review' => 'A completed and verified or cancelled mission cannot be submitted for review.']);
+        }
+        if ($result === 'request_pending') {
+            return back()->withErrors(['review' => 'An administrative review is already pending for this mission.']);
+        }
+
+        return back()->with('success', 'Review requested. The mission is paused until an administrator responds.');
     }
 
     public function turnover(Request $request, string $id): RedirectResponse
@@ -280,6 +373,11 @@ class MissionController extends Controller
             }
 
             $missionStatus = $mission->status instanceof \UnitEnum ? $mission->status->value : $mission->status;
+                if ($mission->review_hold_at) {
+                    throw ValidationException::withMessages([
+                        'personnel_id' => 'This mission is on administrative review hold and cannot be turned over.',
+                    ]);
+                }
             if (in_array($missionStatus, ['completed', 'verified', 'cancelled'], true)) {
                 throw ValidationException::withMessages([
                     'personnel_id' => 'Closed missions cannot be turned over.',
@@ -395,6 +493,10 @@ class MissionController extends Controller
         })->findOrFail($id);
         app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
 
+        if ($mission->review_hold_at) {
+            return back()->withErrors(['status' => 'This mission is on administrative review hold.']);
+        }
+
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:acknowledged,in_progress'],
         ]);
@@ -432,6 +534,11 @@ class MissionController extends Controller
         }
 
         DB::transaction(function () use ($mission, $personnel, $request, $validated, $updateData, $currentStatus, $missionStatus) {
+            $lockedMission = Mission::query()->lockForUpdate()->findOrFail($mission->id);
+            if ($lockedMission->review_hold_at) {
+                throw ValidationException::withMessages(['status' => 'This mission is on administrative review hold.']);
+            }
+
             $mission->update($updateData);
 
             DB::table('mission_personnel')
@@ -460,6 +567,19 @@ class MissionController extends Controller
             );
         });
 
+        if ($currentStatus !== $missionStatus) {
+            $acknowledged = $missionStatus === 'acknowledged';
+            Notification::notifyBarangayAdmins(
+                $mission->barangay_id,
+                $acknowledged ? 'mission_acknowledged' : 'mission_started',
+                $acknowledged ? 'Mission acknowledged' : 'Field work started',
+                MissionRef::label($mission->id).($acknowledged
+                    ? ' was acknowledged by assigned personnel.'
+                    : ' is now in progress.'),
+                ['mission_id' => $mission->id],
+            );
+        }
+
         return back()->with('success', 'Mission status successfully updated!');
     }
 
@@ -475,6 +595,10 @@ class MissionController extends Controller
             $query->where('personnel.id', $personnel->id);
         })->findOrFail($id);
         app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+
+        if ($mission->review_hold_at) {
+            return back()->withErrors(['checklist' => 'This mission is on administrative review hold.']);
+        }
 
         $assignment = MissionAssignment::query()
             ->where('mission_id', $mission->id)
@@ -501,17 +625,27 @@ class MissionController extends Controller
             'item_id' => ['required', 'string', 'exists:mission_checklist_items,id'],
         ]);
 
-        $checklistItem = MissionChecklistItem::where('mission_id', $mission->id)
-            ->where('id', $validated['item_id'])
-            ->firstOrFail();
+        DB::transaction(function () use ($mission, $validated, $request): void {
+            $lockedMission = Mission::query()->lockForUpdate()->findOrFail($mission->id);
+            if ($lockedMission->review_hold_at) {
+                throw ValidationException::withMessages(['checklist' => 'This mission is on administrative review hold.']);
+            }
+            if (($lockedMission->status->value ?? $lockedMission->status) !== 'in_progress') {
+                throw ValidationException::withMessages(['checklist' => 'Start Field Work before updating the checklist.']);
+            }
 
-        $newState = ! $checklistItem->is_completed;
-
-        $checklistItem->update([
-            'is_completed' => $newState,
-            'completed_at' => $newState ? now() : null,
-            'completed_by' => $newState ? $request->user()->id : null,
-        ]);
+            $checklistItem = MissionChecklistItem::query()
+                ->where('mission_id', $lockedMission->id)
+                ->whereKey($validated['item_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            $newState = ! $checklistItem->is_completed;
+            $checklistItem->update([
+                'is_completed' => $newState,
+                'completed_at' => $newState ? now() : null,
+                'completed_by' => $newState ? $request->user()->id : null,
+            ]);
+        });
 
         return back();
     }
@@ -528,6 +662,10 @@ class MissionController extends Controller
             $query->where('personnel.id', $personnel->id);
         })->findOrFail($id);
         app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+
+        if ($mission->review_hold_at) {
+            abort(409, 'This mission is on administrative review hold.');
+        }
 
         $concern = $mission->concern;
 
@@ -558,6 +696,10 @@ class MissionController extends Controller
             $query->where('personnel.id', $personnel->id);
         })->findOrFail($id);
         app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+
+        if ($mission->review_hold_at) {
+            return back()->withErrors(['status' => 'This mission is on administrative review hold.']);
+        }
 
         $clientSubmissionId = $request->input('client_submission_id');
         if (is_string($clientSubmissionId) && Str::isUuid($clientSubmissionId)) {
@@ -620,6 +762,9 @@ class MissionController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
             app(DepartmentMissionAccess::class)->assertCanView($personnel, $lockedMission);
+            if ($lockedMission->review_hold_at) {
+                throw ValidationException::withMessages(['status' => 'This mission is on administrative review hold.']);
+            }
 
             $existingSubmission = MissionProof::where('client_submission_id', $validated['client_submission_id'])
                 ->where('mission_id', $lockedMission->id)
@@ -689,14 +834,13 @@ class MissionController extends Controller
                 ->with('success', 'Proof uploaded and mission completed.');
         }
 
-        Notification::create([
-            'user_id' => $mission->created_by,
-            'channel' => 'in_app',
-            'event_type' => 'proof_uploaded',
-            'title' => 'New Proof Uploaded',
-            'body' => 'Personnel has submitted proof for mission '.substr($mission->id, 0, 8).'.',
-            'payload' => ['mission_id' => $mission->id],
-        ]);
+        Notification::notifyBarangayAdmins(
+            $mission->barangay_id,
+            'proof_uploaded',
+            'New proof uploaded',
+            'Personnel submitted proof for '.MissionRef::label($mission->id).'.',
+            ['mission_id' => $mission->id, 'concern_id' => $mission->concern_id],
+        );
 
         return redirect()
             ->route('personnel.missions.index')

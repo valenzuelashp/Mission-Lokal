@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { SessionAwayTimer } from '@/Lib/sessionAwayTimer';
 import SessionPinKeypad from '@/Components/shared/SessionPinKeypad';
+import OtpInput from '@/Components/shared/OtpInput';
 
 type SecurityState = { locked: boolean; needs_pin: boolean; version?: number; grace_seconds?: number; away_remaining_seconds?: number | null; context?: string };
 export type SessionSecurityAuth = { user?: { id: string; first_name?: string; role?: string }; session_security?: SecurityState | null };
@@ -16,20 +17,17 @@ type SecretFieldProps = {
     visible: boolean;
     onToggle: () => void;
     autoFocus?: boolean;
-    pin?: boolean;
 };
 
-function SecretField({ name, label, revealLabel, value, onChange, visible, onToggle, autoFocus = false, pin = false }: SecretFieldProps) {
+function SecretField({ name, label, revealLabel, value, onChange, visible, onToggle, autoFocus = false }: SecretFieldProps) {
     const id = `session-${name}`;
     const toggleLabel = `${visible ? 'Hide' : 'Show'} ${revealLabel}`;
     return <div>
         <label htmlFor={id} className="block text-sm font-medium">{label}</label>
         <div className="relative mt-1">
-            <input id={id} name={name} autoFocus={autoFocus} type={visible ? 'text' : 'password'}
-                autoComplete={pin ? 'off' : 'current-password'} inputMode={pin ? 'numeric' : undefined}
-                pattern={pin ? '[0-9]{6}' : undefined} minLength={pin ? 6 : undefined} maxLength={pin ? 6 : undefined}
-                required value={value} onChange={event => onChange(pin ? event.target.value.replace(/\D/g, '') : event.target.value)}
-                className={`block w-full rounded-xl border border-slate-300 bg-white p-3 pr-12 text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 ${pin ? 'text-center text-xl tracking-[0.4em]' : ''}`} />
+            <input id={id} name={name} autoFocus={autoFocus} type={visible ? 'text' : 'password'} autoComplete="current-password"
+                required value={value} onChange={event => onChange(event.target.value)}
+                className="block w-full rounded-xl border border-slate-300 bg-white p-3 pr-12 text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100" />
             <button type="button" onClick={onToggle} aria-label={toggleLabel} title={toggleLabel} aria-controls={id} aria-pressed={visible}
                 className="absolute inset-y-0 right-1 flex w-10 items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
                 {visible ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
@@ -43,13 +41,17 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
     const sessionContext = auth?.session_security?.context ?? 'legacy';
     const sessionKey = `${auth?.user?.id ?? 'guest'}:${sessionContext}`;
     const storageKey = `mission-session-lock:${sessionKey}`;
+    const persistentLockKey = `mission-session-lock-persistent:${sessionKey}`;
+    const departureKey = `mission-session-departure:${sessionKey}`;
+    const transitionKey = `mission-session-transition:${sessionKey}`;
     const awayKey = `mission-session-away:${sessionKey}`;
     const graceMs = Math.max(0, auth?.session_security?.grace_seconds ?? 120) * 1000;
     const [locked, setLocked] = useState(() => {
+        localStorage.removeItem(departureKey);
         const departure = localStorage.getItem(awayKey);
         const expired = departure !== null && departure.trim() !== '' && Number.isFinite(Number(departure))
             && Number(departure) >= 0 && Date.now() - Number(departure) >= graceMs;
-        return enabled && (lockPage || Boolean(auth?.session_security?.locked) || sessionStorage.getItem(storageKey) === 'locked' || expired);
+        return enabled && (lockPage || Boolean(auth?.session_security?.locked) || sessionStorage.getItem(storageKey) === 'locked' || localStorage.getItem(persistentLockKey) === 'locked' || expired);
     });
     const [needsPin, setNeedsPin] = useState(Boolean(auth?.session_security?.needs_pin));
     const [resetPin, setResetPin] = useState(false);
@@ -58,7 +60,6 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
     const [password, setPassword] = useState('');
     const [passwordVisible, setPasswordVisible] = useState(false);
     const [pinVisible, setPinVisible] = useState(false);
-    const [confirmationVisible, setConfirmationVisible] = useState(false);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const content = useRef<HTMLDivElement>(null);
@@ -79,13 +80,15 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
     const clearSecrets = () => {
         refocusPin.current = false;
         setPassword(''); setPin(''); setConfirmation('');
-        setPasswordVisible(false); setPinVisible(false); setConfirmationVisible(false);
+        setPasswordVisible(false); setPinVisible(false);
     };
 
     const revoke = (login?: string) => {
         if (leaving.current) return;
         leaving.current = true;
         sessionStorage.removeItem(storageKey);
+        localStorage.removeItem(persistentLockKey);
+        localStorage.removeItem(departureKey);
         awayTimerRef.current?.clear();
         window.location.replace(login || (auth?.user?.role === 'resident' ? '/login' : '/admin-personnel/login'));
     };
@@ -97,9 +100,10 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
         if (serverState.locked) {
             localLocked.current = true;
             sessionStorage.setItem(storageKey, 'locked');
+            localStorage.setItem(persistentLockKey, 'locked');
             setLocked(true);
         }
-    }, [enabled, serverState?.locked, serverState?.needs_pin, serverState?.version, storageKey]);
+    }, [enabled, serverState?.locked, serverState?.needs_pin, serverState?.version, storageKey, persistentLockKey]);
 
     useLayoutEffect(() => {
         if (content.current) content.current.inert = covered;
@@ -129,11 +133,14 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
         let checkingStatus = false;
         let presenceRequest = Promise.resolve();
         let resumePending = false;
+        sessionStorage.removeItem(transitionKey);
         const isActive = () => !document.hidden && document.hasFocus();
         const cover = (clearInputs = false) => {
             const newlyLocked = !localLocked.current;
             localLocked.current = true;
             sessionStorage.setItem(storageKey, 'locked');
+            localStorage.setItem(persistentLockKey, 'locked');
+            localStorage.removeItem(departureKey);
             if (mounted) {
                 setLocked(true);
                 // A repeated status/stream update must not erase a form already being filled.
@@ -202,7 +209,7 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
             } finally { checkingStatus = false; }
         };
         const onAway = () => {
-            setPasswordVisible(false); setPinVisible(false); setConfirmationVisible(false);
+            setPasswordVisible(false); setPinVisible(false);
             if (awayTimer.start()) queuePresence('away');
         };
         const onReturn = () => {
@@ -216,10 +223,18 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
             if (event.key === 'mission-session-lock-event' && event.newValue?.startsWith(`${sessionKey}:`)) { cover(true); void check(); }
         };
         const lockImmediately = () => { awayTimer.dispose(); sendLock(); broadcastLock(); };
+        const markTabDeparture = () => {
+            if (sessionStorage.getItem(transitionKey) === 'continue') {
+                sessionStorage.removeItem(transitionKey);
+                return;
+            }
+            onAway();
+        };
         const onBlocked = () => { cover(); void check(); };
         const onRevoked = () => revoke();
         document.addEventListener('visibilitychange', visibility);
         window.addEventListener('blur', onAway);
+        window.addEventListener('pagehide', markTabDeparture);
         window.addEventListener('focus', onReturn);
         window.addEventListener('online', onReturn);
         window.addEventListener('pageshow', onReturn);
@@ -242,6 +257,7 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
             stream.current?.close(); stream.current = null;
             document.removeEventListener('visibilitychange', visibility);
             window.removeEventListener('blur', onAway);
+            window.removeEventListener('pagehide', markTabDeparture);
             window.removeEventListener('focus', onReturn);
             window.removeEventListener('online', onReturn);
             window.removeEventListener('pageshow', onReturn);
@@ -250,7 +266,7 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
             window.removeEventListener('session-revoked', onRevoked);
             window.removeEventListener('session-lock-request', lockImmediately);
         };
-    }, [enabled, sessionKey, graceMs, lockPage]);
+    }, [enabled, sessionKey, graceMs, lockPage, transitionKey]);
 
     const submit = async (event?: FormEvent, enteredPin = pin) => {
         event?.preventDefault();
@@ -270,10 +286,15 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
                 return;
             }
             sessionStorage.removeItem(storageKey);
+            localStorage.removeItem(persistentLockKey);
+            localStorage.removeItem(departureKey);
             awayTimerRef.current?.clear();
             localLocked.current = false;
             clearSecrets(); setLocked(false); setNeedsPin(false); setResetPin(false);
-            if (lockPage) window.location.replace(data.return_url || '/');
+            if (lockPage) {
+                sessionStorage.setItem(transitionKey, 'continue');
+                window.location.replace(data.return_url || '/');
+            }
         } catch (exception: any) {
             if (exception.response?.status === 401) revoke(exception.response.data?.login_url);
             const errors = exception.response?.data?.errors;
@@ -315,9 +336,9 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
                 <form onSubmit={submit} aria-busy={busy} className="mt-6 space-y-4">
                     {(needsPin || resetPin) && <SecretField name="current_password" label="Current password" revealLabel="current password" autoFocus value={password} onChange={setPassword} visible={passwordVisible} onToggle={() => setPasswordVisible(!passwordVisible)} />}
                     {needsPin || resetPin
-                        ? <SecretField name="pin" label="New six-digit PIN" revealLabel="PIN" pin value={pin} onChange={setPin} visible={pinVisible} onToggle={() => setPinVisible(!pinVisible)} />
+                        ? <OtpInput label="New six-digit PIN" value={pin} onChange={setPin} type="password" autoComplete="off" />
                         : <SessionPinKeypad value={pin} onChange={changeUnlockPin} visible={pinVisible} onToggle={() => setPinVisible(!pinVisible)} disabled={busy} invalid={Boolean(error)} />}
-                    {(needsPin || resetPin) && <SecretField name="pin_confirmation" label="Confirm PIN" revealLabel="PIN confirmation" pin value={confirmation} onChange={setConfirmation} visible={confirmationVisible} onToggle={() => setConfirmationVisible(!confirmationVisible)} />}
+                    {(needsPin || resetPin) && <OtpInput label="Confirm six-digit PIN" value={confirmation} onChange={setConfirmation} type="password" autoComplete="off" />}
                     {error && <p id="session-pin-error" role="alert" className="text-center text-sm text-red-700">{error}</p>}
                     <button disabled={busy || (!needsPin && !resetPin && pin.length !== 6)} className="w-full rounded-xl bg-blue-700 p-3 font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 disabled:cursor-default disabled:opacity-50">{busy ? 'Verifying…' : needsPin || resetPin ? 'Save PIN and continue' : 'Unlock'}</button>
                     {!needsPin && <button type="button" disabled={busy} onClick={() => { setResetPin(!resetPin); setError(''); clearSecrets(); }} className="block w-full text-sm font-medium text-blue-700 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200">{resetPin ? 'Use my PIN' : 'Forgot or change PIN?'}</button>}
@@ -325,7 +346,7 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
                 <button type="button" disabled={busy} onClick={() => axios.post('/logout').then(() => revoke()).catch(() => revoke())} className="mt-4 w-full text-sm text-slate-500 hover:text-slate-800">Sign out</button>
                 <div className="mt-6 border-t border-slate-100 pt-4 text-center">
                     <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500"><ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />Your session stays secure. Your work stays here.</p>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-400">{graceMs > 0 ? `PIN required after ${Math.ceil(graceMs / 60000)} ${graceMs <= 60000 ? 'minute' : 'minutes'} away.` : 'PIN required when you leave this tab.'}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400">{graceMs > 0 ? `PIN required when you reopen after closing this tab, or after ${Math.ceil(graceMs / 60000)} ${graceMs <= 60000 ? 'minute' : 'minutes'} away.` : 'PIN required when you leave this tab.'}</p>
                 </div>
             </div>
         </div>}

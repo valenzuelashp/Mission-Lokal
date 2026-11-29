@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Images, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageOff, Images, Plus, X } from 'lucide-react';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 
 type Props = {
@@ -12,6 +12,7 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
     const photoUrls = images ?? [];
     const [galleryOpen, setGalleryOpen] = useState(false);
     const [zoomedIndex, setZoomedIndex] = useState<number | null>(null);
+    const [unavailableImages, setUnavailableImages] = useState<Set<string>>(() => new Set());
     const previewImages = photoUrls.slice(0, 3);
 
     useEffect(() => {
@@ -53,6 +54,16 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
         setZoomedIndex((index) => index === null ? null : (index + direction + photoUrls.length) % photoUrls.length);
     };
 
+    const markImageUnavailable = (image: string) => {
+        setUnavailableImages((current) => new Set(current).add(image));
+    };
+    const unavailableImage = (className: string) => (
+        <div role="img" aria-label="Photo unavailable" className={`flex flex-col items-center justify-center gap-2 text-center text-xs font-semibold ${theme.textMuted} ${className}`}>
+            <ImageOff className="h-6 w-6" aria-hidden="true" />
+            <span>Photo unavailable</span>
+        </div>
+    );
+
     const gridColumns = previewImages.length === 1
         ? 'grid-cols-1'
         : previewImages.length === 2
@@ -76,12 +87,15 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
                                 : `View photo ${index + 1} of ${photoUrls.length}`}
                             className={`group relative aspect-[4/3] overflow-hidden rounded-2xl border ${theme.cardBorder} ${theme.inputBg} focus-visible:outline-none focus-visible:ring-2 ${theme.focusRing}`}
                         >
-                            <img
-                                src={image}
-                                alt={`${title}, photo ${index + 1}`}
-                                loading="lazy"
-                                className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
-                            />
+                            {unavailableImages.has(image) ? unavailableImage('absolute inset-0 p-3') : (
+                                <img
+                                    src={image}
+                                    alt={`${title}, photo ${index + 1}`}
+                                    loading="lazy"
+                                    onError={() => markImageUnavailable(image)}
+                                    className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+                                />
+                            )}
                             {isLastPreview && remaining > 0 && (
                                 <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-slate-950/65 text-base font-black text-white">
                                     <Plus className="h-5 w-5" />{remaining}
@@ -147,12 +161,15 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
                                             aria-label={`Zoom photo ${index + 1}`}
                                             className={`group relative aspect-[4/3] overflow-hidden rounded-2xl border ${theme.cardBorder} ${theme.inputBg} focus-visible:outline-none focus-visible:ring-2 ${theme.focusRing}`}
                                         >
-                                            <img
-                                                src={image}
-                                                alt={`${title}, photo ${index + 1}`}
-                                                loading="lazy"
-                                                className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
-                                            />
+                                            {unavailableImages.has(image) ? unavailableImage('absolute inset-0 p-3') : (
+                                                <img
+                                                    src={image}
+                                                    alt={`${title}, photo ${index + 1}`}
+                                                    loading="lazy"
+                                                    onError={() => markImageUnavailable(image)}
+                                                    className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+                                                />
+                                            )}
                                             <span className={`absolute bottom-2 right-2 rounded-lg px-2 py-1 text-[10px] font-black ${theme.cardBg} ${theme.textMain}`}>
                                                 {index + 1}
                                             </span>
@@ -171,15 +188,18 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
                                     <ChevronLeft className="h-5 w-5" />
                                 </button>
                                 <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-2xl bg-slate-950/5 p-2 sm:p-4">
-                                    <img
-                                        src={photoUrls[zoomedIndex]}
-                                        alt={`${title}, photo ${zoomedIndex + 1}`}
-                                        className="h-auto w-auto max-h-full max-w-full object-contain"
-                                        style={{
-                                            maxHeight: 'calc(100dvh - 12rem)',
-                                            maxWidth: 'calc(100vw - 7rem)',
-                                        }}
-                                    />
+                                    {unavailableImages.has(photoUrls[zoomedIndex]) ? unavailableImage('min-h-0 min-w-0 flex-1') : (
+                                        <img
+                                            src={photoUrls[zoomedIndex]}
+                                            alt={`${title}, photo ${zoomedIndex + 1}`}
+                                            onError={() => markImageUnavailable(photoUrls[zoomedIndex])}
+                                            className="h-auto w-auto max-h-full max-w-full object-contain"
+                                            style={{
+                                                maxHeight: 'calc(100dvh - 12rem)',
+                                                maxWidth: 'calc(100vw - 7rem)',
+                                            }}
+                                        />
+                                    )}
                                 </div>
                                 <button
                                     type="button"

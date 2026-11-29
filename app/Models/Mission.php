@@ -30,6 +30,7 @@ class Mission extends Model
         'completed_at',
         'verified_at',
         'verified_by',
+        'review_hold_at',
         'closed_summary',
         'created_by',
     ];
@@ -44,6 +45,7 @@ class Mission extends Model
             'acknowledged_at' => 'datetime',
             'completed_at' => 'datetime',
             'verified_at' => 'datetime',
+            'review_hold_at' => 'datetime',
         ];
     }
 

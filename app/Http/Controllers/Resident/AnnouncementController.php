@@ -6,6 +6,7 @@ use App\Enums\AnnouncementKind;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\AnnouncementVolunteer;
+use App\Models\Notification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -128,6 +129,13 @@ class AnnouncementController extends Controller
 
         if ($existing) {
             $existing->delete();
+            Notification::notifyBarangayAdmins(
+                $announcement->barangay_id,
+                'announcement_volunteer_left',
+                'Resident left a volunteer call',
+                'A resident withdrew from the volunteer call: '.$announcement->title,
+                ['announcement_id' => $announcement->id],
+            );
 
             return back()->with('success', 'You left this volunteer call.');
         }
@@ -136,6 +144,13 @@ class AnnouncementController extends Controller
             'announcement_id' => $announcement->id,
             'user_id' => $user->id,
         ]);
+        Notification::notifyBarangayAdmins(
+            $announcement->barangay_id,
+            'announcement_volunteer_joined',
+            'Resident joined a volunteer call',
+            'A resident signed up for the volunteer call: '.$announcement->title,
+            ['announcement_id' => $announcement->id],
+        );
 
         return back()->with('success', 'You are on the volunteer list. Salamat!');
     }

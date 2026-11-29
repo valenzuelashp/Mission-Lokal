@@ -53,6 +53,8 @@ class User extends Authenticatable
         'session_locked_at',
         'session_lock_version',
         'session_away_at',
+        'suspension_reason',
+        'suspended_by',
     ];
 
     protected function casts(): array
@@ -67,6 +69,7 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'last_login_at' => 'datetime',
             'birthday' => 'date',
+            'suspended_at' => 'datetime',
             'session_locked_at' => 'datetime',
             'session_away_at' => 'datetime',
         ];
@@ -118,6 +121,11 @@ class User extends Authenticatable
         }
 
         return Carbon::parse($this->birthday)->age < 18;
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->suspended_at !== null;
     }
 
     public function needsPasswordSetup(): bool

@@ -181,14 +181,19 @@ class ComprehensiveSystemSeeder extends Seeder
         ];
 
         foreach ($playbooks as $p) {
-            CategoryPlaybook::updateOrCreate(['id' => $p['id']], [
+            $playbook = CategoryPlaybook::firstOrNew([
                 'subcategory_id' => $p['subcategory_id'],
                 'title' => $p['title'],
+            ]);
+            if (! $playbook->exists) {
+                $playbook->id = $p['id'];
+            }
+            $playbook->fill([
                 'steps_template' => $p['steps_template'],
                 'default_duration_hours' => $p['default_duration_hours'],
                 'default_due_days' => $p['default_due_days'],
                 'is_active' => true,
-            ]);
+            ])->save();
         }
 
         // =========================================================================
@@ -327,8 +332,11 @@ class ComprehensiveSystemSeeder extends Seeder
         $createdPersonnelIds = [];
 
         foreach ($personnelUsers as $pu) {
-            $u = User::updateOrCreate(['account_id' => $pu['account_id']], [
-                'id' => $pu['id'],
+            $u = User::firstOrNew(['account_id' => $pu['account_id']]);
+            if (! $u->exists) {
+                $u->id = $pu['id'];
+            }
+            $u->fill([
                 'barangay_id' => $tambo->id,
                 'role' => UserRole::Personnel,
                 'is_view_only' => false,
@@ -340,10 +348,9 @@ class ComprehensiveSystemSeeder extends Seeder
                 'mobile' => $pu['mobile'],
                 'password' => Hash::make('password'),
                 'is_active' => true,
-            ]);
+            ])->save();
 
             $pProfile = Personnel::updateOrCreate(['user_id' => $u->id], [
-                'id' => (string) Str::uuid(),
                 'birthday' => $pu['birthday'],
                 'role' => $pu['role'],
                 'department' => PersonnelRole::from($pu['role'])->department(),
@@ -420,8 +427,11 @@ class ComprehensiveSystemSeeder extends Seeder
         $residentObjects = [];
 
         foreach ($residentUsers as $ru) {
-            $u = User::updateOrCreate(['account_id' => $ru['account_id']], [
-                'id' => $ru['id'],
+            $u = User::firstOrNew(['account_id' => $ru['account_id']]);
+            if (! $u->exists) {
+                $u->id = $ru['id'];
+            }
+            $u->fill([
                 'barangay_id' => $tambo->id,
                 'role' => UserRole::Resident,
                 'is_view_only' => false,
@@ -433,7 +443,7 @@ class ComprehensiveSystemSeeder extends Seeder
                 'mobile' => $ru['mobile'],
                 'password' => Hash::make('password'),
                 'is_active' => true,
-            ]);
+            ])->save();
 
             ResidentProfile::updateOrCreate(['user_id' => $u->id], [
                 'civic_xp' => 50,
@@ -494,6 +504,7 @@ class ComprehensiveSystemSeeder extends Seeder
             'category_id' => $categoryIds['INFRA'],
             'subcategory_id' => 1,
             'visibility' => 'public',
+            'scope_status' => 'in_scope',
             'severity' => 'critical',
             'severity_confirmed' => 1,
             'status' => ConcernStatus::Active,
@@ -520,6 +531,7 @@ class ComprehensiveSystemSeeder extends Seeder
             'category_id' => $categoryIds['INFRA'],
             'subcategory_id' => 1,
             'visibility' => 'public',
+            'scope_status' => 'in_scope',
             'severity' => 'high',
             'severity_confirmed' => 1,
             'status' => ConcernStatus::Resolved,
@@ -547,6 +559,7 @@ class ComprehensiveSystemSeeder extends Seeder
             'category_id' => $categoryIds['WASTE'],
             'subcategory_id' => 2,
             'visibility' => 'public',
+            'scope_status' => 'in_scope',
             'severity' => 'high',
             'severity_confirmed' => 0,
             'status' => ConcernStatus::AiProcessed,

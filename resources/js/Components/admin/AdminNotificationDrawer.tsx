@@ -1,10 +1,11 @@
 import { router } from '@inertiajs/react';
-import { Bell, CheckSquare, ClipboardList, FileText, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Bell, CheckCheck, CheckSquare, ClipboardList, FileText, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/Lib/utils';
 
 type AdminNotification = {
     id: string;
+    event_type: string;
     title: string;
     body: string;
     sent_at: string;
@@ -12,12 +13,12 @@ type AdminNotification = {
     concern_id: string | null;
     mission_id: string | null;
     registration_id?: string | null;
+    announcement_id?: string | null;
 };
 
 type Props = {
     open: boolean;
     onClose: () => void;
-    onLoaded?: () => void;
 };
 
 function destination(notification: AdminNotification): string | null {
@@ -29,6 +30,9 @@ function destination(notification: AdminNotification): string | null {
     }
     if (notification.registration_id) {
         return `/admin/verifications/${notification.registration_id}`;
+    }
+    if (notification.announcement_id) {
+        return `/admin/announcements/${notification.announcement_id}/edit`;
     }
 
     return null;
@@ -55,12 +59,10 @@ function NotificationIcon({ notification, unread }: { notification: AdminNotific
     );
 }
 
-export default function AdminNotificationDrawer({ open, onClose, onLoaded }: Props) {
+export default function AdminNotificationDrawer({ open, onClose }: Props) {
     const [items, setItems] = useState<AdminNotification[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const onLoadedRef = useRef(onLoaded);
-    onLoadedRef.current = onLoaded;
 
     useEffect(() => {
         if (!open) {
@@ -103,7 +105,6 @@ export default function AdminNotificationDrawer({ open, onClose, onLoaded }: Pro
             })
             .then((data) => {
                 setItems(data.notifications ?? []);
-                onLoadedRef.current?.();
             })
             .catch((loadError: unknown) => {
                 if (loadError instanceof DOMException && loadError.name === 'AbortError') {
@@ -125,6 +126,14 @@ export default function AdminNotificationDrawer({ open, onClose, onLoaded }: Pro
         return null;
     }
 
+    const unreadCount = items.filter((notification) => !notification.read).length;
+    const markAllRead = () => {
+        router.post('/admin/notifications/read-all', {}, {
+            preserveScroll: true,
+            onSuccess: () => setItems((current) => current.map((notification) => ({ ...notification, read: true }))),
+        });
+    };
+
     return (
         <div className="fixed inset-0 z-[70]">
             <button
@@ -140,22 +149,34 @@ export default function AdminNotificationDrawer({ open, onClose, onLoaded }: Pro
                 className="absolute inset-y-0 right-0 flex w-[min(24rem,92vw)] flex-col border-l border-slate-200 bg-white shadow-2xl"
             >
                 <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
-                    <div>
+                    <div className="min-w-0 flex-1">
                         <h2 id="admin-notification-title" className="text-sm font-black text-slate-900">
                             Notifications
                         </h2>
                         <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                            Escalations, proof uploads, and verification alerts.
+                            {items.length} total · {unreadCount} unread
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
-                        aria-label="Close"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={markAllRead}
+                            disabled={unreadCount === 0 || loading}
+                            className="flex h-9 items-center gap-1 rounded-xl px-2 text-[10px] font-bold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            aria-label="Mark all notifications as read"
+                        >
+                            <CheckCheck className="h-4 w-4" />
+                            <span className="hidden sm:inline">Mark read</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+                            aria-label="Close"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-3 py-3">

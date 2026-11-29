@@ -27,6 +27,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::get('/map', [MapController::class, 'index'])->name('map.index');
 
     Route::get('/reports/dilg', [DilgReportController::class, 'index'])->name('reports.dilg');
@@ -49,6 +50,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::post('/reports/{id}/confirm-ai-verdict', [ReportController::class, 'confirmAiVerdict'])->name('reports.confirm-ai-verdict');
     Route::post('/reports/{id}/merge', [ReportController::class, 'mergeDuplicate'])->name('reports.merge');
     Route::post('/reports/{id}/reject', [ReportController::class, 'rejectConcern'])->name('reports.reject');
+    Route::post('/reports/{concern}/archive', [ReportController::class, 'archive'])->name('reports.archive');
+    Route::post('/reports/{concern}/withdrawal/{withdrawalRequest}/resolve', [ReportController::class, 'resolveWithdrawalRequest'])->name('reports.withdrawal.resolve');
+    Route::post('/reports/{concern}/appeal/resolve', [ReportController::class, 'resolveFalseSpamAppeal'])->name('reports.appeal.resolve');
     Route::post('/reports/{id}/escalate', [ReportController::class, 'createMission'])->name('reports.escalate');
 
     Route::get('/missions', [MissionController::class, 'index'])->name('missions.index');
@@ -58,6 +62,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::post('/missions/{mission}/personnel', [MissionController::class, 'addPersonnel'])->name('missions.personnel.add');
     Route::post('/missions/{mission}/personnel/{personnel}/resend-sms', [MissionController::class, 'resendAssignmentSms'])->name('missions.personnel.resend-sms');
     Route::post('/missions/{mission}/verify', [MissionController::class, 'verifyMission'])->name('missions.verify');
+    Route::post('/missions/{mission}/review-requests/{reviewRequest}/resolve', [MissionController::class, 'resolveConcernReviewRequest'])->name('missions.review-requests.resolve');
     Route::post('/missions/{mission}/resolution-post', [MissionController::class, 'publishResolutionPost'])->name('missions.resolution-post.publish');
 
     Route::get('/departments', [AdminPersonnelController::class, 'departments'])->name('departments.index');
@@ -91,7 +96,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::post('/residents/import-csv', [ResidentController::class, 'importCsv'])->name('residents.import-csv');
     Route::get('/residents/{user}', [ResidentController::class, 'show'])->name('residents.show');
     Route::put('/residents/{user}', [ResidentController::class, 'update'])->name('residents.update');
-    Route::post('/residents/{user}/flag', [ResidentController::class, 'flag'])->name('residents.flag');
+    Route::post('/residents/{user}/suspend', [ResidentController::class, 'suspend'])->name('residents.suspend');
+    Route::post('/residents/{user}/reinstate', [ResidentController::class, 'reinstate'])->name('residents.reinstate');
     Route::post('/residents/{user}/message', [ResidentController::class, 'message'])->name('residents.message');
     Route::post('/residents/{user}/documents', [ResidentController::class, 'uploadDocument'])->name('residents.documents.upload');
 

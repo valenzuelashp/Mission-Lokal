@@ -8,6 +8,7 @@ use App\Enums\PersonnelShift;
 use App\Models\Department;
 use App\Models\Personnel;
 use App\Models\User;
+use App\Models\Notification;
 use App\Services\LocalIdentifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -321,6 +322,16 @@ class PersonnelController extends Controller
                 'ip_address' => $request->ip(),
                 'created_at' => now(),
             ]);
+
+            Notification::create([
+                'user_id' => $user->id,
+                'channel' => 'in_app',
+                'event_type' => 'personnel_account_created',
+                'title' => 'Personnel account created',
+                'body' => "Your personnel account is active in {$validated['department']} as {$validated['role']}.",
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
         });
 
         return back()->with('success', 'Personnel account successfully created!');
@@ -357,6 +368,8 @@ class PersonnelController extends Controller
             return back()->withErrors(['role' => "Reassign or close this personnel member's active missions before changing their role."]);
         }
 
+        $assignmentChanged = $personnel->role !== $validated['role']
+            || $personnel->department !== $validated['department'];
         $personnel->update([
             'role' => $validated['role'],
             'department' => $validated['department'],
@@ -365,6 +378,18 @@ class PersonnelController extends Controller
                     ? $personnel->shift
                     : null,
         ]);
+
+        if ($assignmentChanged) {
+            Notification::create([
+                'user_id' => $personnel->user_id,
+                'channel' => 'in_app',
+                'event_type' => 'personnel_assignment_updated',
+                'title' => 'Personnel role updated',
+                'body' => "Your role is now {$validated['role']} in {$validated['department']}.",
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+        }
 
         return back()->with('success', 'Personnel role updated successfully.');
     }
@@ -411,6 +436,10 @@ class PersonnelController extends Controller
             ]);
         }
 
+        $previousRole = $personnel->role;
+        $previousDepartment = $personnel->department;
+        $wasActive = (bool) $personnel->is_active;
+
         DB::transaction(function () use ($personnel, $validated, $shift) {
             Department::firstOrCreate([
                 'barangay_id' => $personnel->user->barangay_id,
@@ -431,6 +460,29 @@ class PersonnelController extends Controller
                 'is_active' => $validated['status'] === 'active',
             ]);
         });
+
+        if (
+            $previousRole !== $personnel->role
+            || $previousDepartment !== $personnel->department
+            || $wasActive !== (bool) $personnel->is_active
+        ) {
+            $eventType = $wasActive !== (bool) $personnel->is_active
+                ? ((bool) $personnel->is_active ? 'personnel_account_activated' : 'personnel_account_deactivated')
+                : 'personnel_assignment_updated';
+            Notification::create([
+                'user_id' => $personnel->user_id,
+                'channel' => 'in_app',
+                'event_type' => $eventType,
+                'title' => 'Personnel account updated',
+                'body' => $eventType === 'personnel_assignment_updated'
+                    ? "Your assignment is now {$validated['role']} in {$validated['department']}."
+                    : ((bool) $personnel->is_active
+                        ? 'Your personnel account has been reactivated.'
+                        : 'Your personnel account has been deactivated. Contact your administrator if you need more information.'),
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+        }
 
         return back()->with('success', 'Personnel information updated successfully.');
     }

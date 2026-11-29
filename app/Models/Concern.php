@@ -60,6 +60,7 @@ class Concern extends Model
         'closed_summary',
         'original_category_id', 'category_realignment_reason', 'routed_department', 'routed_roles',
         'scope_status', 'scope_reason', 'is_vawc', 'content_revision',
+        'archived_at', 'archive_reason',
     ];
 
     protected function casts(): array
@@ -74,6 +75,7 @@ class Concern extends Model
             'ai_processed_at' => 'datetime',
             'staff_reviewed_at' => 'datetime',
             'incident_occurred_at' => 'datetime',
+            'archived_at' => 'datetime',
             'intake_reporter_name' => 'encrypted',
             'intake_reporter_phone' => 'encrypted',
             'intake_reporter_address' => 'encrypted',
@@ -138,6 +140,7 @@ class Concern extends Model
     public function scopePubliclyDiscoverable(Builder $query): Builder
     {
         return $query
+            ->whereNull('archived_at')
             ->where('visibility', 'public')
             ->where('scope_status', 'in_scope')
             ->whereNotIn('status', ['submitted', 'rejected', 'spam'])
@@ -276,6 +279,11 @@ class Concern extends Model
         return $this->hasMany(ConcernClarification::class)->orderBy('created_at')->orderBy('id');
     }
 
+    public function withdrawalRequests(): HasMany
+    {
+        return $this->hasMany(ConcernWithdrawalRequest::class, 'concern_id')->latest();
+    }
+
     public function isAwaitingStaffDecision(): bool
     {
         return in_array($this->status?->value, ['submitted', 'ai_processed', 'under_review'], true);
@@ -314,6 +322,10 @@ class Concern extends Model
             abort(403, 'Unauthorized access request outside geographic boundary.');
         }
 
+        if ($this->archived_at !== null && $this->reporter_id !== $user->id) {
+            abort(404);
+        }
+
         if (
             ($this->visibility === 'private' || $this->isSensitiveConcern() || $this->scope_status !== 'in_scope' || in_array($this->status?->value, ['submitted', 'rejected', 'spam'], true))
             && $this->reporter_id !== $user->id
@@ -325,5 +337,14 @@ class Concern extends Model
     public static function shouldForcePrivate(?string $categoryKey, string $title = '', string $description = ''): bool
     {
         return self::isVawcReport($categoryKey, $title, $description);
+    }
+
+    public static function containsSensitiveDetails(string $title, string $description): bool
+    {
+        $text = mb_strtolower($title.' '.$description);
+
+        return preg_match('/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i', $text) === 1
+            || preg_match('/(?<!\d)(?:\+?63|0)9\d{9}(?!\d)/', $text) === 1
+            || preg_match('/\b(?:harass(?:ment|ed|ing)?|stalk(?:ing|ed)?|threaten(?:ed|ing)?|blackmail|sexual\s+harassment|self[- ]harm|suicid(?:e|al))\b/u', $text) === 1;
     }
 }

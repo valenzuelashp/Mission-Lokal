@@ -128,6 +128,10 @@ export interface PublicConcern {
     created_at: string;
     visibility?: 'public' | 'private';
     is_owner?: boolean;
+    can_edit?: boolean;
+    can_withdraw?: boolean;
+    withdrawal_requires_review?: boolean;
+    withdrawal_pending?: boolean;
     has_pending_clarification?: boolean;
     privacy_locked?: boolean;
     user_vote?: 'up' | 'down' | null;
@@ -253,6 +257,13 @@ export interface ConcernClarification {
 
 export interface ConcernDetail extends PublicConcern {
     visibility: 'public' | 'private';
+    archived_at?: string | null;
+    archive_reason?: string | null;
+    withdrawal_request?: {
+        status: 'pending' | 'approved' | 'denied';
+        reason: string | null;
+        decision_note: string | null;
+    } | null;
     clarifications?: ConcernClarification[];
     has_pending_clarification?: boolean;
     can_reply_to_clarification?: boolean;
@@ -331,7 +342,12 @@ export interface AdminReport extends Omit<AdminIncident, 'ai_severity'> {
     duplicate_of_id?: string | null;
     duplicate_of_title?: string | null;
     has_duplicate_candidate?: boolean;
+    mission_status?: MissionStatus;
+    can_archive?: boolean;
+    archive_reason?: string | null;
     duplicate_candidate_id?: string | null;
+    archived_at?: string | null;
+    has_pending_withdrawal_request?: boolean;
     duplicate_candidate_title?: string | null;
     duplicate_similarity?: number | null;
 }
@@ -339,6 +355,7 @@ export interface AdminReport extends Omit<AdminIncident, 'ai_severity'> {
 export interface AdminReportQueuePageProps extends PageProps {
     reports: AdminReport[];
     counts: Record<string, number>;
+    archived_view?: boolean;
 }
 
 export type MissionStatus =
@@ -377,11 +394,13 @@ export interface AdminMission {
     assigned_at?: string;
     merged_duplicates_count?: number;
     has_merged_duplicates?: boolean;
+    archived_at?: string | null;
 }
 
 export interface AdminMissionQueuePageProps extends PageProps {
     missions: AdminMission[];
     counts: Record<string, number>;
+    archived_view?: boolean;
 }
 
 export interface PersonnelChecklistItem {
@@ -563,6 +582,9 @@ export interface AdminResidentEmergencyContact {
 
 export interface AdminResidentDetail extends AdminResident {
     is_active: boolean;
+    possible_spam_warnings_this_month?: number;
+    suspended_at?: string | null;
+    suspension_reason?: string | null;
     reports_count: number;
     government_id_label: string;
     government_id_url: any;
@@ -575,8 +597,8 @@ export interface AdminResidentDetail extends AdminResident {
     national_id_masked: string | null;
     citizenship_status: string;
     zip_code: string | null;
-    map_lat: number;
-    map_lng: number;
+    map_lat: number | null;
+    map_lng: number | null;
     emergency_contact: AdminResidentEmergencyContact | null;
     badges: AdminResidentBadge[];
     reports: AdminResidentReport[];

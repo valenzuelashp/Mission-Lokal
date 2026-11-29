@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { AlertCircle, ArrowLeft, Camera, CircleAlert, Phone, Shield } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Camera, CircleAlert, Flag, Phone, Shield } from 'lucide-react';
 import CompactMissionStatus from '@/Components/personnel/CompactMissionStatus';
 import MissionChecklist from '@/Components/personnel/MissionChecklist';
 import MissionStatusBadge from '@/Components/personnel/MissionStatusBadge';
@@ -34,6 +34,13 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
         processing: turnoverProcessing,
         errors: turnoverErrors,
     } = useForm({ personnel_id: '' });
+    const {
+        data: reviewData,
+        setData: setReviewData,
+        post: postReviewRequest,
+        processing: reviewProcessing,
+        errors: reviewErrors,
+    } = useForm({ kind: 'unverified', evidence: '' });
     const isAssigned = mission.is_assigned !== false;
 
     const assignmentAcknowledged = mission.assignment_acknowledged
@@ -41,7 +48,7 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
     const action = ['assigned', 'acknowledged', 'in_progress'].includes(mission.status) && !assignmentAcknowledged
         ? { label: 'Acknowledge Assignment', status: 'acknowledged' as MissionStatus }
         : nextStatus[mission.status];
-    const readonly = ['completed', 'verified', 'cancelled'].includes(mission.status);
+    const readonly = ['completed', 'verified', 'cancelled'].includes(mission.status) || Boolean(mission.review_hold_at);
     const needsProof = isAssigned && mission.status === 'in_progress' && !mission.proof_submitted;
     const checklist = mission.checklist ?? [];
     const checklistComplete = checklist.length > 0 && checklist.every((item) => item.done);
@@ -70,6 +77,11 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
 
     const updateStatus = (status: MissionStatus) => {
         router.patch(`/personnel/missions/${mission.id}/status`, { status }, { preserveScroll: true });
+    };
+
+    const submitReviewRequest = (event: React.FormEvent) => {
+        event.preventDefault();
+        postReviewRequest(`/personnel/missions/${mission.id}/review-request`, { preserveScroll: true });
     };
 
     return (
@@ -109,6 +121,13 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                 </div>
             )}
 
+            {mission.review_hold_at && (
+                <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950">
+                    <p className="font-black">Mission paused for admin review</p>
+                    <p className="mt-1 text-xs">Do not continue field work or submit proof until the administrator responds.</p>
+                </div>
+            )}
+
             {mission.visibility === 'private' && (
                 <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-xs font-bold text-amber-900">
                     <Shield className="h-5 w-5 shrink-0 text-amber-600" />
@@ -120,6 +139,55 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                 <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-xs font-bold text-amber-900 shadow-2xs">
                     <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                     <p className="leading-relaxed">{checklistComplete ? 'Mandatory: submit photo proof, GPS location, and execution notes to complete this mission.' : 'Complete every prescribed checklist step before submitting photo proof and GPS location.'}</p>
+                </div>
+            )}
+
+            {isAssigned && !mission.review_request_pending && !['verified', 'cancelled'].includes(mission.status) && (
+                <Card className="border-slate-200 bg-white shadow-2xs">
+                    <CardHeader className="py-4">
+                        <CardTitle className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
+                            <Flag className="h-4 w-4" /> Request admin review
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={submitReviewRequest} className="space-y-3">
+                            <p className="text-xs leading-relaxed text-slate-600">
+                                Use this if you cannot verify the concern or have specific evidence it may be false. Do not treat uncertainty alone as proof of deliberate deception. Submitting pauses the mission.
+                            </p>
+                            <select
+                                aria-label="Review concern"
+                                value={reviewData.kind}
+                                onChange={(event) => setReviewData('kind', event.target.value)}
+                                className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
+                            >
+                                <option value="unverified">Unable to verify or resolve</option>
+                                <option value="suspected_false">Specific evidence of possible fabrication or misleading information</option>
+                            </select>
+                            <textarea
+                                aria-label="Evidence for admin review"
+                                value={reviewData.evidence}
+                                onChange={(event) => setReviewData('evidence', event.target.value)}
+                                minLength={20}
+                                maxLength={2000}
+                                required
+                                rows={4}
+                                placeholder="Describe what you observed and why admin review is needed."
+                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs leading-relaxed"
+                            />
+                            {reviewErrors.kind && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.kind}</p>}
+                            {reviewErrors.evidence && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.evidence}</p>}
+                            {reviewErrors.review && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.review}</p>}
+                            <Button type="submit" disabled={reviewProcessing || !reviewData.evidence.trim()} className="w-full bg-amber-700 font-bold text-white hover:bg-amber-800">
+                                {reviewProcessing ? 'Sending request…' : 'Pause mission and request review'}
+                            </Button>
+                        </form>
+                    </CardContent>
+                </Card>
+            )}
+
+            {isAssigned && mission.review_request_pending && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs font-semibold text-amber-900">
+                    Your review request is pending. The mission remains paused until an administrator records a decision.
                 </div>
             )}
 

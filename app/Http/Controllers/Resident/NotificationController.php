@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Resident;
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,29 +28,35 @@ class NotificationController extends Controller
             
             return [
                 'id' => $notif->id,
+                'event_type' => $notif->event_type,
                 'title' => $notif->title ?? ucfirst(str_replace('_', ' ', $notif->event_type)),
                 'body' => $notif->body,
                 'sent_at' => $notif->created_at ? $notif->created_at->diffForHumans() : 'Just now',
                 'read' => (bool) $notif->is_read,
                 'concern_id' => $payload['concern_id'] ?? null,
                 'blotter_id' => $payload['blotter_id'] ?? null,
+                'announcement_id' => $payload['announcement_id'] ?? null,
             ];
         });
-
-        // 3. Mark all unread notifications as read
-        Notification::where('user_id', $user->id)
-            ->where('is_read', false)
-            ->update([
-                'is_read' => true,
-                'read_at' => now(),
-            ]);
-
-        $payload = ['notifications' => $notifications->values()];
+        $unreadCount = $notificationsDb->where('is_read', false)->count();
+        $payload = [
+            'notifications' => $notifications->values(),
+            'unread_count' => $unreadCount,
+        ];
 
         if ($request->boolean('panel')) {
             return response()->json($payload);
         }
 
         return Inertia::render('Resident/Notifications', $payload);
+    }
+
+    public function markAllRead(Request $request): RedirectResponse
+    {
+        Notification::where('user_id', $request->user()->id)
+            ->where('is_read', false)
+            ->update(['is_read' => true, 'read_at' => now()]);
+
+        return back()->with('success', 'All notifications marked as read.');
     }
 }

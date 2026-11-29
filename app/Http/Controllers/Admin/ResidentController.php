@@ -8,6 +8,8 @@ use App\Models\ResidentProfile;
 use App\Models\Notification;
 use App\Models\ResidentDocument;
 use App\Services\LocalIdentifier;
+use App\Services\ResidentReportWarningService;
+use App\Support\MapHelpers;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Enums\VerificationStatus;
 use Illuminate\Http\Request;
@@ -377,9 +379,11 @@ class ResidentController extends Controller
             ->withCount('concerns')
             ->findOrFail($id);
 
-        $coords = \App\Models\Concern::selectRaw('ST_X(location) as lat, ST_Y(location) as lng')
+        $coords = \App\Models\Concern::selectRaw('ST_Y(location) as lat, ST_X(location) as lng')
             ->where('reporter_id', $user->id)
+            ->latest('created_at')
             ->first();
+        $mapCoordinates = MapHelpers::normalizeLatLng($coords?->lat, $coords?->lng);
 
         $documents = [];
         if (class_exists(\App\Models\ResidentDocument::class)) {
@@ -432,10 +436,14 @@ class ResidentController extends Controller
             'birthday' => $birthday ? $birthday->format('M d, Y') : '—',
             'age_years' => $ageYears,
             'civic_xp' => (int)($profile?->civic_xp ?? 0),
+            'possible_spam_warnings_this_month' => app(ResidentReportWarningService::class)
+                ->countForCurrentMonth($user->id),
+            'suspended_at' => $user->suspended_at?->format('M d, Y g:i A'),
+            'suspension_reason' => $user->suspension_reason,
             'badge_count' => (int)($user->badge_count ?? 0),
             'reports_count' => (int)($user->concerns_count ?? 0),
-            'map_lat' => $coords->lat ?? 14.5173079,
-            'map_lng' => $coords->lng ?? 120.9933811,
+            'map_lat' => $mapCoordinates['lat'],
+            'map_lng' => $mapCoordinates['lng'],
             'emergency_contact' => $user->emergency_contact ? json_decode($user->emergency_contact, true) : null,
             'activities' => $user->concerns->map(function ($concern) {
                 return [
@@ -546,33 +554,147 @@ class ResidentController extends Controller
         return redirect()->back()->with('success', 'Resident information updated successfully.');
     }
 
-    public function flag(Request $request, string $id): RedirectResponse
+    public function suspend(Request $request, string $id): RedirectResponse
     {
         if (! $request->user()->canModifySystem()) {
             return back()->with('error', 'Your account has view-only access and cannot modify system records.');
         }
 
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:1000', 'regex:/\S/'],
+        ]);
         $barangayId = $request->user()->barangay_id;
-        $user = User::where('barangay_id', $barangayId)->where('role', 'resident')->findOrFail($id);
+        $result = DB::transaction(function () use ($id, $barangayId, $validated, $request) {
+            $user = User::query()
+                ->where('barangay_id', $barangayId)
+                ->where('role', 'resident')
+                ->lockForUpdate()
+                ->findOrFail($id);
 
-        $user->update([
-            'is_active' => !$user->is_active,
+            if ($user->isSuspended()) {
+                return 'already_suspended';
+            }
+
+            $profile = ResidentProfile::query()
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((int) $profile->civic_xp > 25) {
+                return 'xp_above_threshold';
+            }
+
+            $user->forceFill([
+                'suspended_at' => now(),
+                'suspension_reason' => $validated['reason'],
+                'suspended_by' => Auth::id(),
+                'active_session_token' => null,
+                'session_locked_at' => null,
+                'session_away_at' => null,
+                'remember_token' => Str::random(60),
+            ])->save();
+
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $barangayId,
+                'actor_id' => Auth::id(),
+                'action' => 'SUSPEND_RESIDENT',
+                'entity_type' => 'Resident',
+                'entity_id' => $user->id,
+                'metadata' => json_encode([
+                    'details' => 'Suspended resident account: '.$user->account_id,
+                    'reason' => $validated['reason'],
+                    'civic_xp' => (int) $profile->civic_xp,
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+            Notification::create([
+                'user_id' => $user->id,
+                'channel' => 'in_app',
+                'event_type' => 'resident_account_suspended',
+                'title' => 'Resident account suspended',
+                'body' => 'Your account was suspended. Reason: '.$validated['reason'],
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+
+            return 'suspended';
+        });
+
+        if ($result === 'xp_above_threshold') {
+            return back()->withErrors(['suspension' => 'A resident can only be suspended when Civic XP is 25 or lower.']);
+        }
+
+        if ($result === 'already_suspended') {
+            return back()->with('error', 'This resident account is already suspended.');
+        }
+
+        return back()->with('success', 'Resident account suspended. Existing sessions have been revoked.');
+    }
+
+    public function reinstate(Request $request, string $id): RedirectResponse
+    {
+        if (! $request->user()->canModifySystem()) {
+            return back()->with('error', 'Your account has view-only access and cannot modify system records.');
+        }
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:1000', 'regex:/\S/'],
         ]);
+        $barangayId = $request->user()->barangay_id;
 
-        $statusText = $user->is_active ? 'unflagged/reactivated' : 'flagged';
+        $result = DB::transaction(function () use ($id, $barangayId, $validated, $request) {
+            $user = User::query()
+                ->where('barangay_id', $barangayId)
+                ->where('role', 'resident')
+                ->lockForUpdate()
+                ->findOrFail($id);
 
-        DB::table('audit_logs')->insert([
-            'barangay_id' => $barangayId,
-            'actor_id' => Auth::id(),
-            'action' => 'FLAG',
-            'entity_type' => 'Resident',
-            'entity_id' => $user->id,
-            'metadata' => json_encode(['details' => "Toggled operational status to {$statusText} for resident account: " . $user->account_id]),
-            'ip_address' => $request->ip(),
-            'created_at' => now(),
-        ]);
+            if (! $user->isSuspended()) {
+                return 'not_suspended';
+            }
 
-        return redirect()->back()->with('success', "Resident account has been successfully {$statusText}.");
+            $user->forceFill([
+                'suspended_at' => null,
+                'suspension_reason' => null,
+                'suspended_by' => null,
+                'active_session_token' => null,
+                'session_locked_at' => null,
+                'session_away_at' => null,
+                'remember_token' => Str::random(60),
+            ])->save();
+
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $barangayId,
+                'actor_id' => Auth::id(),
+                'action' => 'REINSTATE_RESIDENT',
+                'entity_type' => 'Resident',
+                'entity_id' => $user->id,
+                'metadata' => json_encode([
+                    'details' => 'Reinstated resident account: '.$user->account_id,
+                    'reason' => $validated['reason'],
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+            Notification::create([
+                'user_id' => $user->id,
+                'channel' => 'in_app',
+                'event_type' => 'resident_account_reinstated',
+                'title' => 'Resident account reinstated',
+                'body' => 'Your account has been reinstated. You can sign in again.',
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+
+            return 'reinstated';
+        });
+
+        if ($result === 'not_suspended') {
+            return back()->with('error', 'This resident account is not suspended.');
+        }
+
+        return back()->with('success', 'Resident account reinstated. They can sign in again.');
     }
 
     public function message(Request $request, string $id): RedirectResponse

@@ -19,6 +19,32 @@ self.addEventListener('activate', (event) => {
     self.clients.claim();
 });
 
+self.addEventListener('push', (event) => {
+    let payload = {};
+    if (event.data) {
+        payload = event.data.json();
+    }
+
+    event.waitUntil(self.registration.showNotification(payload.title || 'Mission-Lokal sign-in request', {
+        body: payload.body || 'Open Mission-Lokal to review this sign-in.',
+        icon: '/icons/pwa/icon-192.png',
+        badge: '/icons/pwa/icon-192.png',
+        tag: 'mission-lokal-login-approval',
+        requireInteraction: true,
+        data: { url: payload.url || '/' },
+    }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const target = new URL(event.notification.data?.url || '/', self.location.origin);
+    if (target.origin !== self.location.origin) {
+        return;
+    }
+
+    event.waitUntil(self.clients.openWindow(target.href));
+});
+
 self.addEventListener('fetch', (event) => {
     const requestUrl = new URL(event.request.url);
     const isLibraryRequest = requestUrl.pathname === '/library';

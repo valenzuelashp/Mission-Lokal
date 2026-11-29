@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Bell, CalendarDays, ClipboardList, Clock3, LogOut, Shield, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Bell, CalendarDays, ClipboardList, Clock3, LogOut, Shield, ChevronLeft, ChevronRight, X, Smartphone } from 'lucide-react';
 import { PropsWithChildren, useEffect, useState } from 'react';
 import PersonnelTopBar from '@/Components/personnel/PersonnelTopBar';
 import ProfilePhotoPicker from '@/Components/shared/ProfilePhotoPicker';
@@ -56,6 +56,19 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
         const interval = window.setInterval(updateTime, 1000);
 
         return () => window.clearInterval(interval);
+    }, []);
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            const only = ['unread_count'];
+            if (window.location.pathname === '/personnel/notifications') {
+                only.push('notifications');
+            }
+
+            router.reload({ only, replace: true });
+        }, 30000);
+
+        return () => window.clearInterval(timer);
     }, []);
 
     const timeParts = currentTime
@@ -180,6 +193,18 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
 
             {/* Pinned Bottom Logout Footer */}
             <div className="shrink-0 border-t border-white/15 p-3 bg-white/10">
+                <Link
+                    href="/session/trusted-devices"
+                    onClick={() => setMobileOpen(false)}
+                    title={collapsed ? 'Trusted phone' : undefined}
+                    className={cn(
+                        'mb-2 flex w-full items-center rounded-2xl text-xs font-black transition-colors hover:bg-white/10',
+                        (!isMobile && collapsed) ? 'justify-center p-3.5' : 'gap-3.5 px-4 py-2.5',
+                    )}
+                >
+                    <Smartphone className="h-4 w-4 shrink-0 opacity-70" />
+                    {(isMobile || !collapsed) && <span>Trusted phone</span>}
+                </Link>
                 <button
                     type="button"
                     onClick={() => router.post('/logout')}

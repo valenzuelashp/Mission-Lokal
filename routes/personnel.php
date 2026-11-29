@@ -16,9 +16,11 @@ Route::prefix('personnel')->name('personnel.')->middleware(['auth', 'role:person
     Route::get('/missions', [MissionController::class, 'index'])->name('missions.index');
     Route::get('/missions/{mission}', [MissionController::class, 'show'])->name('missions.show');
     Route::post('/missions/{mission}/turnover', [MissionController::class, 'turnover'])->name('missions.turnover');
+    Route::post('/missions/{mission}/review-request', [MissionController::class, 'requestConcernReview'])->name('missions.review-request');
     Route::patch('/missions/{mission}/status', [MissionController::class, 'updateStatus'])->name('missions.status');
     Route::patch('/missions/{mission}/checklist', [MissionController::class, 'toggleChecklist'])->name('missions.checklist');
     Route::get('/missions/{mission}/proof', [MissionController::class, 'proofForm'])->name('missions.proof');
     Route::post('/missions/{mission}/proof', [MissionController::class, 'storeProof'])->name('missions.proof.store');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 });

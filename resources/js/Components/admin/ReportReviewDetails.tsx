@@ -3,15 +3,14 @@ import { Link, router } from '@inertiajs/react';
 import { ChevronDown, GitMerge, MapPin, User } from 'lucide-react';
 import MapView from '@/Components/maps/MapView';
 import { Button } from '@/Components/ui/button';
-import { TAMBO_CENTER } from '@/Lib/mapUtils';
 import { cn } from '@/Lib/utils';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5 sm:p-6';
 
 export function ReportIncidentDetails({ report }: { report: any }) {
     const [mapOpen, setMapOpen] = useState(false);
-    const lat = Number(report.lat) || TAMBO_CENTER[0];
-    const lng = Number(report.lng) || TAMBO_CENTER[1];
+    const lat = report.lat ?? null;
+    const lng = report.lng ?? null;
     return (
         <section className={cn(card, 'space-y-4')} aria-labelledby="incident-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -22,8 +21,8 @@ export function ReportIncidentDetails({ report }: { report: any }) {
             {report.category_realignment_reason && <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950"><strong>Category realigned: </strong>{report.category_realignment_reason}</div>}
             <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700"><strong>Routing: </strong>{report.routed_department || report.department || 'Awaiting analysis'}{report.routed_roles?.length > 0 && ` · ${report.routed_roles.join(', ')}`}</div>
             {report.scope_reason && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">{report.scope_reason}</div>}
-            {report.scope_status === 'needs_review' && <Button type="button" variant="outline" onClick={() => router.post(`/admin/reports/${report.id}/review-scope`, { confirmed_non_emergency: true }, { preserveScroll: true })}>Confirm reviewed as non-emergency</Button>}
-            {report.routed_department === 'Admin Triage' && report.scope_status === 'in_scope' && ['ai_processed', 'under_review'].includes(report.status) && <Button type="button" variant="outline" onClick={() => router.post(`/admin/reports/${report.id}/confirm-ai`, {}, { preserveScroll: true })}>Confirm for Admin Triage</Button>}
+            {!report.archived_at && ['needs_review', 'out_of_scope'].includes(report.scope_status) && <Button type="button" variant="outline" onClick={() => router.post(`/admin/reports/${report.id}/review-scope`, { confirmed_non_emergency: true }, { preserveScroll: true })}>Confirm reviewed as non-emergency</Button>}
+            {!report.archived_at && report.routed_department === 'Admin Triage' && report.scope_status === 'in_scope' && ['ai_processed', 'under_review'].includes(report.status) && <Button type="button" variant="outline" onClick={() => router.post(`/admin/reports/${report.id}/confirm-ai`, {}, { preserveScroll: true })}>Confirm for Admin Triage</Button>}
             <details className="group border-t border-slate-100 pt-4" onToggle={event => setMapOpen(event.currentTarget.open)}>
                 <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md text-xs font-semibold text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
                     <MapPin className="h-4 w-4 shrink-0 text-blue-600" />

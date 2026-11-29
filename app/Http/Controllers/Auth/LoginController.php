@@ -7,11 +7,13 @@ use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\LocalIdentifier;
+use App\Services\LoginApprovalService;
 use App\Services\SessionSecurity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -33,24 +35,32 @@ class LoginController extends Controller
         // Resolve Account ID strictly
         $resolvedId = LocalIdentifier::resolveAccountId($credentials['account_id']);
 
-        if (! Auth::attempt(
-            ['account_id' => $resolvedId, 'password' => $credentials['password']],
-            $request->boolean('remember')
-        )) {
+        $user = User::where('account_id', $resolvedId)->first();
+        if (! $user || ! $user->password || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
                 'account_id' => 'Invalid Account ID or password.',
             ]);
         }
 
-        $user = Auth::user();
         $role = $user->role instanceof \UnitEnum ? $user->role->value : $user->role;
 
         // Block staff from resident portal
         if ($role === 'admin' || $role === 'personnel' || $role === 'super_admin' || $role === UserRole::Admin || $role === UserRole::Personnel || $role === UserRole::SuperAdmin) {
-            Auth::logout();
             throw ValidationException::withMessages([
                 'account_id' => 'Staff and administrative accounts must log in through the admin & personnel portal.',
             ]);
+        }
+
+        if ($user->isSuspended()) {
+            throw ValidationException::withMessages([
+                'account_id' => 'This account is suspended. Contact your barangay administrator.',
+            ]);
+        }
+
+        if ($user->active_session_token) {
+            app(LoginApprovalService::class)->begin($request, $user);
+
+            return redirect()->route('login.confirmation');
         }
 
         app(SessionSecurity::class)->activate($request, $user);

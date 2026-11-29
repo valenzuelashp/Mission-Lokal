@@ -1,5 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
-import { Bell, ClipboardList } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { Bell, CheckCheck, ClipboardList } from 'lucide-react';
+import { useState } from 'react';
 import PersonnelLayout from '@/Layouts/PersonnelLayout';
 import PageHeader from '@/Components/shared/PageHeader';
 import EmptyState from '@/Components/shared/EmptyState';
@@ -8,6 +9,19 @@ import { cn } from '@/Lib/utils';
 import type { PersonnelNotificationsPageProps } from '@/Types';
 
 export default function Notifications({ notifications = [] }: Partial<PersonnelNotificationsPageProps>) {
+    const [filter, setFilter] = useState<'all' | 'unread'>('all');
+    const unreadCount = notifications.filter((notification) => !notification.read).length;
+    const visibleNotifications = filter === 'unread'
+        ? notifications.filter((notification) => !notification.read)
+        : notifications;
+
+    const markAllRead = () => {
+        router.post('/personnel/notifications/read-all', {}, {
+            preserveScroll: true,
+            onSuccess: () => setFilter('all'),
+        });
+    };
+
     return (
         <PersonnelLayout title="Mission-Lokal Personnel: Notifications">
             <Head title="Personnel Notifications" />
@@ -15,21 +29,51 @@ export default function Notifications({ notifications = [] }: Partial<PersonnelN
             <div className="w-full space-y-6 pb-16 max-w-4xl mx-auto">
                 <PageHeader 
                     title="Field Notifications Inbox" 
-                    description="SMS mirrors, emergency alerts, and mission assignment dispatches."
+                    description="Mission assignments, review outcomes, shift handovers, and account updates."
                 />
 
-                {notifications.length === 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-center gap-2" role="group" aria-label="Filter notifications">
+                        {(['all', 'unread'] as const).map((value) => (
+                            <button
+                                key={value}
+                                type="button"
+                                aria-pressed={filter === value}
+                                onClick={() => setFilter(value)}
+                                className={cn(
+                                    'rounded-xl px-3 py-2 text-xs font-bold capitalize',
+                                    filter === value ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                                )}
+                            >
+                                {value === 'all' ? `All (${notifications.length})` : `Unread (${unreadCount})`}
+                            </button>
+                        ))}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={markAllRead}
+                        disabled={unreadCount === 0}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        <CheckCheck className="h-4 w-4" />
+                        Mark all as read
+                    </button>
+                </div>
+
+                {visibleNotifications.length === 0 ? (
                     <div className="rounded-3xl border border-slate-200/80 bg-white p-8 shadow-2xs">
                         <EmptyState 
-                            title="No Alerts" 
-                            description="Your field notification inbox is fully up to date."
+                            title={notifications.length === 0 ? 'No alerts' : 'No unread alerts'}
+                            description={notifications.length === 0
+                                ? 'Mission assignments, status changes, and account notices will appear here.'
+                                : 'You have reviewed every notification in your inbox.'}
                         >
                             <Bell className="mx-auto mt-4 h-12 w-12 text-slate-300 animate-pulse" />
                         </EmptyState>
                     </div>
                 ) : (
                     <div className="flex flex-col gap-4">
-                        {notifications.map((item) => {
+                        {visibleNotifications.map((item) => {
                             let href = item.mission_id ? `/personnel/missions/${item.mission_id}` : null;
                             let Icon = ClipboardList;
 

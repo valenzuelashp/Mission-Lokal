@@ -13,8 +13,10 @@ use App\Models\Concern;
 use App\Models\ConcernCategory;
 use App\Models\ConcernStatusHistory;
 use App\Models\ConcernSubcategory;
+use App\Models\ConcernWithdrawalRequest;
 use App\Models\ConcernVote;
 use App\Models\MissionResolutionPost;
+use App\Models\Notification;
 use App\Services\Concerns\ConcernClassification;
 use App\Services\Concerns\FileUploadService;
 use App\Support\ConcernStatusUpdate;
@@ -43,6 +45,7 @@ class ConcernController extends Controller
 
         $userTotalReports = Concern::where('reporter_id', $user->id)->count();
         $userActiveReports = Concern::where('reporter_id', $user->id)
+            ->whereNull('archived_at')
             ->whereIn('status', [ConcernStatus::Submitted, ConcernStatus::UnderReview, ConcernStatus::Active, 'submitted', 'under_review', 'active'])
             ->count();
 
@@ -50,6 +53,7 @@ class ConcernController extends Controller
             ->select('concerns.*')
             ->selectRaw('ST_Y(concerns.location) as map_lat, ST_X(concerns.location) as map_lng')
             ->where('barangay_id', $user->barangay_id)
+            ->whereNull('concerns.archived_at')
             ->where(function ($query) use ($user) {
                 $query->where(fn ($public) => $public->publiclyDiscoverable())
                     ->orWhere('reporter_id', $user->id);
@@ -75,6 +79,9 @@ class ConcernController extends Controller
                     ->orderBy('id'),
                 'currentAiAnalysis.suggestedSubcategory',
                 'votes' => fn ($query) => $query->where('user_id', $user->id),
+            ])
+            ->withExists([
+                'withdrawalRequests as has_pending_withdrawal_request' => fn ($query) => $query->where('status', 'pending'),
             ])
             ->withCount([
                 'votes as upvotes_count' => fn ($q) => $q->where('vote', 1),
@@ -145,6 +152,17 @@ class ConcernController extends Controller
                     'reporter_photo_url' => $item->reporter?->profilePhotoUrl(),
                     'reporter_badge' => $reporterBadge?->name,
                     'is_owner' => $isOwner,
+                    'can_edit' => $isOwner
+                        && $item->archived_at === null
+                        && $item->isAwaitingStaffDecision()
+                        && $item->mission === null
+                        && ! $item->has_pending_withdrawal_request,
+                    'can_withdraw' => $isOwner
+                        && $item->archived_at === null
+                        && ! $item->has_pending_withdrawal_request,
+                    'withdrawal_requires_review' => in_array($statusStr, ['under_review', 'active', 'in_progress', 'resolved', 'closed'], true)
+                        || $item->mission !== null,
+                    'withdrawal_pending' => (bool) $item->has_pending_withdrawal_request,
                     'has_pending_clarification' => $isOwner
                         && $item->isAwaitingStaffDecision()
                         && $item->pending_clarifications_count > 0,
@@ -206,6 +224,27 @@ class ConcernController extends Controller
                 'active_reports' => $userActiveReports,
             ],
         ]);
+    }
+
+    public function archived(Request $request): Response
+    {
+        $concerns = Concern::query()
+            ->where('reporter_id', $request->user()->id)
+            ->where('barangay_id', $request->user()->barangay_id)
+            ->whereNotNull('archived_at')
+            ->with('category')
+            ->latest('archived_at')
+            ->paginate(12)
+            ->through(fn (Concern $concern) => [
+                'id' => (string) $concern->id,
+                'title' => $concern->title,
+                'category' => $this->categoryName($concern),
+                'status' => $concern->status->value ?? $concern->status,
+                'archived_at' => $concern->archived_at?->format('M d, Y · g:i A'),
+                'archive_reason' => $concern->archive_reason,
+            ]);
+
+        return Inertia::render('Resident/Concerns/Archived', ['concerns' => $concerns]);
     }
 
     public function resolutions(Request $request): Response
@@ -299,10 +338,6 @@ class ConcernController extends Controller
 
     public function store(StoreConcernRequest $request): RedirectResponse
     {
-        if (app(ConcernClassification::class)->isActiveEmergency($request->title.' '.$request->description)) {
-            throw ValidationException::withMessages(['description' => ConcernClassification::EMERGENCY_NOTICE]);
-        }
-
         $user = auth()->user();
 
         if ($user->isMinor()) {
@@ -329,10 +364,12 @@ class ConcernController extends Controller
         $subcategoryId = $subcategory?->id;
         $forcePrivate = Concern::shouldForcePrivate($request->category_id, $request->title, $request->description)
             || (bool) $subcategory?->force_private;
-        $visibility = $forcePrivate ? 'private' : $request->input('visibility', 'public');
+        $visibility = $forcePrivate || Concern::containsSensitiveDetails($request->title, $request->description)
+            ? 'private'
+            : 'public';
         $lat = (float) $request->lat;
         $lng = (float) $request->lng;
-        $addressText = $forcePrivate ? null : "Coordinates: {$lat}, {$lng}";
+        $addressText = $visibility === 'private' ? null : "Coordinates: {$lat}, {$lng}";
 
         $concern = DB::transaction(function () use ($request, $user, $categoryIdInt, $subcategoryId, $isVawcConcern, $visibility, $forcePrivate, $lat, $lng, $addressText) {
             $createdConcern = Concern::create([
@@ -385,11 +422,19 @@ class ConcernController extends Controller
             return $createdConcern;
         });
 
-        if (! $forcePrivate) {
+        if ($visibility !== 'private') {
             GeocodeConcernAddress::dispatch((string) $concern->id, $lat, $lng)
                 ->onConnection('database')
                 ->afterCommit();
         }
+
+        Notification::notifyBarangayAdmins(
+            $concern->barangay_id,
+            'concern_submitted',
+            'Concern submitted for staff review',
+            'A new concern is ready for staff review.',
+            ['concern_id' => $concern->id],
+        );
 
         ProcessConcernWithAi::dispatch($concern)
             ->onConnection('database')
@@ -401,14 +446,21 @@ class ConcernController extends Controller
     public function edit(Request $request, Concern $concern): Response
     {
         abort_unless($concern->reporter_id === $request->user()->id && $concern->barangay_id === $request->user()->barangay_id, 404);
-        abort_unless($concern->isAwaitingStaffDecision() && ! $concern->mission()->exists(), 403, 'This concern is already being handled.');
+        abort_unless(
+            $concern->archived_at === null
+                && $concern->isAwaitingStaffDecision()
+                && ! $concern->mission()->exists()
+                && ! $concern->withdrawalRequests()->where('status', 'pending')->exists(),
+            403,
+            'This concern is already being handled or has a pending withdrawal request.',
+        );
         $point = DB::selectOne('SELECT ST_X(location) as x, ST_Y(location) as y FROM concerns WHERE id = ?', [$concern->id]);
         $x = (float) ($point->x ?? 120.9933811);
         $y = (float) ($point->y ?? 14.5173079);
 
         return Inertia::render('Resident/Concerns/New', [...$this->concernFormOptions(), 'initialConcern' => [
             'id' => $concern->id, 'title' => $concern->title, 'description' => $concern->description,
-            'category_id' => strtolower((string) $concern->category?->code), 'visibility' => $concern->visibility,
+            'category_id' => strtolower((string) $concern->category?->code),
             'force_private' => $concern->isSensitiveConcern(), 'lat' => $x > 90 ? $y : $x, 'lng' => $x > 90 ? $x : $y,
             'existing_photo_count' => $concern->media()->count(),
         ]]);
@@ -417,24 +469,32 @@ class ConcernController extends Controller
     public function update(StoreConcernRequest $request, Concern $concern): RedirectResponse
     {
         abort_unless($concern->reporter_id === $request->user()->id && $concern->barangay_id === $request->user()->barangay_id, 404);
-        if (app(ConcernClassification::class)->isActiveEmergency($request->title.' '.$request->description)) {
-            throw ValidationException::withMessages(['description' => ConcernClassification::EMERGENCY_NOTICE]);
-        }
+        abort_unless($concern->archived_at === null, 403, 'Archived concerns cannot be edited.');
         if ($request->user()->isMinor() && in_array($request->category_id, ['vawc', 'noise'], true)) {
             throw ValidationException::withMessages(['category_id' => 'Please ask your parent or guardian to file a sensitive dispute.']);
         }
         $category = ConcernCategory::whereNull('barangay_id')->where('is_active', true)->where('code', strtoupper($request->category_id))->firstOrFail();
         DB::transaction(function () use ($request, $concern, $category) {
             $concern = Concern::whereKey($concern->id)->lockForUpdate()->firstOrFail();
-            abort_unless($concern->isAwaitingStaffDecision() && ! $concern->mission()->exists(), 403, 'This concern is already being handled.');
-            $private = $concern->isSensitiveConcern() || Concern::shouldForcePrivate($request->category_id, $request->title, $request->description);
+            abort_unless(
+                $concern->archived_at === null
+                    && $concern->isAwaitingStaffDecision()
+                    && ! $concern->mission()->exists()
+                    && ! $concern->withdrawalRequests()->where('status', 'pending')->exists(),
+                403,
+                'This concern is already being handled or has a pending withdrawal request.',
+            );
+            $private = $concern->visibility === 'private'
+                || $concern->isSensitiveConcern()
+                || Concern::shouldForcePrivate($request->category_id, $request->title, $request->description)
+                || Concern::containsSensitiveDetails($request->title, $request->description);
             if ($concern->media()->count() + count($request->file('images', [])) > 4) {
                 throw ValidationException::withMessages(['images' => 'A concern can contain up to four photos.']);
             }
             $concern->update([
                 'title' => $request->title, 'description' => $request->description, 'category_id' => $category->id,
                 'original_category_id' => $category->id, 'subcategory_id' => null, 'category_realignment_reason' => null,
-                'visibility' => $private ? 'private' : $request->input('visibility', 'public'), 'is_vawc' => $concern->isVawcConcern() || Concern::isVawcReport($request->category_id, $request->title, $request->description),
+                'visibility' => $private ? 'private' : 'public', 'is_vawc' => $concern->isVawcConcern() || Concern::isVawcReport($request->category_id, $request->title, $request->description),
                 'status' => 'submitted', 'content_revision' => ($concern->content_revision ?? 1) + 1,
                 'scope_status' => 'pending', 'scope_reason' => null, 'routed_department' => null, 'routed_roles' => null,
                 'location' => MapHelpers::pointFromLatLng((float) $request->lat, (float) $request->lng),
@@ -458,6 +518,7 @@ class ConcernController extends Controller
         $concern->denyUnlessVisibleToResident($user);
 
         $concern->load('reporter.residentProfile.badges', 'category', 'currentAiAnalysis');
+        $withdrawalRequest = $concern->withdrawalRequests()->first();
         $reporterName = trim(($concern->reporter?->first_name ?? '').' '.($concern->reporter?->last_name ?? ''));
         $reporterBadge = $concern->reporter?->residentProfile?->badges?->last();
         if ($reporterName === '' && $concern->intake_channel !== 'resident_portal') {
@@ -465,20 +526,7 @@ class ConcernController extends Controller
         }
 
         $locationData = DB::selectOne('SELECT ST_X(location) as x, ST_Y(location) as y FROM concerns WHERE id = ?', [$concern->id]);
-        $lat = 14.5173079;
-        $lng = 120.9933811;
-
-        if ($locationData) {
-            $x = (float) $locationData->x;
-            $y = (float) $locationData->y;
-            if ($x > 90) {
-                $lng = $x;
-                $lat = $y;
-            } else {
-                $lat = $x;
-                $lng = $y;
-            }
-        }
+        $coordinates = MapHelpers::normalizeLatLng($locationData?->y, $locationData?->x);
 
         $upvotes = $concern->votes()->where('vote', 1)->count();
         $downvotes = $concern->votes()->where('vote', -1)->count();
@@ -541,14 +589,30 @@ class ConcernController extends Controller
                 'category' => $this->categoryName($concern),
                 'category_realignment_reason' => $concern->reporter_id === $user->id ? $concern->category_realignment_reason : null,
                 'scope_reason' => $concern->reporter_id === $user->id ? $concern->scope_reason : null,
-                'can_edit' => $concern->reporter_id === $user->id && $concern->isAwaitingStaffDecision() && ! $missionCreated,
+                'can_edit' => $concern->reporter_id === $user->id
+                    && $concern->archived_at === null
+                    && $concern->isAwaitingStaffDecision()
+                    && ! $missionCreated
+                    && $withdrawalRequest?->status !== 'pending',
+                'can_withdraw' => $concern->reporter_id === $user->id
+                    && $concern->archived_at === null
+                    && $withdrawalRequest?->status !== 'pending',
+                'withdrawal_requires_review' => in_array($statusStr, ['under_review', 'active', 'in_progress', 'resolved', 'closed'], true)
+                    || $missionCreated,
+                'archived_at' => $concern->archived_at?->format('M d, Y · g:i A'),
+                'archive_reason' => $concern->archive_reason,
+                'withdrawal_request' => $withdrawalRequest ? [
+                    'status' => $withdrawalRequest->status,
+                    'reason' => $withdrawalRequest->reason,
+                    'decision_note' => $withdrawalRequest->decision_note,
+                ] : null,
                 'severity' => $concern->severity ?? 'medium',
                 'status' => $statusStr,
                 'visibility' => $concern->visibility,
                 'description' => $concern->description,
                 'location_label' => $concern->locationLabel(),
-                'lat' => $lat,
-                'lng' => $lng,
+                'lat' => $coordinates['lat'],
+                'lng' => $coordinates['lng'],
                 'upvotes' => $upvotes,
                 'downvotes' => $downvotes,
                 'user_vote' => $userVote,
@@ -610,42 +674,70 @@ class ConcernController extends Controller
         return back();
     }
 
-    public function updateVisibility(Request $request, Concern $concern): RedirectResponse
-    {
-        if ($concern->reporter_id !== $request->user()->id) {
-            abort(403, 'Unauthorized row update.');
-        }
-
-        $validated = $request->validate([
-            'visibility' => ['required', 'in:public,private'],
-        ]);
-
-        if ($concern->isSensitiveConcern() && $validated['visibility'] !== 'private') {
-            return back()->with('error', 'This concern was marked private for safety and cannot be made public.');
-        }
-
-        $concern->update(['visibility' => $validated['visibility']]);
-
-        return back()->with('success', 'Post privacy updated successfully.');
-    }
-
     public function destroy(Request $request, Concern $concern): RedirectResponse
     {
-        if ($concern->reporter_id !== $request->user()->id) {
-            abort(403, 'Unauthorized row lifecycle action.');
-        }
+        return $this->withdraw($request, $concern);
+    }
 
-        if (! in_array($concern->status, [ConcernStatus::Submitted, ConcernStatus::Rejected], true)) {
-            return back()->with('error', 'This concern is currently being processed by your barangay team and is locked.');
-        }
+    public function withdraw(Request $request, Concern $concern): RedirectResponse
+    {
+        abort_unless(
+            $concern->reporter_id === $request->user()->id
+                && $concern->barangay_id === $request->user()->barangay_id,
+            404,
+        );
 
-        DB::transaction(function () use ($concern) {
-            foreach ($concern->media as $mediaItem) {
-                Storage::disk('local')->delete($mediaItem->storage_key);
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:1000', 'regex:/\S/'],
+        ]);
+
+        $result = DB::transaction(function () use ($concern, $request, $validated) {
+            $lockedConcern = Concern::query()->whereKey($concern->id)->lockForUpdate()->firstOrFail();
+            if ($lockedConcern->archived_at !== null) {
+                return 'already_archived';
             }
-            $concern->delete();
+
+            if ($lockedConcern->withdrawalRequests()->where('status', 'pending')->exists()) {
+                return 'request_pending';
+            }
+
+            $status = $lockedConcern->status->value ?? $lockedConcern->status;
+            $requiresReview = $lockedConcern->mission()->exists()
+                || in_array($status, ['under_review', 'active', 'in_progress', 'resolved', 'closed'], true);
+            $reason = trim($validated['reason']);
+
+            if (! $requiresReview) {
+                $lockedConcern->update([
+                    'archived_at' => now(),
+                    'archive_reason' => $reason,
+                ]);
+
+                return 'archived';
+            }
+
+            $withdrawal = ConcernWithdrawalRequest::create([
+                'concern_id' => $lockedConcern->id,
+                'reporter_id' => $request->user()->id,
+                'reason' => $reason,
+                'status' => 'pending',
+            ]);
+
+            Notification::notifyBarangayAdmins(
+                $lockedConcern->barangay_id,
+                'concern_withdrawal_requested',
+                'Resident requested concern withdrawal',
+                'A resident has asked to withdraw a concern that is already being handled. Review the request before changing the report or mission.',
+                ['concern_id' => $lockedConcern->id, 'withdrawal_request_id' => $withdrawal->id],
+            );
+
+            return 'request_created';
         });
 
-        return redirect()->route('feed')->with('success', 'Report retracted successfully.');
+        return match ($result) {
+            'already_archived' => back()->with('error', 'This concern is already in your archive.'),
+            'request_pending' => back()->with('error', 'A withdrawal request is already awaiting staff review.'),
+            'request_created' => back()->with('success', 'Your withdrawal request was sent to staff. The concern remains active until they review it.'),
+            default => redirect()->route('concerns.archived')->with('success', 'The concern was archived. You can still view it in Archived Reports.'),
+        };
     }
 }

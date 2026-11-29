@@ -152,6 +152,14 @@ class ConcernClarificationTest extends TestCase
             $table->uuid('id')->primary();
             $table->uuid('concern_id');
         });
+        Schema::create('resident_report_appeals', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('concern_id');
+            $table->string('status')->default('pending');
+            $table->text('reason')->nullable();
+            $table->text('resolution_note')->nullable();
+            $table->timestamp('submitted_at')->nullable();
+        });
         Schema::create('personnel', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->uuid('user_id');
@@ -168,8 +176,8 @@ class ConcernClarificationTest extends TestCase
             $table->uuid('created_by');
             $table->timestamp('created_at')->nullable();
         });
-        DB::connection()->getPdo()->sqliteCreateFunction('ST_X', fn () => 14.5173);
-        DB::connection()->getPdo()->sqliteCreateFunction('ST_Y', fn () => 120.9934);
+        DB::connection()->getPdo()->sqliteCreateFunction('ST_X', fn () => 120.9934);
+        DB::connection()->getPdo()->sqliteCreateFunction('ST_Y', fn () => 14.5173);
 
         $this->admin = $this->actor('admin');
         $this->resident = $this->actor('resident');
@@ -187,7 +195,7 @@ class ConcernClarificationTest extends TestCase
     {
         Schema::dropIfExists('concern_reanalyses');
         foreach (['concern_clarifications', 'notifications', 'concern_duplicate_links', 'personnel', 'missions',
-            'concern_status_history', 'concern_media', 'concern_votes', 'concern_ai_analysis', 'blotters',
+            'concern_status_history', 'concern_media', 'concern_votes', 'concern_ai_analysis', 'blotters', 'resident_report_appeals',
             'concern_subcategories', 'concern_categories', 'resident_badges', 'resident_profiles', 'audit_logs', 'concerns', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
@@ -405,7 +413,27 @@ class ConcernClarificationTest extends TestCase
         $this->actingAs($this->admin)->get("/admin/reports/{$this->concern->id}", ['X-Inertia' => 'true'])
             ->assertOk()->assertJsonPath('props.report.report_quality', 'needs_clarification')
             ->assertJsonPath('props.report.ai_recommended_action', 'review')
+            ->assertJsonPath('props.report.lat', 14.5173)
+            ->assertJsonPath('props.report.lng', 120.9934)
             ->assertJsonPath('props.report.can_request_clarification', true);
+    }
+
+    public function test_admin_can_review_a_non_emergency_ai_out_of_scope_suggestion(): void
+    {
+        $this->concern->update(['scope_status' => 'out_of_scope']);
+        ConcernAiAnalysis::create(['concern_id' => $this->concern->id, 'is_current' => true, 'severity_confidence' => 0.9]);
+
+        $this->actingAs($this->admin)->get("/admin/reports/{$this->concern->id}", ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.report.ai_recommended_action', 'review');
+
+        $this->actingAs($this->admin)
+            ->post("/admin/reports/{$this->concern->id}/review-scope", ['confirmed_non_emergency' => true])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('in_scope', $this->concern->fresh()->scope_status);
+        $this->assertSame('under_review', $this->concern->fresh()->status->value);
     }
 
     public function test_admin_receives_evidence_severity_factors_and_playbook_source(): void

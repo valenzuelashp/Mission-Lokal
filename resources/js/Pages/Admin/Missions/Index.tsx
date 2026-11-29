@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { CalendarDays, RefreshCw, Search, Users, UserCheck, X } from 'lucide-react';
+import { Archive, CalendarDays, RefreshCw, Search, Users, UserCheck, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, FormEvent } from 'react';
 import MissionQueueTable from '@/Components/admin/MissionQueueTable';
 import { Button } from '@/Components/ui/button';
@@ -39,6 +39,7 @@ const tabs: { key: FilterKey; label: string }[] = [
 export default function Index(props: Partial<AdminMissionQueuePageProps & { personnel: { id: string, name: string, role: string, role_value?: string, department?: PersonnelDepartmentKey, department_label?: string, shift_label?: string | null }[], counts?: Record<string, number> }>) {
     const rawMissions = (props.missions ?? demoMissions) as AdminMission[];
     const personnel = props.personnel ?? [];
+    const archivedView = Boolean(props.archived_view);
     const { auth } = usePage<PageProps & { auth: { user: any } }>().props;
     const canModify = auth.user?.can_modify_system ?? true;
 
@@ -203,25 +204,32 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
     };
 
     return (
-        <AdminLayout title="Mission-Lokal Admin: Mission Queue">
-            <Head title="Mission Queue" />
+        <AdminLayout title={`Mission-Lokal Admin: ${archivedView ? 'Archived Missions' : 'Mission Queue'}`}>
+            <Head title={archivedView ? 'Archived Missions' : 'Mission Queue'} />
 
             <div className="w-full space-y-6 pb-12">
                 {/* Header Section */}
                 <div className="flex flex-col gap-3 border-b border-slate-200/60 pb-5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Mission Queue</h2>
+                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{archivedView ? 'Archived Missions' : 'Mission Queue'}</h2>
                         <p className="mt-1 max-w-3xl text-sm font-medium text-slate-500">
-                            {canModify ? 'Review assigned personnel, manage mission teams, and track field work through completion.' : 'Review assigned field missions and inspect submitted completion evidence.'}
+                            {archivedView
+                                ? 'Archived missions are retained for history and removed from active mission work queues.'
+                                : canModify ? 'Review assigned personnel, manage mission teams, and track field work through completion.' : 'Review assigned field missions and inspect submitted completion evidence.'}
                         </p>
                     </div>
-                    <Button type="button" className="h-10 shrink-0 rounded-xl bg-cyan-800 px-4 text-xs font-bold text-white hover:bg-cyan-900" onClick={() => router.reload({ only: ['missions', 'counts'] })}>
-                        <RefreshCw className="mr-2 h-4 w-4" />Refresh queue
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" className="h-10 shrink-0 rounded-xl" onClick={() => router.visit(archivedView ? '/admin/missions' : '/admin/missions?archived=1')}>
+                            <Archive className="mr-2 h-4 w-4" />{archivedView ? 'Active missions' : 'Archived missions'}
+                        </Button>
+                        {!archivedView && <Button type="button" className="h-10 shrink-0 rounded-xl bg-cyan-800 px-4 text-xs font-bold text-white hover:bg-cyan-900" onClick={() => router.reload({ only: ['missions', 'counts'] })}>
+                            <RefreshCw className="mr-2 h-4 w-4" />Refresh queue
+                        </Button>}
+                    </div>
                 </div>
 
                 {/* Filters and search */}
-                <div className="space-y-4 pt-1">
+                {!archivedView && <div className="space-y-4 pt-1">
                     <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:overflow-visible sm:px-0">
                         <div role="group" aria-label="Filter mission queue by status" className="flex w-max gap-2 pb-1 sm:w-auto sm:flex-wrap">
                             {tabs.map((tab) => (
@@ -261,11 +269,11 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                         </div>
                         {(filter !== 'all' || search) && <Button type="button" variant="outline" className="h-11 shrink-0 rounded-xl border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 shadow-none hover:bg-slate-100" onClick={clearFilters}>Clear filters</Button>}
                     </div>
-                </div>
+                </div>}
 
                 <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6" aria-label="Mission queue results">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
-                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{missions.length}</strong> missions</span>
+                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{missions.length}</strong> {archivedView ? 'archived missions' : 'missions'}</span>
                         <span className="text-[11px] font-normal normal-case text-slate-400">{filter === 'all' ? 'Assigned response missions' : tabs.find(tab => tab.key === filter)?.label}</span>
                     </div>
                     <MissionQueueTable

@@ -95,7 +95,9 @@ class ProfileController extends Controller
             ->map(function ($event) {
                 return [
                     'id' => $event->id,
-                    'action' => ucwords(str_replace('_', ' ', $event->action)), // 'valid_report' -> 'Valid Report'
+                    'action' => in_array($event->action, ['report_abuse', 'report_false_spam'], true)
+                        ? 'False/Spam Report'
+                        : ucwords(str_replace('_', ' ', $event->action)),
                     'points' => $event->points,
                     'date' => $event->created_at ? $event->created_at->format('M d, Y g:i A') : 'Unknown Date',
                     'is_positive' => $event->points > 0,

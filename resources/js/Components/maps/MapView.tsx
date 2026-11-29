@@ -32,6 +32,9 @@ type Props = {
 const legendLevels: Severity[] = ['critical', 'high', 'medium', 'low'];
 
 function coordinate(value: unknown): number | null {
+    if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
+        return null;
+    }
     const number = typeof value === 'number' ? value : Number(value);
     return Number.isFinite(number) ? number : null;
 }
@@ -66,7 +69,7 @@ export default function MapView({
         return (
             <div className={className}>
                 <div className={`flex h-full items-center justify-center rounded-2xl border px-4 text-center text-xs font-semibold ${theme.cardBorder} ${theme.cardBg} ${theme.textMuted} ${interactive ? 'min-h-[14rem]' : 'min-h-0'}`}>
-                    Map location is unavailable for this mission.
+                    Map coordinates are unavailable for this record.
                 </div>
             </div>
         );

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Enums\AnnouncementKind;
 use App\Models\Announcement;
+use App\Models\Notification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -125,6 +126,16 @@ class AnnouncementController extends Controller
             'created_at' => now(),
         ]);
 
+        if ($isPublished) {
+            Notification::notifyBarangayResidents(
+                $barangayId,
+                'announcement_published',
+                'New barangay announcement',
+                'A new announcement is available: '.$announcement->title,
+                ['announcement_id' => $announcement->id],
+            );
+        }
+
         return redirect()->route('admin.announcements.index')
             ->with('success', $isPublished ? 'Announcement published and broadcasted to residents.' : 'Announcement saved as draft.');
     }
@@ -180,6 +191,7 @@ class AnnouncementController extends Controller
 
         $barangayId = $request->user()->barangay_id;
         $announcement = Announcement::where('barangay_id', $barangayId)->findOrFail($id);
+        $wasPublished = (bool) $announcement->is_published;
 
         $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -215,6 +227,16 @@ class AnnouncementController extends Controller
             'published_at' => $isPublished ? ($announcement->published_at ?? now()) : null,
             'event_at' => $this->resolvedEventAt($request),
         ]);
+
+        if ($isPublished && (! $wasPublished || $announcement->wasChanged(['title', 'body', 'kind', 'event_at', 'cover_image_url']))) {
+            Notification::notifyBarangayResidents(
+                $barangayId,
+                $wasPublished ? 'announcement_updated' : 'announcement_published',
+                $wasPublished ? 'Barangay announcement updated' : 'New barangay announcement',
+                ($wasPublished ? 'An announcement was updated: ' : 'A new announcement is available: ').$announcement->title,
+                ['announcement_id' => $announcement->id],
+            );
+        }
 
         DB::table('audit_logs')->insert([
             'barangay_id' => $barangayId,

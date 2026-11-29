@@ -17,6 +17,8 @@ class ConcernSchema
         $table->text('scope_reason')->nullable();
         $table->boolean('is_vawc')->default(false);
         $table->unsignedInteger('content_revision')->default(1);
+        $table->timestamp('archived_at')->nullable();
+        $table->text('archive_reason')->nullable();
         if ($closedSummary) {
             $table->text('closed_summary')->nullable();
         }

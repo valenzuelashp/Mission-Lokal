@@ -52,6 +52,18 @@ export default function Show({ mission }: any) {
         errors: personnelErrors,
         reset: resetPersonnel,
     } = useForm({ personnel_ids: [] as string[] });
+    const {
+        data: reviewData,
+        setData: setReviewData,
+        post: postReviewDecision,
+        processing: resolvingReview,
+        errors: reviewErrors,
+    } = useForm({
+        outcome: 'resume',
+        decision_note: '',
+        false_report_reason: '',
+        confirm_false_report: false,
+    });
 
     useEffect(() => {
         if (mission.resolution_post?.id) {
@@ -104,6 +116,13 @@ export default function Show({ mission }: any) {
         event.preventDefault();
         post(`/admin/missions/${mission.id}/resolution-post`, {
             onSuccess: () => setResolutionComposerOpen(false),
+        });
+    };
+
+    const handleResolveReview = (event: React.FormEvent) => {
+        event.preventDefault();
+        postReviewDecision(`/admin/missions/${mission.id}/review-requests/${mission.review_request.id}/resolve`, {
+            preserveScroll: true,
         });
     };
 
@@ -174,6 +193,87 @@ export default function Show({ mission }: any) {
                         <span>{mission.location}</span>
                     </div>
                 </div>
+
+                {mission.review_hold_at && (
+                    <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
+                        <p className="font-black">Mission on administrative review hold</p>
+                        <p className="mt-1 text-xs">Field work, checklist changes, proof submission, and verification are paused while the concern is reviewed.</p>
+                    </div>
+                )}
+
+                {mission.review_request && (
+                    <Card className="border-amber-300 bg-white shadow-sm">
+                        <CardContent className="space-y-4 p-5 sm:p-6">
+                            <div>
+                                <h2 className="text-sm font-black text-slate-900">Personnel review request</h2>
+                                <p className="mt-1 text-xs text-slate-500">
+                                    {mission.review_request.kind === 'suspected_false' ? 'Possible false or misleading report' : 'Concern could not be verified'}
+                                    {' · '}{mission.review_request.reported_by} · {mission.review_request.created_at}
+                                </p>
+                            </div>
+                            <p className="whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">{mission.review_request.evidence}</p>
+                            {canModify ? (
+                                <form onSubmit={handleResolveReview} className="space-y-3 border-t border-slate-100 pt-4">
+                                    <label className="block space-y-1.5 text-xs font-bold text-slate-700">
+                                        Admin outcome
+                                        <select
+                                            value={reviewData.outcome}
+                                            onChange={(event) => setReviewData('outcome', event.target.value)}
+                                            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
+                                        >
+                                            <option value="resume">No false finding — resume mission</option>
+                                            <option value="close_unverified">Close as unverified — no XP penalty</option>
+                                            <option value="confirm_false_spam">Confirm intentional false/spam</option>
+                                        </select>
+                                    </label>
+                                    {reviewData.outcome === 'confirm_false_spam' && (
+                                        <>
+                                            <label className="block space-y-1.5 text-xs font-bold text-slate-700">
+                                                Classification reason
+                                                <select
+                                                    value={reviewData.false_report_reason}
+                                                    onChange={(event) => setReviewData('false_report_reason', event.target.value)}
+                                                    required
+                                                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
+                                                >
+                                                    <option value="">Choose a reason</option>
+                                                    <option value="repeated_spam">Repeated or unrelated spam</option>
+                                                    <option value="fabricated_incident">Deliberately fabricated incident</option>
+                                                    <option value="misleading_evidence">Deliberately misleading evidence</option>
+                                                    <option value="other">Other documented intentional deception</option>
+                                                </select>
+                                            </label>
+                                            <label className="flex items-start gap-2 text-xs leading-relaxed text-slate-700">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={reviewData.confirm_false_report}
+                                                    onChange={(event) => setReviewData('confirm_false_report', event.target.checked)}
+                                                    required
+                                                    className="mt-0.5 h-4 w-4"
+                                                />
+                                                I reviewed the evidence and confirm intentional deception. An AI flag or inability to verify alone is not proof.
+                                            </label>
+                                        </>
+                                    )}
+                                    <label className="block space-y-1.5 text-xs font-bold text-slate-700">
+                                        Decision and evidence note
+                                        <Textarea value={reviewData.decision_note} onChange={(event) => setReviewData('decision_note', event.target.value)} minLength={10} maxLength={1000} required rows={3} />
+                                    </label>
+                                    {Object.values(reviewErrors).map((error) => error && <p key={error} role="alert" className="text-xs font-semibold text-red-700">{error}</p>)}
+                                    <Button
+                                        type="submit"
+                                        disabled={resolvingReview || (reviewData.outcome === 'confirm_false_spam' && (!reviewData.false_report_reason || !reviewData.confirm_false_report))}
+                                        className="w-full bg-slate-900 text-white hover:bg-slate-800"
+                                    >
+                                        {resolvingReview ? 'Saving decision…' : 'Record admin decision'}
+                                    </Button>
+                                </form>
+                            ) : (
+                                <p className="text-xs font-semibold text-amber-900">Awaiting a barangay administrator’s decision.</p>
+                            )}
+                        </CardContent>
+                    </Card>
+                )}
 
                 {/* Main Asymmetric Grid Layout */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -329,7 +429,7 @@ export default function Show({ mission }: any) {
                                         </div>
                                     )}
                                 </dl>
-                                {canModify && !['completed', 'verified', 'cancelled'].includes(mission.status) && (
+                                {canModify && !mission.review_hold_at && !['completed', 'verified', 'cancelled'].includes(mission.status) && (
                                     <form onSubmit={handleAddPersonnel} className="space-y-3 border-t border-slate-100 pt-4">
                                         <div>
                                             <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">Add Personnel</h4>
@@ -443,7 +543,7 @@ export default function Show({ mission }: any) {
                 </div>
 
                 {/* Verification Box at Bottom */}
-                {mission.status === 'completed' && canModify && (
+                {mission.status === 'completed' && canModify && !mission.review_hold_at && (
                     <div className="rounded-3xl border bg-gradient-to-r from-emerald-50 via-white to-emerald-50 border-emerald-200 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-sm">
                         <div className="space-y-1">
                             <h4 className="font-black text-emerald-950 text-base flex items-center gap-2">

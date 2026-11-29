@@ -208,6 +208,29 @@ class DeskConcernIntakeTest extends TestCase
         $this->assertDatabaseHas('concern_ai_analysis', ['concern_id' => $concern->id, 'is_current' => 1]);
     }
 
+    public function test_active_emergency_desk_intake_is_recorded_for_admin_review(): void
+    {
+        $admin = User::findOrFail($this->adminId);
+        $this->withoutMiddleware([HandleInertiaRequests::class, EnsureBarangayIsActive::class]);
+
+        $this->actingAs($admin)->post('/admin/reports/intake', [
+            'intake_channel' => 'phone',
+            'intake_reporter_name' => 'Caller Name',
+            'title' => 'A house is on fire now',
+            'description' => 'The house is burning and residents are reporting an active fire.',
+            'category_id' => 1,
+            'incident_location' => 'Near the community court',
+            'lat' => 14.5173,
+            'lng' => 120.9934,
+            'visibility' => 'public',
+        ])->assertRedirect('/admin/reports');
+
+        $concern = Concern::firstOrFail();
+        $this->assertSame('under_review', $concern->status->value ?? $concern->status);
+        $this->assertSame('out_of_scope', $concern->scope_status);
+        $this->assertDatabaseHas('concern_ai_analysis', ['concern_id' => $concern->id, 'is_current' => 1]);
+    }
+
     public function test_vawc_desk_intake_is_forced_private(): void
     {
         DB::table('concern_subcategories')->insert([

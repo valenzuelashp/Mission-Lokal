@@ -69,7 +69,7 @@ export function MapBasemapToggle({ value, onChange, className }: ToggleProps) {
     return (
         <div
             className={cn(
-                `absolute z-[500] flex max-w-[calc(100%-8rem)] flex-wrap rounded-2xl border ${theme.cardBorder} ${theme.cardBg} shadow-lg backdrop-blur-md p-1.5 gap-1`,
+                `absolute right-2 top-2 z-[500] flex max-w-[calc(100%-1rem)] flex-wrap rounded-2xl border ${theme.cardBorder} ${theme.cardBg} shadow-lg backdrop-blur-md p-1.5 gap-1`,
                 className,
             )}
             role="group"
@@ -81,7 +81,7 @@ export function MapBasemapToggle({ value, onChange, className }: ToggleProps) {
                     type="button"
                     onClick={() => onChange(layer.id)}
                     className={cn(
-                        'rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer shadow-2xs',
+                        'shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer shadow-2xs',
                         value === layer.id
                             ? `${theme.primaryBg} text-white shadow-sm`
                             : `${theme.textMuted} ${theme.hoverBg}`,

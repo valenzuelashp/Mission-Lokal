@@ -1,13 +1,14 @@
 import '../../../../css/concern-review.css';
 import { useEffect, useRef, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, GitMerge, Image, MessageSquare, Search, ShieldAlert, Sparkles, X, Zap } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, GitMerge, Image, MessageSquare, Search, ShieldAlert, Sparkles, X, Zap } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import ConcernClarificationPanel from '@/Components/admin/ConcernClarificationPanel';
 import ConcernTriageExplanationCard from '@/Components/admin/ConcernTriageExplanationCard';
 import { ReportDuplicateReview, ReportEvidence, ReportIncidentDetails, ReportResponsePlan } from '@/Components/admin/ReportReviewDetails';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
+import { Textarea } from '@/Components/ui/textarea';
 import { missionRef } from '@/Lib/missionRef';
 import { cn } from '@/Lib/utils';
 import { personnelDepartmentOptions, type PersonnelDepartmentKey } from '@/Lib/personnelDepartments';
@@ -18,6 +19,7 @@ const staffActions = [
     { value: 'escalate', label: 'Deploy mission', icon: Zap },
     { value: 'merge', label: 'Merge duplicate', icon: GitMerge },
     { value: 'dismiss', label: 'Dismiss report', icon: X },
+    { value: 'spam', label: 'False/spam finding', icon: ShieldAlert },
 ] as const;
 const recommendationLabels: Record<string, string> = { escalate: 'Deploy a mission', merge: 'Compare and merge', dismiss: 'Review for dismissal', review: 'Staff review' };
 const severityStyles: Record<string, string> = {
@@ -45,6 +47,9 @@ export default function Show(props: Props) {
 function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) {
     const [activeTab, setActiveTab] = useState('overview');
     const [personnelSearch, setPersonnelSearch] = useState('');
+    const [appealResolutionNote, setAppealResolutionNote] = useState('');
+    const [appealProcessing, setAppealProcessing] = useState(false);
+    const [withdrawalDecisionNote, setWithdrawalDecisionNote] = useState('');
     const decisionPanel = useRef<HTMLElement>(null);
     const tabBar = useRef<HTMLDivElement>(null);
     const { data, setData, post, processing, errors } = useForm({
@@ -53,6 +58,8 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
         department: report.department || '',
         confirmed_action: initialVerdictAction(report.ai_recommended_action),
         rejection_reason: report.ai_recommended_action === 'dismiss' ? report.ai_dismissal_reason || '' : '',
+        false_report_reason: '',
+        confirm_false_report: false,
         master_concern_id: report.ai_duplicate_id || '',
         due_date: report.due_date || report.max_due_date || '',
     });
@@ -77,7 +84,7 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
         if (main.scrollTop > sectionTop + 8) main.scrollTo({ top: sectionTop, behavior: 'smooth' });
     }, [activeTab]);
 
-    const isTerminal = ['resolved', 'rejected', 'merged', 'closed'].includes(report.status);
+    const isTerminal = Boolean(report.archived_at) || ['resolved', 'rejected', 'spam', 'merged', 'closed'].includes(report.status);
     const hasMission = Boolean(report.mission);
     const canConfirm = report.can_confirm_verdict !== false;
     const selectedDepartment = departmentKey(data.department);
@@ -103,8 +110,38 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
         decisionPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         decisionPanel.current?.focus({ preventScroll: true });
     };
+    const resolveAppeal = (action: 'approve' | 'reject') => {
+        if (!appealResolutionNote.trim() || appealProcessing) return;
+        if (action === 'approve' && !confirm('Approve this appeal, overturn the false/spam decision, and restore eligible Civic XP adjustments?')) return;
+        router.post(`/admin/reports/${report.id}/appeal/resolve`, {
+            action,
+            resolution_note: appealResolutionNote,
+        }, {
+            preserveScroll: true,
+            onStart: () => setAppealProcessing(true),
+            onFinish: () => setAppealProcessing(false),
+        });
+    };
+    const resolveWithdrawal = (action: 'approve' | 'deny') => {
+        if (!report.withdrawal_request?.id || !report.can_review_withdrawal || withdrawalDecisionNote.trim().length < 10) return;
+        if (action === 'approve' && !confirm('Approve withdrawal, archive the concern, and cancel any active mission?')) return;
+        router.post(`/admin/reports/${report.id}/withdrawal/${report.withdrawal_request.id}/resolve`, {
+            action,
+            decision_note: withdrawalDecisionNote,
+        }, { preserveScroll: true });
+    };
+    const archiveReport = () => {
+        if (!report.can_archive || !confirm('Archive this completed or rejected report? It will leave the active queues but remain available in Archived Reports.')) return;
+        router.post(`/admin/reports/${report.id}/archive`, {}, { preserveScroll: true });
+    };
     const selectAction = (action: ReportVerdictAction) => {
-        setData('confirmed_action', action);
+        setData({
+            ...data,
+            confirmed_action: action,
+            rejection_reason: action === 'spam' ? '' : data.rejection_reason,
+            false_report_reason: action === 'spam' ? '' : data.false_report_reason,
+            confirm_false_report: false,
+        });
         if (action === 'merge' && report.ai_duplicate_id) setActiveTab('duplicates');
     };
     const selectMerge = (id: string) => {
@@ -119,7 +156,10 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
                 <header className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <Link href="/admin/reports" className="inline-flex items-center gap-1.5 rounded text-xs font-semibold text-slate-500 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"><ArrowLeft className="h-3.5 w-3.5" /> Report queue</Link>
-                        <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold capitalize text-slate-600">{String(report.status || 'Pending').replaceAll('_', ' ')}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold capitalize text-slate-600">{String(report.status || 'Pending').replaceAll('_', ' ')}</span>
+                            {report.can_archive && <Button type="button" size="sm" variant="outline" onClick={archiveReport}><Archive className="mr-2 h-4 w-4" />Archive report</Button>}
+                        </div>
                     </div>
                     <div className="flex items-end justify-between gap-3">
                         <div className="min-w-0"><h1 className="break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{report.title || 'Report review'}</h1><p className="mt-1 text-xs text-slate-500">#{String(report.id).slice(0, 8).toUpperCase()}{report.submitted_at ? ` · ${report.submitted_at}` : ''}</p></div>
@@ -129,6 +169,32 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
 
                 {report.duplicate_of_id && <p className="rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-xs leading-relaxed text-purple-950"><GitMerge className="mr-2 inline h-4 w-4" />Merged into <Link href={`/admin/reports/${report.duplicate_of_id}`} className="font-bold underline">{report.duplicate_of_title || 'the original report'}</Link>.</p>}
                 {Object.keys(errors).length > 0 && <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800"><ShieldAlert className="h-4 w-4 shrink-0" /><div><p className="font-bold">The action could not be processed.</p><ul className="mt-1 list-disc pl-4">{Object.entries(errors).map(([field, message]) => <li key={field}>{message}</li>)}</ul></div></div>}
+                {report.archived_at && <div role="status" className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700"><Archive className="mt-0.5 h-4 w-4 shrink-0" /><p><strong>This report is archived and read-only.</strong> It remains available for staff history.{report.archive_reason ? ` ${report.archive_reason}` : ''}</p></div>}
+                {report.withdrawal_request?.status === 'pending' && (
+                    <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4" aria-labelledby="withdrawal-review-heading">
+                        <div>
+                            <h2 id="withdrawal-review-heading" className="text-sm font-bold text-amber-950">Resident withdrawal request</h2>
+                            <p className="mt-1 text-xs leading-relaxed text-amber-900">The resident no longer wants to proceed. The report remains active until an administrator decides.</p>
+                            <p className="mt-2 whitespace-pre-wrap text-xs text-amber-950"><strong>Resident note:</strong> {report.withdrawal_request.reason || 'No reason provided.'}</p>
+                        </div>
+                        <Textarea
+                            value={withdrawalDecisionNote}
+                            onChange={event => setWithdrawalDecisionNote(event.target.value)}
+                            maxLength={1000}
+                            placeholder="Record the reason for your decision (at least 10 characters)."
+                            aria-label="Withdrawal decision note"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                            <Button type="button" disabled={!report.can_review_withdrawal || withdrawalDecisionNote.trim().length < 10} onClick={() => resolveWithdrawal('approve')}>
+                                Approve and archive
+                            </Button>
+                            <Button type="button" variant="outline" disabled={!report.can_review_withdrawal || withdrawalDecisionNote.trim().length < 10} onClick={() => resolveWithdrawal('deny')}>
+                                Decline; keep active
+                            </Button>
+                        </div>
+                        {!report.can_review_withdrawal && <p className="text-xs text-amber-900">Your account is view-only and cannot decide this request.</p>}
+                    </section>
+                )}
 
                 <div className="grid items-start gap-5 lg:grid-cols-12">
                     <div className="min-w-0 space-y-4 lg:col-span-7 xl:col-span-8">
@@ -171,16 +237,40 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
                             {!hasMission && !isTerminal && <div>{report.ai_recommended_action ? <><p className="text-xs font-bold text-blue-900">AI recommendation: {recommendationLabels[report.ai_recommended_action] || 'Staff review'}</p><p className="mt-1 text-xs leading-relaxed text-slate-500">{report.ai_action_reason}</p></> : <><p className="text-xs font-bold text-blue-900">{report.ai_analysis_missing ? 'AI assessment unavailable' : 'AI assessment pending'}</p><p className="mt-1 text-xs leading-relaxed text-slate-500">{report.ai_analysis_missing ? 'No analysis was saved. Review the concern manually or request a new analysis.' : 'The AI recommendation will appear here after analysis finishes. You can still review the concern and choose a staff action.'}</p></>}</div>}
                         </div>
 
-                        {hasMission ? <div className="space-y-4 overflow-y-auto p-5">
+                        {hasMission && report.status !== 'spam' && !report.archived_at ? <div className="space-y-4 overflow-y-auto p-5">
                             <div className="flex items-center gap-2 text-sm font-bold text-emerald-800"><CheckCircle2 className="h-5 w-5" /> Mission dispatched</div>
                             <p className="text-xs leading-relaxed text-slate-500">Mission {missionRef(String(report.mission.id))} is {String(report.mission.status).replaceAll('_', ' ')}.{report.mission.due_date ? ` Due ${report.mission.due_date}.` : ''}</p>
                             <div className="space-y-2"><h3 className="text-xs font-semibold text-slate-700">Assigned personnel</h3>{(report.assigned_personnel || []).map((person: any) => <p key={person.id} className="rounded-lg bg-slate-50 p-3 text-xs font-semibold text-slate-800">{person.name}<span className="mt-1 block font-normal text-slate-500">{person.role}</span></p>)}</div>
                             <Button variant="outline" size="sm" className="w-full" asChild><Link href={`/admin/missions/${report.mission.id}`}>Manage mission <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
-                        </div> : isTerminal ? <div className="space-y-3 p-5"><p className="text-sm font-semibold text-slate-700">This report has been processed.</p><p className="text-xs text-slate-500">You can still review the assessment and supporting details.</p><Link href="/admin/reports" className="inline-flex text-xs font-bold text-blue-700">Return to report queue →</Link></div> : (
+                        </div> : isTerminal ? <div className="space-y-3 p-5">
+                            <p className="text-sm font-semibold text-slate-700">This report has been processed.</p>
+                            <p className="text-xs text-slate-500">You can still review the assessment and supporting details.</p>
+                            {report.false_spam_appeal && (
+                                <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                                    <div>
+                                        <h3 className="text-xs font-black text-amber-950">Resident appeal · {report.false_spam_appeal.status}</h3>
+                                        <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-amber-900">{report.false_spam_appeal.reason}</p>
+                                    </div>
+                                    {report.false_spam_appeal.status === 'pending' && canConfirm ? (
+                                        <>
+                                            <Textarea value={appealResolutionNote} onChange={(event) => setAppealResolutionNote(event.target.value)} minLength={10} maxLength={1000} rows={3} placeholder="Record the appeal review and evidence considered (at least 10 characters)." />
+                                            <div className="grid gap-2 sm:grid-cols-2">
+                                                <Button type="button" disabled={appealProcessing || appealResolutionNote.trim().length < 10} onClick={() => resolveAppeal('approve')} className="bg-emerald-700 text-white hover:bg-emerald-800">Approve appeal &amp; restore eligible XP</Button>
+                                                <Button type="button" disabled={appealProcessing || appealResolutionNote.trim().length < 10} onClick={() => resolveAppeal('reject')} variant="outline">Reject appeal</Button>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <p className="text-[11px] text-amber-900">{report.false_spam_appeal.resolution_note || 'Awaiting administrator review.'}</p>
+                                    )}
+                                </section>
+                            )}
+                            {hasMission && <Button variant="outline" size="sm" className="w-full" asChild><Link href={`/admin/missions/${report.mission.id}`}>Open cancelled mission details</Link></Button>}
+                            <Link href="/admin/reports" className="inline-flex text-xs font-bold text-blue-700">Return to report queue →</Link>
+                        </div> : (
                             <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); if (!processing && !submitBlocker) post(`/admin/reports/${report.id}/confirm-ai-verdict`, { preserveScroll: true }); }}>
                                 <div className="review-decision-fields min-h-0 flex-1 lg:overflow-y-auto" role="region" aria-label="Staff decision fields" tabIndex={0}>
                                 <fieldset aria-label="Staff action and assignment" disabled={processing || !canConfirm} className="min-w-0 space-y-4 p-4 sm:p-5">
-                                    <div className="space-y-2"><p className="text-xs font-bold text-slate-700">Choose staff action</p><div className="grid grid-cols-3 gap-1.5">{staffActions.map(action => <button key={action.value} type="button" aria-pressed={data.confirmed_action === action.value} onClick={() => selectAction(action.value)} className={cn('flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60', data.confirmed_action === action.value ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-200 text-slate-500 hover:border-blue-300')}><action.icon className="h-4 w-4" />{action.label}</button>)}</div></div>
+                                    <div className="space-y-2"><p className="text-xs font-bold text-slate-700">Choose staff action</p><div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">{staffActions.map(action => <button key={action.value} type="button" aria-pressed={data.confirmed_action === action.value} onClick={() => selectAction(action.value)} className={cn('flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60', data.confirmed_action === action.value ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-200 text-slate-500 hover:border-blue-300')}><action.icon className="h-4 w-4" />{action.label}</button>)}</div></div>
                                     {data.confirmed_action === 'escalate' && <>
                                         <div className="space-y-1.5"><label htmlFor="mission-department" className="text-xs font-semibold text-slate-700">Routed department</label><select id="mission-department" className={fieldClass} value={selectedDepartment || ''} disabled={Boolean(report.routed_roles?.length)} required onChange={event => { setData({ ...data, department: event.target.value, personnel_ids: [] }); setPersonnelSearch(''); }}><option value="">{report.routed_department === 'Admin Triage' ? 'Admin Triage' : 'Choose a department'}</option>{personnelDepartmentOptions.map(department => <option key={department.value} value={department.value}>{department.label}</option>)}</select><p className="text-[11px] text-slate-500">Determined by the final concern category. Only eligible roles are listed below.</p></div>
                                         {report.is_vawc && <p className="rounded-lg bg-rose-50 p-3 text-xs leading-relaxed text-rose-900">Confidential VAWC concerns can only be assigned to Peace &amp; Order VAW Desk or Lupon personnel.</p>}
@@ -193,12 +283,18 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
                                         <div className="space-y-1.5"><label htmlFor="mission-due-date" className="text-xs font-semibold text-slate-700">Mission due date</label><Input id="mission-due-date" type="date" value={data.due_date} max={report.max_due_date} onChange={event => setData('due_date', event.target.value)} required className={fieldClass} /></div>
                                     </>}
                                     {data.confirmed_action === 'merge' && <div className="space-y-2"><label htmlFor="master-concern" className="text-xs font-semibold text-slate-700">Original report</label><select id="master-concern" value={data.master_concern_id} onChange={event => setData('master_concern_id', event.target.value)} required className={fieldClass}><option value="">Choose the original report</option>{report.ai_duplicate_id && masterCandidates.some(candidate => candidate.id === report.ai_duplicate_id) && <option value={report.ai_duplicate_id}>[Suggested] {report.ai_duplicate_title || 'Possible original report'}</option>}{masterCandidates.filter(candidate => candidate.id !== report.id && candidate.id !== report.ai_duplicate_id).map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}</select><p className="text-xs leading-relaxed text-slate-500">Merge only after confirming that both reports describe the same incident.</p><button type="button" onClick={() => setActiveTab('duplicates')} className="text-xs font-semibold text-blue-700 underline underline-offset-2">Compare related reports</button></div>}
-                                    {data.confirmed_action === 'dismiss' && <div className="space-y-2"><label htmlFor="rejection-reason" className="text-xs font-semibold text-slate-700">Reason for dismissal</label><textarea id="rejection-reason" value={data.rejection_reason} onChange={event => setData('rejection_reason', event.target.value)} required minLength={3} maxLength={1000} rows={3} className={fieldClass} /><p className="text-xs leading-relaxed text-slate-500">Explain the staff decision. Missing details alone do not establish spam.</p></div>}
+                                    {data.confirmed_action === 'dismiss' && <div className="space-y-2"><label htmlFor="rejection-reason" className="text-xs font-semibold text-slate-700">Reason for dismissal</label><textarea id="rejection-reason" value={data.rejection_reason} onChange={event => setData('rejection_reason', event.target.value)} required minLength={3} maxLength={1000} rows={3} className={fieldClass} /><p className="text-xs leading-relaxed text-slate-500">Dismissal never reduces Civic XP, even if AI flagged possible spam. Use this for ordinary administrative reasons, such as jurisdiction, insufficient information, or inability to resolve the concern.</p></div>}
+                                    {data.confirmed_action === 'spam' && <div className="space-y-3">
+                                        <div className="space-y-1.5"><label htmlFor="false-report-reason" className="text-xs font-semibold text-slate-700">Classification reason</label><select id="false-report-reason" value={data.false_report_reason} onChange={event => setData('false_report_reason', event.target.value)} required className={fieldClass}><option value="">Choose a reason</option><option value="repeated_spam">Repeated or unrelated spam submissions</option><option value="fabricated_incident">Incident appears deliberately fabricated</option><option value="misleading_evidence">Evidence appears altered or deliberately misleading</option><option value="other">Other documented intentional deception</option></select>{errors.false_report_reason && <p className="text-xs text-red-600">{errors.false_report_reason}</p>}</div>
+                                        <div className="space-y-1.5"><label htmlFor="rejection-reason" className="text-xs font-semibold text-slate-700">Supporting evidence</label><textarea id="rejection-reason" value={data.rejection_reason} onChange={event => setData('rejection_reason', event.target.value)} required minLength={20} maxLength={1000} rows={3} className={fieldClass} /><p className="text-xs leading-relaxed text-slate-500">Describe specific evidence (at least 20 characters). An AI flag or an AI-generated image alone is not proof of intentional deception.</p></div>
+                                        <label className="flex items-start gap-2 text-xs leading-relaxed text-slate-700"><input type="checkbox" checked={data.confirm_false_report} onChange={event => setData('confirm_false_report', event.target.checked)} required className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />I reviewed the evidence and confirm this report was intentionally false, spam, or deliberately misleading. I understand this deducts up to 5 Civic XP.</label>
+                                        {errors.confirm_false_report && <p className="text-xs text-red-600">{errors.confirm_false_report}</p>}
+                                    </div>}
                                 </fieldset>
                                 </div>
                                 <div className="review-decision-footer relative shrink-0 space-y-2 border-t border-slate-200 bg-white p-4">
                                     <p id="verdict-submit-requirements" role="status" className="text-[11px] leading-relaxed text-slate-500">{submitBlocker || 'Ready to confirm. A resident reply is not required.'}</p>
-                                    <Button type="submit" disabled={processing || submitBlocker !== null} aria-describedby="verdict-submit-requirements" className="w-full rounded-xl bg-blue-600 py-3 text-xs font-bold text-white hover:bg-blue-700"><CheckCircle2 className="mr-2 h-4 w-4" />{processing ? 'Processing...' : data.confirmed_action === 'escalate' ? 'Confirm & dispatch mission' : data.confirmed_action === 'merge' ? 'Confirm merge' : data.confirmed_action === 'dismiss' ? 'Confirm dismissal' : 'Choose an action to continue'}</Button>
+                                    <Button type="submit" disabled={processing || submitBlocker !== null || (data.confirmed_action === 'spam' && (!data.false_report_reason || !data.confirm_false_report))} aria-describedby="verdict-submit-requirements" className="w-full rounded-xl bg-blue-600 py-3 text-xs font-bold text-white hover:bg-blue-700"><CheckCircle2 className="mr-2 h-4 w-4" />{processing ? 'Processing...' : data.confirmed_action === 'escalate' ? 'Confirm & dispatch mission' : data.confirmed_action === 'merge' ? 'Confirm merge' : data.confirmed_action === 'dismiss' ? 'Confirm dismissal (no XP deduction)' : data.confirmed_action === 'spam' ? 'Confirm false/spam finding & deduct 5 XP' : 'Choose an action to continue'}</Button>
                                 </div>
                             </form>
                         )}

@@ -13,7 +13,6 @@ export default function Login() {
     const { data, setData, post, processing, errors } = useForm({
         account_id: '',
         password: '',
-        remember: false,
     });
 
     const submit = (e: FormEvent) => {
@@ -80,6 +79,11 @@ export default function Login() {
                                 Already submitted?{' '}
                                 <Link href="/account-status" className="text-primary underline-offset-4 hover:underline">
                                     Check registration status
+                                </Link>
+                            </p>
+                            <p className="text-center text-xs text-muted-foreground">
+                                <Link href="/report-appeal" className="text-primary underline-offset-4 hover:underline">
+                                    Appeal a false/spam report decision
                                 </Link>
                             </p>
                             <p className="text-center text-xs text-muted-foreground">

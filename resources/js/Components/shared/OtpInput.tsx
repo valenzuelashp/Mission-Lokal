@@ -8,15 +8,29 @@ type Props = {
     label?: string;
     error?: string;
     className?: string;
+    type?: 'text' | 'password';
+    autoComplete?: string;
 };
 
-export default function OtpInput({ value, onChange, length = 6, label = 'Verification code', error, className }: Props) {
+export default function OtpInput({ value, onChange, length = 6, label = 'Verification code', error, className, type = 'text', autoComplete }: Props) {
     const inputs = useRef<Array<HTMLInputElement | null>>([]);
     const digits = Array.from({ length }, (_, index) => value[index] ?? '');
 
     const updateDigit = (index: number, digit: string) => {
-        const cleanDigit = digit.replace(/\D/g, '').slice(-1);
+        const enteredDigits = digit.replace(/\D/g, '');
         const next = digits.slice();
+        if (enteredDigits.length > 1) {
+            const insertedDigits = enteredDigits.slice(0, length - index).split('');
+            insertedDigits.forEach((enteredDigit, offset) => {
+                next[index + offset] = enteredDigit;
+            });
+            onChange(next.join('').slice(0, length));
+            inputs.current[Math.min(index + insertedDigits.length, length - 1)]?.focus();
+
+            return;
+        }
+
+        const cleanDigit = enteredDigits.slice(-1);
         next[index] = cleanDigit;
         onChange(next.join('').replace(/\s/g, '').slice(0, length));
         if (cleanDigit && index < length - 1) inputs.current[index + 1]?.focus();
@@ -36,10 +50,10 @@ export default function OtpInput({ value, onChange, length = 6, label = 'Verific
                     <input
                         key={index}
                         ref={(element) => { inputs.current[index] = element; }}
-                        type="text"
+                        type={type}
                         inputMode="numeric"
                         pattern="[0-9]*"
-                        autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                        autoComplete={autoComplete ?? (index === 0 ? 'one-time-code' : 'off')}
                         maxLength={1}
                         value={digit}
                         onChange={(event) => updateDigit(index, event.target.value)}

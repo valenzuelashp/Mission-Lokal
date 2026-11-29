@@ -9,6 +9,7 @@ use App\Jobs\SendMissionAssignmentSms;
 use App\Models\BarangaySetting;
 use App\Models\Concern;
 use App\Models\ConcernDuplicateLink;
+use App\Models\ConcernWithdrawalRequest;
 use App\Models\Mission;
 use App\Models\Notification;
 use App\Models\Personnel;
@@ -19,6 +20,7 @@ use App\Services\Concerns\ConcernReanalysisService;
 use App\Services\Concerns\ConcernResolutionDeadline;
 use App\Services\Missions\MissionDepartmentAssignment;
 use App\Services\Missions\MissionLifecycleService;
+use App\Services\ResidentReportWarningService;
 use App\Support\ConcernStatusUpdate;
 use App\Support\MapHelpers;
 use App\Support\SensitiveMediaUrl;
@@ -34,6 +36,12 @@ use Inertia\Response;
 class ReportController extends Controller
 {
     private const MERGE_MASTER_STATUSES = ['submitted', 'ai_processed', 'active', 'under_review'];
+    private const FALSE_REPORT_PENALTY_XP = 5;
+
+    private function abortIfArchived(Concern $concern): void
+    {
+        abort_if($concern->archived_at !== null, 409, 'Archived reports are read-only.');
+    }
 
     private function validateTransition(string $current, string $next): bool
     {
@@ -92,7 +100,13 @@ class ReportController extends Controller
     public function index(Request $request): Response
     {
         $barangayId = $request->user()->barangay_id;
+        $archivedView = $request->boolean('archived');
         $concerns = Concern::where('barangay_id', $barangayId)
+            ->when(
+                $archivedView,
+                fn ($query) => $query->whereNotNull('archived_at'),
+                fn ($query) => $query->whereNull('archived_at'),
+            )
             ->with([
                 'media',
                 'category',
@@ -102,10 +116,14 @@ class ReportController extends Controller
                 'duplicates.reporter',
                 'duplicateOf',
                 'primaryDuplicateLinks',
+                'mission',
             ])
             ->withCount([
                 'clarifications',
                 'clarifications as pending_clarifications_count' => fn ($query) => $query->whereNull('answered_at'),
+            ])
+            ->withExists([
+                'withdrawalRequests as has_pending_withdrawal_request' => fn ($query) => $query->where('status', 'pending'),
             ])
             ->get();
 
@@ -160,11 +178,15 @@ class ReportController extends Controller
                 'report_quality' => $c->isAwaitingStaffDecision() ? $c->currentAiAnalysis?->reportQuality() : null,
                 'clarification_status' => ! $c->isAwaitingStaffDecision() ? null : ($c->pending_clarifications_count > 0
                     ? 'awaiting_reply' : ($c->clarifications_count > 0 ? 'answered' : null)),
+                'archived_at' => $c->archived_at?->format('M d, Y g:i A'),
+                'has_pending_withdrawal_request' => (bool) $c->has_pending_withdrawal_request,
+                'mission_status' => $c->mission?->status?->value ?? $c->mission?->status,
             ];
         })->sortByDesc('priority_score')->values();
 
         return Inertia::render('Admin/Reports/Index', [
             'reports' => $reports,
+            'archived_view' => $archivedView,
             'counts' => [
                 'all' => $reports->count(),
                 'ai_pending' => $reports->where('queue_status', 'ai_pending')->count(),
@@ -176,6 +198,7 @@ class ReportController extends Controller
                 'duplicates' => $reports->filter(fn ($r) => $r['is_duplicate'] || $r['is_merged_master'] || $r['has_duplicate_candidate'])->count(),
                 'candidates' => $reports->where('has_duplicate_candidate', true)->where('is_duplicate', false)->count(),
                 'merged' => $reports->where('is_duplicate', true)->count(),
+                'withdrawal_requests' => $reports->where('has_pending_withdrawal_request', true)->count(),
             ],
         ]);
     }
@@ -227,9 +250,12 @@ class ReportController extends Controller
                 'primaryDuplicateLinks.linkedConcern.reporter',
             ])
             ->findOrFail($id);
+        $falseSpamAppeal = DB::table('resident_report_appeals')
+            ->where('concern_id', $record->id)
+            ->first();
 
         $currentStatus = $record->status->value ?? $record->status;
-        if ($currentStatus === 'submitted' || ($currentStatus === 'ai_processed' && $record->currentAiAnalysis !== null)) {
+        if ($record->archived_at === null && ($currentStatus === 'submitted' || ($currentStatus === 'ai_processed' && $record->currentAiAnalysis !== null))) {
             $record->update([
                 'status' => 'under_review',
                 'staff_reviewed_by' => Auth::id(),
@@ -248,7 +274,8 @@ class ReportController extends Controller
             ]);
         }
 
-        $locationData = DB::selectOne('SELECT ST_X(location) as lat, ST_Y(location) as lng FROM concerns WHERE id = ?', [$record->id]);
+        $locationData = DB::selectOne('SELECT ST_Y(location) as lat, ST_X(location) as lng FROM concerns WHERE id = ?', [$record->id]);
+        $coordinates = MapHelpers::normalizeLatLng($locationData?->lat, $locationData?->lng);
 
         $personnelList = Personnel::with('user')
             ->whereHas('user', function ($q) use ($barangayId) {
@@ -288,6 +315,7 @@ class ReportController extends Controller
         })->values()->toArray() ?? [];
 
         $masterCandidates = Concern::where('barangay_id', $barangayId)
+            ->whereNull('archived_at')
             ->where('id', '!=', $id)
             ->whereNull('duplicate_of_id')
             ->whereIn('status', self::MERGE_MASTER_STATUSES)
@@ -316,6 +344,7 @@ class ReportController extends Controller
                         ->orWhere('concerns.duplicate_of_id', $duplicateCandidate->id);
                 })
                 ->where('concerns.visibility', 'public')
+                ->whereNull('concerns.archived_at')
                 ->whereIn('concerns.status', ['ai_processed', 'under_review', 'active', 'resolved'])
                 ->distinct()
                 ->count('concerns.reporter_id')
@@ -344,7 +373,10 @@ class ReportController extends Controller
             $recommendedAction = 'escalate';
             $actionReason = 'The available report supports standard triage and deployment, subject to staff approval.';
 
-            if ($reportQuality === 'possible_spam') {
+            if ($record->scope_status !== 'in_scope') {
+                $recommendedAction = 'review';
+                $actionReason = 'The AI flagged the report scope for staff review. Confirm the concern is non-emergency before considering a routine mission.';
+            } elseif ($reportQuality === 'possible_spam') {
                 $recommendedAction = 'dismiss';
                 $actionReason = 'The report was flagged as possible spam. Staff must verify its content before deciding whether to dismiss it.';
             } elseif ($aiAnalysis->duplicate_candidate_id) {
@@ -366,6 +398,12 @@ class ReportController extends Controller
         // Use the string department safely (No ->value calls)
         $missionDepartment = $existingMission?->department ?? $record->suggestedPersonnelDepartment();
         $isVawcConcern = $record->isVawcConcern();
+        $withdrawalRequest = $record->withdrawalRequests()->first();
+        $terminalConcernStatuses = ['resolved', 'rejected', 'spam', 'closed'];
+        $missionStatus = $existingMission?->status?->value ?? $existingMission?->status;
+        $canArchive = $record->archived_at === null
+            && in_array($currentStatus, $terminalConcernStatuses, true)
+            && (! $existingMission || in_array($missionStatus, ['verified', 'cancelled'], true));
 
         $suggestedPersonnelIds = $existingMission
             ? $assignedPersonnelIds
@@ -401,6 +439,15 @@ class ReportController extends Controller
         return Inertia::render('Admin/Reports/Show', [
             'report' => [
                 'id' => $record->id,
+                'archived_at' => $record->archived_at?->format('M d, Y g:i A'),
+                'archive_reason' => $record->archive_reason,
+                'can_archive' => $canArchive && $request->user()->canModifySystem(),
+                'withdrawal_request' => $withdrawalRequest ? [
+                    'id' => $withdrawalRequest->id,
+                    'status' => $withdrawalRequest->status,
+                    'reason' => $withdrawalRequest->reason,
+                    'decision_note' => $withdrawalRequest->decision_note,
+                ] : null,
                 'title' => $record->title,
                 'category_realignment_reason' => $record->category_realignment_reason,
                 'scope_status' => $record->scope_status,
@@ -426,9 +473,10 @@ class ReportController extends Controller
                 'due_date' => $suggestedDueDate,
                 'department' => $missionDepartment,
                 'is_vawc' => $isVawcConcern,
-                'can_confirm_verdict' => $request->user()->canModifySystem(),
-                'lat' => $locationData ? (float) $locationData->lat : 14.5173079,
-                'lng' => $locationData ? (float) $locationData->lng : 120.9933811,
+                'can_confirm_verdict' => $request->user()->canModifySystem() && $record->archived_at === null,
+                'can_review_withdrawal' => $request->user()->canModifySystem(),
+                'lat' => $coordinates['lat'],
+                'lng' => $coordinates['lng'],
                 'images' => $record->media->sortBy('sort_order')->map(fn ($m) => app(SensitiveMediaUrl::class)->forConcern($record, $m))->values()->toArray(),
                 'prescriptive_steps' => $aiAnalysis?->prescriptive_steps ?? [],
                 'triage_explanation' => $aiAnalysis?->triageExplanation($record),
@@ -441,11 +489,18 @@ class ReportController extends Controller
                 'missing_details' => $rawAiOutput['missing_details'] ?? [],
                 'follow_up_questions' => $rawAiOutput['follow_up_questions'] ?? [],
                 'clarifications' => $record->clarifications->map->toThreadEntry()->values(),
-                'can_request_clarification' => $request->user()->canModifySystem() && $record->canRequestClarification(),
-                'clarification_replies_open' => $record->isAwaitingStaffDecision(),
-                'can_reanalyse' => $request->user()->canModifySystem() && $reanalysis['can_reanalyse'],
+                'can_request_clarification' => $request->user()->canModifySystem() && $record->archived_at === null && $record->canRequestClarification(),
+                'clarification_replies_open' => $record->archived_at === null && $record->isAwaitingStaffDecision(),
+                'can_reanalyse' => $request->user()->canModifySystem() && $record->archived_at === null && $reanalysis['can_reanalyse'],
                 'reanalysis_status' => $reanalysis['status'],
                 'reanalysis_error' => $reanalysis['error'],
+                'false_spam_appeal' => $falseSpamAppeal ? [
+                    'id' => $falseSpamAppeal->id,
+                    'status' => $falseSpamAppeal->status,
+                    'reason' => $falseSpamAppeal->reason,
+                    'submitted_at' => $falseSpamAppeal->submitted_at,
+                    'resolution_note' => $falseSpamAppeal->resolution_note,
+                ] : null,
                 'mission' => $existingMission ? [
                     'id' => $existingMission->id,
                     'status' => $existingMission->status->value ?? $existingMission->status,
@@ -472,6 +527,220 @@ class ReportController extends Controller
         ]);
     }
 
+    public function archive(Request $request, Concern $concern): RedirectResponse
+    {
+        if (! $request->user()->canModifySystem()) {
+            return back()->with('error', 'Your account has view-only access and cannot archive reports.');
+        }
+
+        $validated = $request->validate([
+            'archive_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $result = DB::transaction(function () use ($request, $concern, $validated) {
+            $lockedConcern = Concern::query()
+                ->where('barangay_id', $request->user()->barangay_id)
+                ->whereKey($concern->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedConcern->archived_at !== null) {
+                return 'already_archived';
+            }
+
+            $status = $lockedConcern->status->value ?? $lockedConcern->status;
+            if (! in_array($status, ['resolved', 'rejected', 'spam', 'closed'], true)) {
+                return 'not_terminal';
+            }
+
+            $mission = Mission::query()->where('concern_id', $lockedConcern->id)->lockForUpdate()->first();
+            $missionStatus = $mission?->status?->value ?? $mission?->status;
+            if ($mission && ! in_array($missionStatus, ['verified', 'cancelled'], true)) {
+                return 'mission_not_terminal';
+            }
+
+            if ($lockedConcern->withdrawalRequests()->where('status', 'pending')->exists()) {
+                return 'withdrawal_pending';
+            }
+
+            $reason = trim((string) ($validated['archive_reason'] ?? ''));
+            $lockedConcern->update([
+                'archived_at' => now(),
+                'archive_reason' => $reason !== '' ? $reason : 'Archived by administrator.',
+            ]);
+
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $lockedConcern->barangay_id,
+                'actor_id' => $request->user()->id,
+                'action' => 'ARCHIVE_CONCERN',
+                'entity_type' => 'Concern',
+                'entity_id' => $lockedConcern->id,
+                'metadata' => json_encode([
+                    'status' => $status,
+                    'mission_id' => $mission?->id,
+                    'mission_status' => $missionStatus,
+                    'archive_reason' => $reason !== '' ? $reason : null,
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+
+            return 'archived';
+        });
+
+        return match ($result) {
+            'already_archived' => back()->with('error', 'This report is already archived.'),
+            'not_terminal' => back()->with('error', 'Only rejected, resolved, or closed reports can be archived.'),
+            'mission_not_terminal' => back()->with('error', 'A mission must be verified or cancelled before its concern can be archived.'),
+            'withdrawal_pending' => back()->with('error', 'Resolve the pending resident withdrawal request before archiving this report.'),
+            default => back()->with('success', 'Report archived. Its history remains available in Archived Reports.'),
+        };
+    }
+
+    public function resolveWithdrawalRequest(Request $request, string $concernId, string $withdrawalRequestId): RedirectResponse
+    {
+        if (! $request->user()->canModifySystem()) {
+            return back()->with('error', 'Your account has view-only access and cannot resolve withdrawal requests.');
+        }
+
+        $validated = $request->validate([
+            'action' => ['required', 'in:approve,deny'],
+            'decision_note' => ['required', 'string', 'min:10', 'max:1000', 'regex:/\S/'],
+        ]);
+
+        $result = DB::transaction(function () use ($request, $concernId, $withdrawalRequestId, $validated) {
+            $concern = Concern::query()
+                ->where('barangay_id', $request->user()->barangay_id)
+                ->whereKey($concernId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $withdrawal = ConcernWithdrawalRequest::query()
+                ->where('concern_id', $concern->id)
+                ->whereKey($withdrawalRequestId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $withdrawal || $withdrawal->status !== 'pending') {
+                return 'not_pending';
+            }
+
+            $action = $validated['action'];
+            $decisionNote = trim($validated['decision_note']);
+            if ($action === 'approve') {
+                $mission = Mission::query()->where('concern_id', $concern->id)->lockForUpdate()->first();
+                if ($mission) {
+                    $missionStatus = $mission->status->value ?? $mission->status;
+                    if (! in_array($missionStatus, ['completed', 'verified', 'cancelled'], true)) {
+                        $mission->update([
+                            'status' => 'cancelled',
+                            'review_hold_at' => null,
+                            'closed_summary' => $decisionNote,
+                        ]);
+                        app(MissionLifecycleService::class)->recordStatusChange(
+                            $mission,
+                            $missionStatus,
+                            'cancelled',
+                            $request->user()->id,
+                            $decisionNote,
+                        );
+
+                        $mission->loadMissing('personnel.user');
+                        foreach ($mission->personnel as $personnel) {
+                            if (! $personnel->user_id) {
+                                continue;
+                            }
+
+                            Notification::create([
+                                'user_id' => $personnel->user_id,
+                                'channel' => 'in_app',
+                                'event_type' => 'mission_cancelled',
+                                'title' => 'Mission cancelled after resident withdrawal',
+                                'body' => 'An administrator approved the resident withdrawal request and cancelled this mission.',
+                                'payload' => ['mission_id' => $mission->id, 'concern_id' => $concern->id],
+                                'is_read' => false,
+                                'sent_at' => now(),
+                            ]);
+                        }
+                    }
+                }
+
+                $fromStatus = $concern->status->value ?? $concern->status;
+                if (! in_array($fromStatus, ['closed', 'rejected', 'spam'], true)) {
+                    $concern->update([
+                        'status' => 'closed',
+                        'closed_summary' => 'Resident withdrawal approved: '.$decisionNote,
+                    ]);
+                    DB::table('concern_status_history')->insert([
+                        'concern_id' => $concern->id,
+                        'from_status' => $fromStatus,
+                        'to_status' => 'closed',
+                        'actor_id' => $request->user()->id,
+                        'note' => 'Resident withdrawal approved: '.$decisionNote,
+                        'created_at' => now(),
+                    ]);
+                    ConcernStatusUpdate::record(
+                        $concern,
+                        $fromStatus,
+                        'closed',
+                        $request->user()->id,
+                        'Resident withdrawal approved: '.$decisionNote,
+                    );
+                }
+
+                $concern->update([
+                    'archived_at' => now(),
+                    'archive_reason' => $withdrawal->reason ?: 'Resident withdrawal approved by staff.',
+                ]);
+            }
+
+            $withdrawal->update([
+                'status' => $action === 'approve' ? 'approved' : 'denied',
+                'decided_by' => $request->user()->id,
+                'decision_note' => $decisionNote,
+                'decided_at' => now(),
+            ]);
+
+            if ($concern->reporter_id) {
+                Notification::create([
+                    'user_id' => $concern->reporter_id,
+                    'channel' => 'in_app',
+                    'event_type' => 'concern_withdrawal_decision',
+                    'title' => $action === 'approve' ? 'Withdrawal request approved' : 'Withdrawal request not approved',
+                    'body' => $action === 'approve'
+                        ? 'Staff approved your request. The concern is archived and any active mission was cancelled.'
+                        : 'Staff reviewed your request and decided to keep the concern active. Note: '.$decisionNote,
+                    'payload' => ['concern_id' => $concern->id, 'withdrawal_request_id' => $withdrawal->id],
+                    'is_read' => false,
+                    'sent_at' => now(),
+                ]);
+            }
+
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $concern->barangay_id,
+                'actor_id' => $request->user()->id,
+                'action' => $action === 'approve' ? 'APPROVE_CONCERN_WITHDRAWAL' : 'DENY_CONCERN_WITHDRAWAL',
+                'entity_type' => 'Concern',
+                'entity_id' => $concern->id,
+                'metadata' => json_encode([
+                    'withdrawal_request_id' => $withdrawal->id,
+                    'decision_note' => $decisionNote,
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+
+            return $action;
+        });
+
+        if ($result === 'not_pending') {
+            return back()->with('error', 'This withdrawal request is no longer pending review.');
+        }
+
+        return back()->with('success', $result === 'approve'
+            ? 'Withdrawal approved. The report was archived and any active mission was cancelled.'
+            : 'Withdrawal request declined. The report remains active.');
+    }
+
     public function update(Request $request, string $id): RedirectResponse
     {
         if (! $request->user()->canModifySystem()) {
@@ -480,9 +749,13 @@ class ReportController extends Controller
 
         $barangayId = $request->user()->barangay_id;
         $concern = Concern::where('barangay_id', $barangayId)->findOrFail($id);
+        $this->abortIfArchived($concern);
+        $reasonMinLength = $request->input('status') === 'spam' ? 20 : 3;
         $validated = $request->validate([
             'status' => ['required', 'string'],
-            'rejection_reason' => ['required_if:status,rejected,spam', 'nullable', 'string', 'min:3', 'max:1000', 'regex:/\S/'],
+            'rejection_reason' => ['required_if:status,rejected,spam', 'nullable', 'string', 'min:'.$reasonMinLength, 'max:1000', 'regex:/\S/'],
+            'false_report_reason' => ['required_if:status,spam', 'nullable', 'in:repeated_spam,fabricated_incident,misleading_evidence,other'],
+            'confirm_false_report' => ['required_if:status,spam', 'accepted_if:status,spam'],
         ]);
 
         if (! $this->validateTransition($concern->status->value ?? $concern->status, $validated['status'])) {
@@ -501,37 +774,56 @@ class ReportController extends Controller
 
         if (in_array($validated['status'], ['rejected', 'spam'], true)) {
             $attributes['closed_summary'] = $validated['rejection_reason'];
-
-            $penalty = $validated['status'] === 'spam' ? 15 : 10;
-            $reporterProfile = ResidentProfile::where('user_id', $concern->reporter_id)->first();
-            if ($reporterProfile) {
-                $reporterProfile->penalize('report_'.$validated['status'], $penalty, 'concern', $concern->id, $barangayId);
-            }
         }
 
-        $concern->update($attributes);
+        DB::transaction(function () use ($concern, $attributes, $validated, $barangayId, $fromStatus, $id, $request): void {
+            $concern->update($attributes);
 
-        DB::table('concern_status_history')->insert([
-            'concern_id' => $concern->id,
-            'from_status' => $fromStatus,
-            'to_status' => $validated['status'],
-            'actor_id' => Auth::id(),
-            'note' => in_array($validated['status'], ['rejected', 'spam'], true)
-                ? 'Rejected: '.$validated['rejection_reason']
-                : 'Admin status update: '.$validated['status'],
-            'created_at' => now(),
-        ]);
+            if ($validated['status'] === 'spam') {
+                $reporterProfile = ResidentProfile::where('user_id', $concern->reporter_id)->first();
+                $reversedXp = $reporterProfile
+                    ? $reporterProfile->reverseValidReportAwardForConcern($concern->id, $barangayId)
+                    : 0;
+                $penalizedXp = $reporterProfile
+                    ? $reporterProfile->penalize('report_false_spam', self::FALSE_REPORT_PENALTY_XP, 'concern', $concern->id, $barangayId)
+                    : 0;
+                app(ResidentReportWarningService::class)->notifyConfirmedFalseSpam(
+                    $concern,
+                    $concern->currentAiAnalysis,
+                    $reversedXp,
+                    $penalizedXp,
+                    $validated['rejection_reason'],
+                );
+            }
 
-        DB::table('audit_logs')->insert([
-            'barangay_id' => $barangayId,
-            'actor_id' => Auth::id(),
-            'action' => 'UPDATE',
-            'entity_type' => 'Concern',
-            'entity_id' => $id,
-            'metadata' => json_encode(['details' => 'Updated report status to: '.$validated['status']]),
-            'ip_address' => $request->ip(),
-            'created_at' => now(),
-        ]);
+            DB::table('concern_status_history')->insert([
+                'concern_id' => $concern->id,
+                'from_status' => $fromStatus,
+                'to_status' => $validated['status'],
+                'actor_id' => Auth::id(),
+                'note' => $validated['status'] === 'spam'
+                    ? 'False/spam classification ('.$validated['false_report_reason'].'): '.$validated['rejection_reason']
+                    : ($validated['status'] === 'rejected'
+                        ? 'Rejected: '.$validated['rejection_reason']
+                        : 'Admin status update: '.$validated['status']),
+                'created_at' => now(),
+            ]);
+
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $barangayId,
+                'actor_id' => Auth::id(),
+                'action' => 'UPDATE',
+                'entity_type' => 'Concern',
+                'entity_id' => $id,
+                'metadata' => json_encode([
+                    'details' => $validated['status'] === 'spam'
+                        ? 'Classified as false/spam ('.$validated['false_report_reason'].'): '.$validated['rejection_reason']
+                        : 'Updated report status to: '.$validated['status'],
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+        });
 
         return back()->with('success', 'Status updated.');
     }
@@ -544,6 +836,7 @@ class ReportController extends Controller
 
         $barangayId = $request->user()->barangay_id;
         $concern = Concern::where('barangay_id', $barangayId)->findOrFail($id);
+        $this->abortIfArchived($concern);
         $concern->assertInScope();
         $previousStatus = $concern->status->value ?? $concern->status;
         $concern->update(['status' => 'under_review', 'staff_reviewed_by' => $request->user()->id, 'staff_reviewed_at' => now()]);
@@ -578,7 +871,8 @@ class ReportController extends Controller
         $request->validate(['confirmed_non_emergency' => ['required', 'accepted']]);
         DB::transaction(function () use ($request, $id) {
             $concern = Concern::where('barangay_id', $request->user()->barangay_id)->lockForUpdate()->findOrFail($id);
-            abort_unless($concern->scope_status === 'needs_review' && $concern->isAwaitingStaffDecision(), 409);
+            $this->abortIfArchived($concern);
+            abort_unless(in_array($concern->scope_status, ['needs_review', 'out_of_scope'], true) && $concern->isAwaitingStaffDecision(), 409);
             if (app(ConcernClassification::class)->isActiveEmergency($concern->title.' '.$concern->description)) {
                 throw ValidationException::withMessages(['confirmed_non_emergency' => ConcernClassification::EMERGENCY_NOTICE]);
             }
@@ -598,21 +892,31 @@ class ReportController extends Controller
 
         $barangayId = $request->user()->barangay_id;
         $concern = Concern::where('barangay_id', $barangayId)->findOrFail($id);
+        $this->abortIfArchived($concern);
         $deadlinePolicy = app(ConcernResolutionDeadline::class);
         $maxDueDate = $deadlinePolicy->deadlineFor($concern)->toDateString();
+        $action = $request->input('confirmed_action');
+        $reasonMinLength = $action === 'spam' ? 20 : 3;
 
         $validated = $request->validate([
-            'confirmed_action' => ['required', 'string', 'in:escalate,merge,dismiss'],
+            'confirmed_action' => ['required', 'string', 'in:escalate,merge,dismiss,spam'],
             'personnel_ids' => ['present', 'array'],
             'personnel_ids.*' => ['exists:personnel,id'],
             'master_concern_id' => ['nullable', 'string', 'exists:concerns,id'],
-            'rejection_reason' => ['required_if:confirmed_action,dismiss', 'nullable', 'string', 'min:3', 'max:1000', 'regex:/\S/'],
+            'rejection_reason' => ['required_if:confirmed_action,dismiss,spam', 'nullable', 'string', 'min:'.$reasonMinLength, 'max:1000', 'regex:/\S/'],
+            'false_report_reason' => ['required_if:confirmed_action,spam', 'nullable', 'in:repeated_spam,fabricated_incident,misleading_evidence,other'],
+            'confirm_false_report' => ['required_if:confirmed_action,spam', 'accepted_if:confirmed_action,spam'],
             'due_date' => ['nullable', 'date', 'before_or_equal:'.$maxDueDate],
         ], [
             'due_date.before_or_equal' => 'RA 11032 compliance: this due date exceeds the allowed resolution deadline.',
         ]);
 
         $action = $validated['confirmed_action'];
+        $currentStatus = $concern->status->value ?? $concern->status;
+
+        if ($action === 'spam' && ! in_array($currentStatus, ['submitted', 'ai_processed', 'under_review'], true)) {
+            return back()->withErrors(['confirmed_action' => 'Only incoming or under-review reports can be classified as spam.']);
+        }
 
         if ($concern->mission()->exists()) {
             return back()->with('error', 'A mission already exists for this report. Manage its personnel from the mission detail page.');
@@ -807,44 +1111,78 @@ class ReportController extends Controller
             return redirect()->route('admin.reports.index')->with('success', 'AI verdict confirmed: Duplicate report successfully merged into master concern.');
         }
 
-        if ($action === 'dismiss') {
-            $reason = $validated['rejection_reason'] ?? 'Dismissed by admin review.';
-            $concern->update([
-                'status' => 'rejected',
-                'closed_summary' => $reason,
-                'staff_reviewed_by' => Auth::id(),
-                'staff_reviewed_at' => now(),
-            ]);
+        if (in_array($action, ['dismiss', 'spam'], true)) {
+            $currentAiAnalysis = $concern->currentAiAnalysis;
+            $aiReportQuality = $currentAiAnalysis?->reportQuality();
+            $isFalseSpam = $action === 'spam';
+            $reason = $validated['rejection_reason'];
+            $status = $isFalseSpam ? 'spam' : 'rejected';
+            DB::transaction(function () use ($concern, $currentStatus, $status, $reason, $isFalseSpam, $validated, $barangayId, $currentAiAnalysis, $aiReportQuality, $id, $request): void {
+                $concern->update([
+                    'status' => $status,
+                    'closed_summary' => $reason,
+                    'staff_reviewed_by' => Auth::id(),
+                    'staff_reviewed_at' => now(),
+                ]);
 
-            // Deduct -10 XP for AI-confirmed dismissal/spam
-            $reporterProfile = ResidentProfile::where('user_id', $concern->reporter_id)->first();
-            if ($reporterProfile) {
-                $reporterProfile->penalize('report_dismissed', 10, 'concern', $concern->id, $barangayId);
-            }
+                if ($isFalseSpam) {
+                    $reporterProfile = ResidentProfile::where('user_id', $concern->reporter_id)->first();
+                    $reversedXp = $reporterProfile
+                        ? $reporterProfile->reverseValidReportAwardForConcern($concern->id, $barangayId)
+                        : 0;
+                    $penalizedXp = $reporterProfile
+                        ? $reporterProfile->penalize('report_false_spam', self::FALSE_REPORT_PENALTY_XP, 'concern', $concern->id, $barangayId)
+                        : 0;
+                    app(ResidentReportWarningService::class)->notifyConfirmedFalseSpam(
+                        $concern,
+                        $currentAiAnalysis,
+                        $reversedXp,
+                        $penalizedXp,
+                        $reason,
+                    );
+                }
 
-            DB::table('concern_status_history')->insert([
-                'concern_id' => $concern->id,
-                'from_status' => $concern->getOriginal('status') ?? 'under_review',
-                'to_status' => 'rejected',
-                'actor_id' => Auth::id(),
-                'note' => 'Dismissed/Rejected: '.$reason,
-                'created_at' => now(),
-            ]);
+                DB::table('concern_status_history')->insert([
+                    'concern_id' => $concern->id,
+                    'from_status' => $currentStatus,
+                    'to_status' => $status,
+                    'actor_id' => Auth::id(),
+                    'note' => $isFalseSpam
+                        ? 'False/spam classification ('.$validated['false_report_reason'].'): '.$reason
+                        : 'Dismissed/Rejected: '.$reason,
+                    'created_at' => now(),
+                ]);
 
-            DB::table('audit_logs')->insert([
-                'barangay_id' => $barangayId,
-                'actor_id' => Auth::id(),
-                'action' => 'CONFIRM_AI_DISMISS',
-                'entity_type' => 'Concern',
-                'entity_id' => $id,
-                'metadata' => json_encode(['details' => 'Confirmed AI verdict: Dismissed report due to: '.$reason]),
-                'ip_address' => $request->ip(),
-                'created_at' => now(),
-            ]);
+                DB::table('audit_logs')->insert([
+                    'barangay_id' => $barangayId,
+                    'actor_id' => Auth::id(),
+                    'action' => $isFalseSpam ? 'CLASSIFY_FALSE_SPAM_REPORT' : 'CONFIRM_AI_DISMISS',
+                    'entity_type' => 'Concern',
+                    'entity_id' => $id,
+                    'metadata' => json_encode([
+                        'details' => $isFalseSpam
+                            ? 'Classified as false/spam ('.$validated['false_report_reason'].'): '.$reason
+                            : 'Dismissed report: '.$reason,
+                        'ai_report_quality' => $aiReportQuality,
+                    ]),
+                    'ip_address' => $request->ip(),
+                    'created_at' => now(),
+                ]);
 
-            $this->notifyReporter($concern, 'concern_rejected', 'Concern Rejected', 'Your report was dismissed: '.$reason);
+                if (! $isFalseSpam) {
+                    $this->notifyReporter(
+                        $concern,
+                        'concern_rejected',
+                        'Concern Rejected',
+                        'Your report was dismissed: '.$reason,
+                    );
+                }
+            });
 
-            return redirect()->route('admin.reports.index')->with('success', 'AI verdict confirmed: Report dismissed.');
+            return redirect()->route('admin.reports.index')->with(
+                'success',
+                $isFalseSpam ? 'Report classified as false/spam; up to 5 Civic XP deducted.' : 'Report dismissed without a Civic XP deduction.',
+            );
         }
 
         return back()->with('error', 'Invalid action specified.');
@@ -858,6 +1196,7 @@ class ReportController extends Controller
 
         $barangayId = $request->user()->barangay_id;
         $concern = Concern::where('barangay_id', $barangayId)->findOrFail($id);
+        $this->abortIfArchived($concern);
 
         $validated = $request->validate([
             'master_concern_id' => ['required', 'string', 'exists:concerns,id'],
@@ -949,18 +1288,13 @@ class ReportController extends Controller
 
         $barangayId = $request->user()->barangay_id;
         $concern = Concern::where('barangay_id', $barangayId)->findOrFail($id);
+        $this->abortIfArchived($concern);
         $validated = $request->validate([
             'rejection_reason' => ['required', 'string', 'min:3', 'max:1000', 'regex:/\S/'],
         ]);
         $reason = $validated['rejection_reason'];
 
         $concern->update(['status' => 'rejected', 'closed_summary' => $reason]);
-
-        // Deduct -10 XP for direct rejection
-        $reporterProfile = ResidentProfile::where('user_id', $concern->reporter_id)->first();
-        if ($reporterProfile) {
-            $reporterProfile->penalize('report_rejected', 10, 'concern', $concern->id, $barangayId);
-        }
 
         DB::table('concern_status_history')->insert([
             'concern_id' => $concern->id,
@@ -987,6 +1321,121 @@ class ReportController extends Controller
         return redirect()->route('admin.reports.index')->with('success', 'Rejected.');
     }
 
+    public function resolveFalseSpamAppeal(Request $request, string $concernId): RedirectResponse
+    {
+        if (! $request->user()->canModifySystem()) {
+            return back()->with('error', 'Your account has view-only access and cannot resolve resident appeals.');
+        }
+
+        $validated = $request->validate([
+            'action' => ['required', 'in:approve,reject'],
+            'resolution_note' => ['required', 'string', 'min:10', 'max:1000', 'regex:/\S/'],
+        ]);
+        $barangayId = $request->user()->barangay_id;
+
+        $result = DB::transaction(function () use ($validated, $concernId, $barangayId, $request) {
+            $concern = Concern::query()
+                ->where('barangay_id', $barangayId)
+                ->whereKey($concernId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->abortIfArchived($concern);
+            $appeal = DB::table('resident_report_appeals')
+                ->where('concern_id', $concern->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $appeal || $appeal->status !== 'pending') {
+                return 'appeal_not_pending';
+            }
+
+            if ($appeal->user_id !== $concern->reporter_id) {
+                abort(409, 'Appeal reporter does not match the concern reporter.');
+            }
+
+            if ($validated['action'] === 'approve' && ($concern->status->value ?? $concern->status) !== 'spam') {
+                return 'concern_no_longer_spam';
+            }
+
+            $status = $validated['action'] === 'approve' ? 'approved' : 'rejected';
+            DB::table('resident_report_appeals')
+                ->where('id', $appeal->id)
+                ->update([
+                    'status' => $status,
+                    'resolved_by' => $request->user()->id,
+                    'resolution_note' => $validated['resolution_note'],
+                    'resolved_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+            $restoredXp = 0;
+            if ($status === 'approved') {
+                $fromStatus = $concern->status->value ?? $concern->status;
+                $profile = ResidentProfile::where('user_id', $appeal->user_id)->first();
+                $restoredXp = $profile
+                    ? $profile->restoreFalseSpamAdjustmentsForConcern($concern->id, $barangayId)
+                    : 0;
+
+                $concern->update([
+                    'status' => 'rejected',
+                    'closed_summary' => 'False/spam finding overturned on appeal: '.$validated['resolution_note'],
+                    'staff_reviewed_by' => $request->user()->id,
+                    'staff_reviewed_at' => now(),
+                ]);
+                DB::table('concern_status_history')->insert([
+                    'concern_id' => $concern->id,
+                    'from_status' => $fromStatus,
+                    'to_status' => 'rejected',
+                    'actor_id' => $request->user()->id,
+                    'note' => 'False/spam decision overturned on appeal: '.$validated['resolution_note'],
+                    'created_at' => now(),
+                ]);
+            }
+
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $barangayId,
+                'actor_id' => $request->user()->id,
+                'action' => $status === 'approved' ? 'APPROVE_FALSE_SPAM_APPEAL' : 'REJECT_FALSE_SPAM_APPEAL',
+                'entity_type' => 'Concern',
+                'entity_id' => $concern->id,
+                'metadata' => json_encode([
+                    'appeal_id' => $appeal->id,
+                    'details' => $validated['resolution_note'],
+                    'civic_xp_restored' => $restoredXp,
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+
+            Notification::create([
+                'user_id' => $appeal->user_id,
+                'channel' => 'in_app',
+                'event_type' => 'resident_report_appeal_resolved',
+                'title' => $status === 'approved' ? 'Report Appeal Approved' : 'Report Appeal Reviewed',
+                'body' => ($status === 'approved'
+                    ? "Your appeal was approved. The false/spam decision was overturned and {$restoredXp} Civic XP were restored where available."
+                    : 'Your appeal was reviewed and the false/spam decision remains in place.')
+                    .' Administrator note: '.$validated['resolution_note'],
+                'payload' => ['concern_id' => $concern->id, 'appeal_id' => $appeal->id],
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+
+            return $status;
+        });
+
+        if ($result === 'appeal_not_pending') {
+            return back()->with('error', 'This appeal is no longer pending review.');
+        }
+        if ($result === 'concern_no_longer_spam') {
+            return back()->with('error', 'This concern is no longer classified as false/spam.');
+        }
+
+        return back()->with('success', $result === 'approved'
+            ? 'Appeal approved; the false/spam decision was overturned.'
+            : 'Appeal reviewed; the false/spam decision remains in place.');
+    }
+
     public function createMission(Request $request, string $id): RedirectResponse
     {
         if (! $request->user()->canModifySystem()) {
@@ -995,6 +1444,7 @@ class ReportController extends Controller
 
         $barangayId = $request->user()->barangay_id;
         $concern = Concern::where('barangay_id', $barangayId)->findOrFail($id);
+        $this->abortIfArchived($concern);
         $deadlinePolicy = app(ConcernResolutionDeadline::class);
         $maxDueDate = $deadlinePolicy->deadlineFor($concern)->toDateString();
 

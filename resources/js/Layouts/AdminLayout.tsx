@@ -1,4 +1,4 @@
-import { Award, CalendarDays, ChartNoAxesCombined, ClipboardList, FileText, LayoutDashboard, LogOut, Map, Megaphone, Menu, PhoneCall, UserCircle, Users, ShieldAlert, CheckSquare, BookOpen, ShieldCheck, ChevronDown, ChevronRight, ChevronLeft, ScrollText } from 'lucide-react';
+import { Award, CalendarDays, ChartNoAxesCombined, ClipboardList, FileText, LayoutDashboard, LogOut, Map, Megaphone, Menu, PhoneCall, UserCircle, Users, ShieldAlert, CheckSquare, BookOpen, ShieldCheck, ChevronDown, ChevronRight, ChevronLeft, ScrollText, Smartphone } from 'lucide-react';
 import { PropsWithChildren, useState, useEffect } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import AdminNotificationDrawer from '@/Components/admin/AdminNotificationDrawer';
@@ -85,7 +85,6 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
-    const [clearedUnread, setClearedUnread] = useState(false);
     
     const { 
         unread_count, 
@@ -106,16 +105,17 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
     }>().props;
     
     const serverUnread = Number(unread_count ?? 0);
-    const unread = clearedUnread ? 0 : serverUnread;
-
-    useEffect(() => {
-        setClearedUnread(false);
-    }, [serverUnread]);
+    const unread = serverUnread;
 
     useEffect(() => {
         const timer = window.setInterval(() => {
+            const only = ['pending_reports_count', 'unread_count'];
+            if (window.location.pathname === '/admin/notifications') {
+                only.push('notifications');
+            }
+
             router.reload({
-                only: ['pending_reports_count'],
+                only,
                 replace: true,
             });
         }, 15000);
@@ -427,6 +427,17 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
 
             {/* Logout Footer - Permanently Pinned at Bottom */}
             <div className="shrink-0 border-t border-sky-100/80 p-3 bg-white/40">
+                <Link
+                    href="/session/trusted-devices"
+                    title={!isMobile && collapsed ? 'Trusted phone' : undefined}
+                    className={cn(
+                        'mb-2 flex w-full items-center gap-3 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-sky-50 hover:text-sky-700',
+                        !isMobile && collapsed ? 'justify-center px-2' : '',
+                    )}
+                >
+                    <Smartphone className="h-4 w-4 shrink-0" />
+                    {(!collapsed || isMobile) && <span>Trusted phone</span>}
+                </Link>
                 <button
                     type="button"
                     onClick={() => router.post('/logout')}
@@ -534,7 +545,6 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
             <AdminNotificationDrawer
                 open={notificationsOpen}
                 onClose={() => setNotificationsOpen(false)}
-                onLoaded={() => setClearedUnread(true)}
             />
         </div>
     );

@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, History, Shield } from 'lucide-react';
+import { ArrowLeft, History, Shield, Smartphone } from 'lucide-react';
 import { FormEvent } from 'react';
 import PageHeader from '@/Components/shared/PageHeader';
 import { Button } from '@/Components/ui/button';
@@ -47,6 +47,9 @@ export default function Security() {
                         <Link href="/profile/login-activity"><History className="h-4 w-4" />Login Activity</Link>
                     </Button>
                 } />
+                <Button variant="outline" asChild>
+                    <Link href="/session/trusted-devices"><Smartphone className="mr-2 h-4 w-4" />Trusted phone notifications</Link>
+                </Button>
 
                 {flash.success && (
                     <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-6 py-4 text-xs font-bold text-emerald-900 shadow-2xs">

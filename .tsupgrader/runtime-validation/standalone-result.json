@@ -1,0 +1,18 @@
+{
+  "planHash": "2235baa48034a56adaff2cc85db212ed20fe9df9362f1b626682616916684a37",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-29T05:58:58.1436555Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": false,
+  "runningStep": "frontend-production-build",
+  "partialOutput": "\r\n\u003E build\r\n\u003E vite build\r\n\r\n\u001B[36mvite v5.4.21 \u001B[32mbuilding for production...\u001B[36m\u001B[39m\r\ntransforming...\r\n",
+  "cleanupCompleted": true,
+  "result": {
+    "setupSucceeded": false,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [],
+    "executions": []
+  }
+}

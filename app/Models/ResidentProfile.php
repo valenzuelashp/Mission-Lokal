@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\VerificationStatus;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -110,14 +111,14 @@ class ResidentProfile extends Model
     }
 
     /**
-     * Safely deduct Civic XP and auto-suspend if threshold is breached.
+     * Deduct Civic XP once for a confirmed false/spam report.
      */
-    public function penalize(string $action, int $penaltyPoints, string $referenceType, string $referenceId, string $barangayId): void
+    public function penalize(string $action, int $penaltyPoints, string $referenceType, string $referenceId, string $barangayId): int
     {
-        DB::transaction(function () use ($action, $penaltyPoints, $referenceType, $referenceId, $barangayId) {
+        return DB::transaction(function () use ($action, $penaltyPoints, $referenceType, $referenceId, $barangayId): int {
             $profile = self::query()->lockForUpdate()->find($this->getKey());
             if (! $profile) {
-                return;
+                return 0;
             }
 
             $alreadyPenalized = DB::table('civic_xp_events')
@@ -128,7 +129,7 @@ class ResidentProfile extends Model
                 ->exists();
 
             if ($alreadyPenalized) {
-                return;
+                return 0;
             }
 
             $deduction = min((int) $profile->civic_xp, abs($penaltyPoints));
@@ -145,6 +146,125 @@ class ResidentProfile extends Model
 
             $profile->update(['civic_xp' => (int) $profile->civic_xp - $deduction]);
             $this->civic_xp = $profile->civic_xp;
+
+            return $deduction;
+        });
+    }
+
+    public function reverseValidReportAwardForConcern(string $concernId, string $barangayId): int
+    {
+        return DB::transaction(function () use ($concernId, $barangayId): int {
+            $profile = self::query()->lockForUpdate()->find($this->getKey());
+            if (! $profile) {
+                return 0;
+            }
+
+            $award = DB::table('civic_xp_events')
+                ->where('user_id', $profile->user_id)
+                ->where('action', 'valid_report')
+                ->where('reference_type', 'concern')
+                ->where('reference_id', $concernId)
+                ->first();
+
+            if (! $award || Carbon::parse($award->created_at)->lt(now()->startOfMonth())) {
+                return 0;
+            }
+
+            $alreadyReversed = DB::table('civic_xp_events')
+                ->where('user_id', $profile->user_id)
+                ->where('action', 'valid_report_reversal')
+                ->where('reference_type', 'concern')
+                ->where('reference_id', $concernId)
+                ->exists();
+
+            if ($alreadyReversed) {
+                return 0;
+            }
+
+            $reversedPoints = min((int) $profile->civic_xp, (int) $award->points);
+            if ($reversedPoints <= 0) {
+                return 0;
+            }
+
+            DB::table('civic_xp_events')->insert([
+                'id' => (string) Str::uuid(),
+                'user_id' => $profile->user_id,
+                'barangay_id' => $barangayId,
+                'action' => 'valid_report_reversal',
+                'points' => -$reversedPoints,
+                'reference_type' => 'concern',
+                'reference_id' => $concernId,
+                'created_at' => now(),
+            ]);
+
+            $profile->decrement('civic_xp', $reversedPoints);
+            $profile->refresh();
+            $this->civic_xp = (int) $profile->civic_xp;
+
+            return $reversedPoints;
+        });
+    }
+
+    public function restoreFalseSpamAdjustmentsForConcern(string $concernId, string $barangayId): int
+    {
+        return DB::transaction(function () use ($concernId, $barangayId): int {
+            $profile = self::query()->lockForUpdate()->find($this->getKey());
+            if (! $profile) {
+                return 0;
+            }
+
+            $restored = 0;
+            $adjustments = [
+                'report_false_spam' => 'false_spam_appeal_restore',
+                'valid_report_reversal' => 'valid_report_appeal_restore',
+            ];
+
+            foreach ($adjustments as $sourceAction => $restoreAction) {
+                $sourceEvents = DB::table('civic_xp_events')
+                    ->where('user_id', $profile->user_id)
+                    ->where('action', $sourceAction)
+                    ->where('reference_type', 'concern')
+                    ->where('reference_id', $concernId)
+                    ->where('points', '<', 0)
+                    ->where('created_at', '>=', now()->startOfMonth())
+                    ->get();
+
+                foreach ($sourceEvents as $sourceEvent) {
+                    $alreadyRestored = DB::table('civic_xp_events')
+                        ->where('user_id', $profile->user_id)
+                        ->where('action', $restoreAction)
+                        ->where('reference_type', 'concern')
+                        ->where('reference_id', $concernId)
+                        ->exists();
+
+                    if ($alreadyRestored) {
+                        break;
+                    }
+
+                    $points = min(100 - (int) $profile->civic_xp, abs((int) $sourceEvent->points));
+                    if ($points <= 0) {
+                        continue;
+                    }
+
+                    DB::table('civic_xp_events')->insert([
+                        'id' => (string) Str::uuid(),
+                        'user_id' => $profile->user_id,
+                        'barangay_id' => $barangayId,
+                        'action' => $restoreAction,
+                        'points' => $points,
+                        'reference_type' => 'concern',
+                        'reference_id' => $concernId,
+                        'created_at' => now(),
+                    ]);
+
+                    $profile->increment('civic_xp', $points);
+                    $profile->refresh();
+                    $restored += $points;
+                    $this->civic_xp = (int) $profile->civic_xp;
+                }
+            }
+
+            return $restored;
         });
     }
 }

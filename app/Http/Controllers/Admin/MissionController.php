@@ -10,11 +10,13 @@ use App\Models\Mission;
 use App\Models\MissionResolutionPost;
 use App\Models\Notification;
 use App\Models\Personnel;
+use App\Models\ResidentProfile;
 use App\Models\User;
 use App\Services\Concerns\ConcernResolutionDeadline;
 use App\Services\Missions\MissionDepartmentAssignment;
 use App\Services\Missions\MissionLifecycleService;
 use App\Services\Missions\MissionResolutionPostBuilder;
+use App\Services\ResidentReportWarningService;
 use App\Services\Sms\SmsGatewayInterface;
 use App\Support\ConcernStatusUpdate;
 use App\Support\MissionRef;
@@ -33,8 +35,15 @@ class MissionController extends Controller
     public function index(Request $request): Response
     {
         $barangayId = $request->user()->barangay_id;
+        $archivedView = $request->boolean('archived');
 
         $concerns = Concern::where('barangay_id', $barangayId)
+            ->whereNull('duplicate_of_id')
+            ->when(
+                $archivedView,
+                fn ($query) => $query->whereNotNull('archived_at'),
+                fn ($query) => $query->whereNull('archived_at'),
+            )
             ->whereHas('mission', fn ($mission) => $mission->where('barangay_id', $barangayId))
             ->with(['votes', 'category', 'duplicates.reporter', 'duplicateOf'])
             ->get();
@@ -99,6 +108,7 @@ class MissionController extends Controller
                 'is_escalated' => $mission ? (bool) $mission->is_escalated : false,
                 'merged_duplicates_count' => $mergedCount,
                 'has_merged_duplicates' => $mergedCount > 0,
+                'archived_at' => $concern->archived_at?->format('M d, Y g:i A'),
             ];
         })->sortByDesc('priority_score')->values();
 
@@ -150,6 +160,7 @@ class MissionController extends Controller
 
         return Inertia::render('Admin/Missions/Index', [
             'missions' => $missions->values(),
+            'archived_view' => $archivedView,
             'counts' => $counts,
             'personnel' => $personnelList,
         ]);
@@ -186,14 +197,18 @@ class MissionController extends Controller
 
         $existingMission = Mission::where('concern_id', $concern->id)->first();
         $existingStatus = $existingMission?->status->value ?? $existingMission?->status;
+        $previousDueDate = $existingMission?->due_date?->toDateString();
+        $updatedDueDate = $validated['due_date'] ?? $deadlinePolicy->deadlineFor($concern)->toDateString();
+        $departmentChanged = $existingMission !== null && $existingMission->department !== $department;
         if (in_array($existingStatus, ['completed', 'verified', 'cancelled'], true)) {
             return back()->withErrors(['concern_id' => 'Closed missions cannot be reassigned.']);
         }
 
         $newlyAssignedPersonnelIds = [];
+        $detachedPersonnelIds = [];
         $missionId = null;
 
-        DB::transaction(function () use ($validated, $concern, $request, $barangayId, $deadlinePolicy, $lifecycle, $existingMission, $department, &$newlyAssignedPersonnelIds, &$missionId) {
+        DB::transaction(function () use ($validated, $concern, $request, $barangayId, $deadlinePolicy, $lifecycle, $existingMission, $department, &$newlyAssignedPersonnelIds, &$detachedPersonnelIds, &$missionId) {
             $previousStatus = $existingMission
                 ? ($existingMission->status->value ?? $existingMission->status)
                 : null;
@@ -233,6 +248,7 @@ class MissionController extends Controller
 
             $assignmentChanges = $mission->personnel()->sync($syncData);
             $hasNewAssignments = $assignmentChanges['attached'] !== [];
+            $detachedPersonnelIds = $assignmentChanges['detached'];
 
             $isConfidential = $concern->visibility === 'private' || $concern->isSensitiveConcern();
             foreach ($assignmentChanges['attached'] as $assignedPersonnelId) {
@@ -290,6 +306,78 @@ class MissionController extends Controller
             SendMissionAssignmentSms::dispatch($missionId, $personnelId);
         }
 
+        if ($existingMission === null && $concern->reporter_id) {
+            Notification::create([
+                'user_id' => $concern->reporter_id,
+                'channel' => 'in_app',
+                'event_type' => 'concern_mission_assigned',
+                'title' => 'Response mission assigned',
+                'body' => 'Barangay staff assigned a response mission to your concern. Open the report for updates.',
+                'payload' => ['concern_id' => $concern->id, 'mission_id' => $missionId],
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+        }
+
+        if (
+            $existingMission !== null
+            && $concern->reporter_id
+            && ($newlyAssignedPersonnelIds !== [] || $detachedPersonnelIds !== [])
+        ) {
+            Notification::create([
+                'user_id' => $concern->reporter_id,
+                'channel' => 'in_app',
+                'event_type' => 'concern_response_team_updated',
+                'title' => 'Response team updated',
+                'body' => 'Barangay staff updated the response team for your concern.',
+                'payload' => ['concern_id' => $concern->id, 'mission_id' => $missionId],
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+        }
+
+        if ($existingMission !== null && ($previousDueDate !== $updatedDueDate || $departmentChanged)) {
+            $mission = Mission::with(['personnel.user', 'concern'])->findOrFail($missionId);
+            $isConfidential = $mission->concern->visibility === 'private' || $mission->concern->isSensitiveConcern();
+            foreach ($mission->personnel as $personnel) {
+                if (! $personnel->user_id || in_array($personnel->id, $newlyAssignedPersonnelIds, true)) {
+                    continue;
+                }
+
+                Notification::create([
+                    'user_id' => $personnel->user_id,
+                    'channel' => 'in_app',
+                    'event_type' => 'mission_updated',
+                    'title' => 'Mission details updated',
+                    'body' => $isConfidential
+                        ? 'An assigned mission has been updated. Sign in to view the latest details.'
+                        : 'The due date or department for '.MissionRef::label($mission->id).' was updated.',
+                    'payload' => ['mission_id' => $mission->id],
+                    'is_read' => false,
+                    'sent_at' => now(),
+                ]);
+            }
+        }
+
+        if ($detachedPersonnelIds !== []) {
+            $formerAssignees = Personnel::with('user')->whereIn('id', $detachedPersonnelIds)->get();
+            foreach ($formerAssignees as $personnel) {
+                if (! $personnel->user_id) {
+                    continue;
+                }
+
+                Notification::create([
+                    'user_id' => $personnel->user_id,
+                    'channel' => 'in_app',
+                    'event_type' => 'mission_assignment_removed',
+                    'title' => 'Mission assignment changed',
+                    'body' => 'A mission assignment was removed from your active queue. Contact your administrator if you need more information.',
+                    'is_read' => false,
+                    'sent_at' => now(),
+                ]);
+            }
+        }
+
         return back()->with('success', 'Personnel assignments successfully updated!');
     }
 
@@ -326,6 +414,19 @@ class MissionController extends Controller
         }
 
         $concern = $mission->concern;
+        $pendingReviewRequest = DB::table('concern_review_requests')
+            ->join('users as reporter', 'concern_review_requests.reported_by', '=', 'reporter.id')
+            ->where('concern_review_requests.mission_id', $mission->id)
+            ->where('concern_review_requests.status', 'pending')
+            ->select(
+                'concern_review_requests.id',
+                'concern_review_requests.kind',
+                'concern_review_requests.evidence',
+                'concern_review_requests.created_at',
+                'reporter.first_name',
+                'reporter.last_name',
+            )
+            ->first();
         $concernImages = $concern->media?->map(fn ($media) => app(SensitiveMediaUrl::class)->forConcern($concern, $media))->toArray() ?? [];
         $proofPhotos = $mission->proof?->media?->map(fn ($media) => app(SensitiveMediaUrl::class)->forProof($mission, $media))->toArray() ?? [];
 
@@ -353,6 +454,14 @@ class MissionController extends Controller
                 'location' => $concern->locationLabel(),
                 'priority' => $concern->severity === 'critical' ? 'high' : 'med',
                 'status' => $mission->status->value ?? $mission->status,
+                'review_hold_at' => $mission->review_hold_at?->format('M d, Y g:i A'),
+                'review_request' => $pendingReviewRequest ? [
+                    'id' => $pendingReviewRequest->id,
+                    'kind' => $pendingReviewRequest->kind,
+                    'evidence' => $pendingReviewRequest->evidence,
+                    'reported_by' => trim($pendingReviewRequest->first_name.' '.$pendingReviewRequest->last_name),
+                    'created_at' => $pendingReviewRequest->created_at,
+                ] : null,
                 'department' => $mission->department, // Safe string
                 'department_label' => $mission->department, // Safe string
                 'due_date' => $mission->due_date ? $mission->due_date->format('M d, Y') : null,
@@ -549,6 +658,9 @@ class MissionController extends Controller
                 ->with(['concern.duplicates', 'personnel.user', 'assignments', 'proof.media', 'checklistItems', 'resolutionPost'])
                 ->findOrFail($id);
             $previousStatus = $mission->status->value ?? $mission->status;
+            if ($mission->review_hold_at) {
+                abort(409, 'Resolve the pending concern review before verifying this mission.');
+            }
             if ($previousStatus !== 'completed' || ! $mission->proof()->exists()) {
                 abort(422, 'Only completed missions with submitted proof can be verified.');
             }
@@ -565,6 +677,26 @@ class MissionController extends Controller
                 $request->user()->id,
                 'Admin verified mission completion and proof.',
             );
+            $confidentialMission = $mission->concern
+                && ($mission->concern->visibility === 'private' || $mission->concern->isSensitiveConcern());
+            foreach ($mission->personnel as $assignedPersonnel) {
+                if (! $assignedPersonnel->user_id) {
+                    continue;
+                }
+
+                Notification::create([
+                    'user_id' => $assignedPersonnel->user_id,
+                    'channel' => 'in_app',
+                    'event_type' => 'mission_verified',
+                    'title' => 'Mission completion verified',
+                    'body' => $confidentialMission
+                        ? 'An administrator verified a completed assignment.'
+                        : MissionRef::label($mission->id).' was verified by an administrator.',
+                    'payload' => ['mission_id' => $mission->id],
+                    'is_read' => false,
+                    'sent_at' => now(),
+                ]);
+            }
             $concern = Concern::where('id', $mission->concern_id)->with('duplicates')->first();
 
             if ($concern) {
@@ -645,6 +777,195 @@ class MissionController extends Controller
         });
 
         return back()->with('success', 'Mission verified and concern resolved.');
+    }
+
+    public function resolveConcernReviewRequest(Request $request, string $missionId, string $reviewRequestId): RedirectResponse
+    {
+        if (! $request->user()->canModifySystem()) {
+            return back()->with('error', 'Your account has view-only access and cannot resolve concern reviews.');
+        }
+
+        $validated = $request->validate([
+            'outcome' => ['required', 'in:resume,close_unverified,confirm_false_spam'],
+            'decision_note' => ['required', 'string', 'min:10', 'max:1000', 'regex:/\S/'],
+            'false_report_reason' => ['required_if:outcome,confirm_false_spam', 'nullable', 'in:repeated_spam,fabricated_incident,misleading_evidence,other'],
+            'confirm_false_report' => ['required_if:outcome,confirm_false_spam', 'accepted_if:outcome,confirm_false_spam'],
+        ]);
+        $barangayId = $request->user()->barangay_id;
+
+        $result = DB::transaction(function () use ($validated, $missionId, $reviewRequestId, $barangayId, $request) {
+            $mission = Mission::query()
+                ->where('barangay_id', $barangayId)
+                ->lockForUpdate()
+                ->findOrFail($missionId);
+            $review = DB::table('concern_review_requests')
+                ->where('mission_id', $mission->id)
+                ->where('id', $reviewRequestId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $review || $review->status !== 'pending') {
+                return 'review_not_pending';
+            }
+
+            $concern = Concern::query()->whereKey($mission->concern_id)->lockForUpdate()->firstOrFail();
+            $fromMissionStatus = $mission->status->value ?? $mission->status;
+            $fromConcernStatus = $concern->status->value ?? $concern->status;
+            $outcome = $validated['outcome'];
+            $profile = $concern->reporter_id
+                ? ResidentProfile::where('user_id', $concern->reporter_id)->first()
+                : null;
+            $reversedXp = 0;
+            $penalizedXp = 0;
+
+            if ($outcome === 'resume') {
+                $reviewStatus = 'cleared';
+                $mission->update(['review_hold_at' => null]);
+                $statusNote = 'Administrator reviewed the concern and found insufficient evidence to classify it as false; mission resumed.';
+            } else {
+                $isFalseSpam = $outcome === 'confirm_false_spam';
+                $reviewStatus = $isFalseSpam ? 'confirmed_false_spam' : 'closed_unverified';
+                $mission->update([
+                    'status' => 'cancelled',
+                    'review_hold_at' => null,
+                    'closed_summary' => $validated['decision_note'],
+                ]);
+                app(MissionLifecycleService::class)->recordStatusChange(
+                    $mission,
+                    $fromMissionStatus,
+                    'cancelled',
+                    $request->user()->id,
+                    $validated['decision_note'],
+                );
+
+                $nextConcernStatus = $isFalseSpam ? 'spam' : 'closed';
+                $concern->update([
+                    'status' => $nextConcernStatus,
+                    'closed_summary' => $validated['decision_note'],
+                    'staff_reviewed_by' => $request->user()->id,
+                    'staff_reviewed_at' => now(),
+                ]);
+                DB::table('concern_status_history')->insert([
+                    'concern_id' => $concern->id,
+                    'from_status' => $fromConcernStatus,
+                    'to_status' => $nextConcernStatus,
+                    'actor_id' => $request->user()->id,
+                    'note' => $isFalseSpam
+                        ? 'Post-assignment false/spam classification ('.$validated['false_report_reason'].'): '.$validated['decision_note']
+                        : 'Closed as unverified with no false-report finding: '.$validated['decision_note'],
+                    'created_at' => now(),
+                ]);
+                ConcernStatusUpdate::record(
+                    $concern,
+                    $fromConcernStatus,
+                    $nextConcernStatus,
+                    $request->user()->id,
+                    $validated['decision_note'],
+                );
+
+                if ($isFalseSpam) {
+                    if ($profile) {
+                        $reversedXp = $profile->reverseValidReportAwardForConcern($concern->id, $barangayId);
+                        $penalizedXp = $profile->penalize('report_false_spam', 5, 'concern', $concern->id, $barangayId);
+                    }
+
+                    app(ResidentReportWarningService::class)->notifyConfirmedFalseSpam(
+                        $concern,
+                        $concern->currentAiAnalysis,
+                        $reversedXp,
+                        $penalizedXp,
+                        $validated['decision_note'],
+                    );
+                } elseif ($concern->reporter_id) {
+                    Notification::create([
+                        'user_id' => $concern->reporter_id,
+                        'channel' => 'in_app',
+                        'event_type' => 'concern_closed_unverified',
+                        'title' => 'Concern Closed After Review',
+                        'body' => 'Personnel could not verify the concern. The report was closed without a finding that you intentionally submitted false information and without a Civic XP deduction.',
+                        'payload' => ['concern_id' => $concern->id],
+                        'is_read' => false,
+                        'sent_at' => now(),
+                    ]);
+                }
+            }
+
+            DB::table('concern_review_requests')
+                ->where('id', $review->id)
+                ->update([
+                    'status' => $reviewStatus,
+                    'reviewed_by' => $request->user()->id,
+                    'decision_note' => $validated['decision_note'],
+                    'updated_at' => now(),
+                ]);
+            $reviewDecision = match ($reviewStatus) {
+                'cleared' => 'resumed',
+                'closed_unverified' => 'closed as unverified',
+                default => 'confirmed as false or spam',
+            };
+            Notification::create([
+                'user_id' => $review->reported_by,
+                'channel' => 'in_app',
+                'event_type' => 'concern_review_decision',
+                'title' => 'Concern review completed',
+                'body' => 'An administrator '.$reviewDecision.' the concern review request. Note: '.$validated['decision_note'],
+                'payload' => ['mission_id' => $mission->id, 'concern_id' => $concern->id],
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
+            if ($outcome !== 'resume') {
+                $mission->loadMissing('personnel');
+                foreach ($mission->personnel as $assignedPersonnel) {
+                    if (! $assignedPersonnel->user_id || $assignedPersonnel->user_id === $review->reported_by) {
+                        continue;
+                    }
+
+                    Notification::create([
+                        'user_id' => $assignedPersonnel->user_id,
+                        'channel' => 'in_app',
+                        'event_type' => 'mission_cancelled',
+                        'title' => 'Mission cancelled after review',
+                        'body' => 'An administrator cancelled this mission after reviewing a concern. Open your mission list for details.',
+                        'payload' => ['mission_id' => $mission->id],
+                        'is_read' => false,
+                        'sent_at' => now(),
+                    ]);
+                }
+            }
+            DB::table('audit_logs')->insert([
+                'barangay_id' => $barangayId,
+                'actor_id' => $request->user()->id,
+                'action' => match ($outcome) {
+                    'resume' => 'CLEAR_CONCERN_REVIEW',
+                    'close_unverified' => 'CLOSE_UNVERIFIED_CONCERN',
+                    default => 'CONFIRM_POST_ASSIGNMENT_FALSE_SPAM',
+                },
+                'entity_type' => 'Concern',
+                'entity_id' => $concern->id,
+                'metadata' => json_encode([
+                    'review_request_id' => $review->id,
+                    'kind' => $review->kind,
+                    'false_report_reason' => $validated['false_report_reason'] ?? null,
+                    'decision_note' => $validated['decision_note'],
+                    'valid_report_xp_reversed' => $reversedXp,
+                    'false_spam_xp_deducted' => $penalizedXp,
+                ]),
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+
+            return $reviewStatus;
+        });
+
+        if ($result === 'review_not_pending') {
+            return back()->with('error', 'This review request is no longer pending.');
+        }
+
+        return back()->with('success', match ($result) {
+            'cleared' => 'Review cleared. The mission has resumed without an XP penalty.',
+            'closed_unverified' => 'Concern closed as unverified. No false-report finding or XP deduction was recorded.',
+            default => 'False/spam finding recorded, mission cancelled, and resident Civic XP ledger updated.',
+        });
     }
 
     public function publishResolutionPost(Request $request, string $id): RedirectResponse

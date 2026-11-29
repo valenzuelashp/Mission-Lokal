@@ -17,12 +17,20 @@ const defaultIcon = L.icon({
 L.Marker.prototype.options.icon = defaultIcon;
 
 type Props = {
-    lat: number;
-    lng: number;
+    lat: number | null;
+    lng: number | null;
     className?: string;
 };
 
 export default function ResidentMiniMap({ lat, lng, className = 'h-36' }: Props) {
+    if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        return (
+            <div className={`flex items-center justify-center rounded-2xl border border-slate-200/80 bg-slate-50 px-4 text-center text-xs font-semibold text-slate-500 ${className}`}>
+                No concern location has been recorded.
+            </div>
+        );
+    }
+
     return (
         <div className={`overflow-hidden rounded-2xl border border-slate-200/80 shadow-2xs bg-white ${className}`}>
             <MapContainer

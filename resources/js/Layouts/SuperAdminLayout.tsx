@@ -1,5 +1,5 @@
 import { router, usePage, Link } from '@inertiajs/react';
-import { Building2, LayoutDashboard, LogOut, ShieldCheck, Globe, UserCircle, KeyRound, MessageSquareWarning } from 'lucide-react';
+import { Building2, LayoutDashboard, LogOut, ShieldCheck, Globe, UserCircle, KeyRound, MessageSquareWarning, Smartphone } from 'lucide-react';
 import ProfilePhotoPicker from '@/Components/shared/ProfilePhotoPicker';
 import { PropsWithChildren } from 'react';
 import ThemeToggle from '@/Components/shared/ThemeToggle';
@@ -72,6 +72,13 @@ export default function SuperAdminLayout({ children, title }: PropsWithChildren<
                             avatarClassName="h-9 w-9 rounded-xl border border-blue-500/30 bg-blue-600/20 text-xs font-bold text-blue-400"
                         />
                     </div>
+                    <Link
+                        href="/session/trusted-devices"
+                        className="mb-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-400 hover:bg-blue-500/10 hover:text-blue-300 transition-colors"
+                    >
+                        <Smartphone className="h-4 w-4" />
+                        Trusted phone
+                    </Link>
                     <button
                         type="button"
                         onClick={() => router.post('/logout')}

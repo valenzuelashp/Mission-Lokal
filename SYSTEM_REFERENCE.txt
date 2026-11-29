@@ -112,10 +112,10 @@ The application exposes 177 application routes in route:list, grouped below. Clo
 --------------------------------
 Feed and concerns (/feed, /concerns/new, /concerns/{concern})
 - Feed loads concerns available to the resident in public and permitted private contexts.
-- Users can create a concern title, category/subcategory or selected concern type, description, visibility, location, address, and media.
-- Sensitive categories/subcategories can force private visibility.
+- Users can create a concern title, category/subcategory or selected concern type, description, location, address, and media. Visibility is assigned by automated sensitivity analysis, not selected by the resident.
+- Sensitive categories and detected contact or safety details are kept private; potentially confidential reports are analyzed locally rather than sent to the external AI provider.
 - Public reports can receive up/down-like voting through concern vote actions.
-- Concern creator can change visibility between public/private when not locked by sensitivity.
+- Concern creators cannot change visibility; authorized staff can review the AI privacy assessment.
 - Creators can retract a submitted or rejected report before administrative processing; processing locks it.
 - Concern detail displays a status timeline, response plan, proof summary, updates, media, and private clarification history when authorized.
 - Concern cards show the reporter's highest permanently earned Civic XP badge when one exists.

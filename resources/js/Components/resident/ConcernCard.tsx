@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Award, MapPin, MessageCircle, Calendar, MoreHorizontal, Trash2, X } from 'lucide-react';
+import { Award, MapPin, MessageCircle, Calendar, MoreHorizontal, Archive, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import ConcernPhotoGallery from '@/Components/resident/ConcernPhotoGallery';
 import UserAvatar from '@/Components/shared/UserAvatar';
@@ -31,7 +31,6 @@ type Props = {
 export default function ConcernCard({ concern }: Props) {
     const theme = useResidentTheme();
     const [menuOpen, setMenuOpen] = useState(false);
-    const [privacyEditorOpen, setPrivacyEditorOpen] = useState(false);
     const [mapOpen, setMapOpen] = useState(false);
     const [updateExpanded, setUpdateExpanded] = useState(false);
     const hasMap = concern.lat != null && concern.lng != null;
@@ -59,14 +58,20 @@ export default function ConcernCard({ concern }: Props) {
         return () => window.removeEventListener('keydown', closeOnEscape);
     }, [mapOpen]);
 
-    const handleDelete = () => {
-        if (confirm('Delete this community concern? This cannot be undone.')) {
-            router.delete(`/concerns/${concern.id}`);
-        }
-    };
+    const handleWithdraw = () => {
+        const prompt = concern.withdrawal_requires_review
+            ? 'Send a withdrawal request to barangay staff? The report and any active mission will remain in place until staff review it.'
+            : 'Archive this concern? It will be removed from the community feed, but you can still find it in Archived Reports.';
 
-    const updateVisibility = (visibility: 'public' | 'private') => {
-        router.patch(`/concerns/${concern.id}/visibility`, { visibility });
+        if (!confirm(prompt)) return;
+        const reason = window.prompt('Please explain why you want to withdraw or archive this concern (at least 10 characters).');
+        if (reason === null) return;
+        if (reason.trim().length < 10) {
+            window.alert('Please provide a reason with at least 10 characters.');
+            return;
+        }
+
+        router.post(`/concerns/${concern.id}/withdrawal`, { reason: reason.trim() }, { preserveScroll: true });
     };
 
     return (
@@ -98,7 +103,7 @@ export default function ConcernCard({ concern }: Props) {
                     }`}>
                         {concern.visibility === 'private' ? 'Private View' : 'Public View'}
                     </span>
-                    {concern.is_owner ? (
+                    {concern.is_owner && (concern.can_edit || concern.can_withdraw || concern.withdrawal_pending) ? (
                         <div className="absolute right-4 top-4 z-10 sm:static">
                             <div className="relative">
                                 <button
@@ -112,41 +117,30 @@ export default function ConcernCard({ concern }: Props) {
                                     <MoreHorizontal className="h-5 w-5" />
                                 </button>
                                 {menuOpen && (
-                                    <div className={`absolute right-0 top-12 z-10 w-40 max-w-[calc(100vw-2rem)] rounded-xl border ${theme.cardBorder} ${theme.cardBg} p-1.5 text-left shadow-xl space-y-0.5`}>
-                                        {!concern.privacy_locked && (
-                                            <>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setPrivacyEditorOpen((open) => !open)}
-                                                    className={`w-full rounded-xl px-3 py-2 text-left text-xs font-bold ${theme.textMain} ${theme.hoverBg} cursor-pointer transition-colors`}
-                                                >
-                                                    Edit Privacy
-                                                </button>
-                                                {privacyEditorOpen && (
-                                                    <select
-                                                        aria-label="Post privacy"
-                                                        value={concern.visibility === 'private' ? 'private' : 'public'}
-                                                        onChange={(event) => {
-                                                            updateVisibility(event.target.value as 'public' | 'private');
-                                                            setMenuOpen(false);
-                                                            setPrivacyEditorOpen(false);
-                                                        }}
-                                                        className={`mx-2 mb-2 h-9 w-[calc(100%-1rem)] rounded-xl border ${theme.cardBorder} ${theme.inputBg} px-3 text-xs font-bold cursor-pointer`}
-                                                    >
-                                                        <option value="public">🌐 Everyone</option>
-                                                        <option value="private">🔒 Only Me</option>
-                                                    </select>
-                                                )}
-                                            </>
+                                    <div className={`absolute right-0 top-12 z-10 w-56 max-w-[calc(100vw-2rem)] rounded-xl border ${theme.cardBorder} ${theme.cardBg} p-1.5 text-left shadow-xl space-y-0.5`}>
+                                        {concern.can_edit && (
+                                            <Link
+                                                href={`/concerns/${concern.id}/edit`}
+                                                onClick={() => setMenuOpen(false)}
+                                                className={`block w-full rounded-xl px-3 py-2 text-left text-xs font-bold ${theme.textMain} ${theme.hoverBg}`}
+                                            >
+                                                Edit Report
+                                            </Link>
                                         )}
-                                        <button
-                                            type="button"
-                                            onClick={handleDelete}
-                                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                            Delete Post
-                                        </button>
+                                        {concern.withdrawal_pending ? (
+                                            <p className={`px-3 pb-2 text-[10px] leading-relaxed ${theme.textMuted}`}>
+                                                Your withdrawal request is awaiting staff review. You can still view the report in your feed.
+                                            </p>
+                                        ) : concern.can_withdraw && (
+                                            <button
+                                                type="button"
+                                                onClick={handleWithdraw}
+                                                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-amber-800 transition-colors hover:bg-amber-50"
+                                            >
+                                                <Archive className="h-4 w-4" />
+                                                {concern.withdrawal_requires_review ? 'Request Withdrawal' : 'Archive Report'}
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                             </div>

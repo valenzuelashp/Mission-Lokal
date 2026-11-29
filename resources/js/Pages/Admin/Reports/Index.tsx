@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ClipboardPlus, Search } from 'lucide-react';
+import { Archive, ClipboardPlus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ReportQueueTable from '@/Components/admin/ReportQueueTable';
 import { Input } from '@/Components/ui/input';
@@ -8,7 +8,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { cn } from '@/Lib/utils';
 import type { AdminReportQueuePageProps } from '@/Types';
 
-type FilterKey = 'all' | 'ai_pending' | 'ai_processed' | 'analysis_missing' | 'under_review' | 'active' | 'candidates' | 'merged' | 'rejected';
+type FilterKey = 'all' | 'ai_pending' | 'ai_processed' | 'analysis_missing' | 'under_review' | 'active' | 'candidates' | 'merged' | 'rejected' | 'withdrawal_requests';
 type ScoreDisplay = 'severity' | 'priority';
 
 const tabs: { key: FilterKey; label: string }[] = [
@@ -21,10 +21,12 @@ const tabs: { key: FilterKey; label: string }[] = [
     { key: 'candidates', label: 'AI Candidates (To Merge)' },
     { key: 'merged', label: 'Merged (Duplicates)' },
     { key: 'rejected', label: 'Rejected / Spam' },
+    { key: 'withdrawal_requests', label: 'Withdrawal Requests' },
 ];
 
 export default function Index(props: Partial<AdminReportQueuePageProps & { counts?: Record<string, number> }>) {
     const rawReports = props.reports ?? [];
+    const archivedView = Boolean(props.archived_view);
     
     const reports = useMemo(() => {
         return rawReports.map((r, idx) => ({
@@ -43,6 +45,7 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
         candidates: reports.filter((r: any) => Boolean(r.has_duplicate_candidate && !r.is_duplicate)).length,
         merged: reports.filter((r: any) => Boolean(r.is_duplicate)).length,
         rejected: reports.filter((r: any) => r.queue_status === 'rejected').length,
+        withdrawal_requests: reports.filter((r: any) => r.has_pending_withdrawal_request).length,
     };
 
     const [filter, setFilter] = useState<FilterKey>('all');
@@ -75,6 +78,8 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                 matchesFilter = Boolean(row.has_duplicate_candidate && !row.is_duplicate);
             } else if (filter === 'merged') {
                 matchesFilter = Boolean(row.is_duplicate);
+            } else if (filter === 'withdrawal_requests') {
+                matchesFilter = Boolean(row.has_pending_withdrawal_request);
             } else {
                 matchesFilter = row.queue_status === filter;
             }
@@ -94,26 +99,37 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
     }, [rankedReports, filter, search]);
 
     return (
-        <AdminLayout title="Mission-Lokal Admin: Report Queue">
-            <Head title="Report Queue" />
+        <AdminLayout title={`Mission-Lokal Admin: ${archivedView ? 'Archived Reports' : 'Report Queue'}`}>
+            <Head title={archivedView ? 'Archived Reports' : 'Report Queue'} />
 
             <div className="w-full space-y-6 pb-12">
                 {/* Header Section */}
                 <div className="flex flex-col gap-3 border-b border-slate-200/60 pb-5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">AI Triage & Report Queue</h2>
+                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{archivedView ? 'Archived Report History' : 'AI Triage & Report Queue'}</h2>
                         <p className="mt-1 text-sm font-medium text-slate-500 max-w-3xl">
-                            Reports are prioritized by AI severity, safety keywords, and waiting time. Review potential matches and merge reports seamlessly.
+                            {archivedView
+                                ? 'Archived reports are retained for audit and follow-up, and are not available for further triage actions.'
+                                : 'Reports are prioritized by AI severity, safety keywords, and waiting time. Review potential matches and merge reports seamlessly.'}
                         </p>
                     </div>
-                    <Button asChild className="shrink-0 bg-cyan-800 text-white hover:bg-cyan-900">
-                        <Link href="/admin/reports/intake"><ClipboardPlus className="mr-2 h-4 w-4" />Log desk concern</Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline" className="shrink-0">
+                            <Link href={archivedView ? '/admin/reports' : '/admin/reports?archived=1'}>
+                                <Archive className="mr-2 h-4 w-4" />{archivedView ? 'Active report queue' : 'Archived reports'}
+                            </Link>
+                        </Button>
+                        {!archivedView && (
+                            <Button asChild className="shrink-0 bg-cyan-800 text-white hover:bg-cyan-900">
+                                <Link href="/admin/reports/intake"><ClipboardPlus className="mr-2 h-4 w-4" />Log desk concern</Link>
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 {/* Filter and Search Controls */}
                 <div className="space-y-4 pt-1">
-                    <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:overflow-visible sm:px-0">
+                    {!archivedView && <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:overflow-visible sm:px-0">
                         <div className="flex w-max gap-2 pb-1 sm:w-auto sm:flex-wrap">
                             {tabs.map((tab) => (
                                 <button
@@ -137,7 +153,7 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                                 </button>
                             ))}
                         </div>
-                    </div>
+                    </div>}
 
                     <div className="flex flex-col gap-3 sm:flex-row">
                         <div className="relative flex-1">
@@ -167,7 +183,7 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                 {/* Main Data Table Section */}
                 <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{reports.length}</strong> incoming reports</span>
+                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{reports.length}</strong> {archivedView ? 'archived reports' : 'incoming reports'}</span>
                         <span className="text-[11px] text-slate-400 font-normal normal-case">Updated in real-time</span>
                     </div>
                     <div className="overflow-x-auto">

@@ -323,21 +323,19 @@ Edit submitted → Pending Approval → Approved (apply) | Rejected (revert + re
    e. Duplicate check (embedding + geo + 72h window)
    f. Prescriptive steps (category playbook)
    g. Suggested due_date + duration
-3. Persist ai_analysis; set status = AI Processed
-4. Enqueue staff notification (Report Queue)
+3. Persist ai_analysis; keep the concern awaiting staff decision
+4. Notify barangay admins that staff review is required
 ```
 
 ### 6.2 Public vs private decision tree
 
 ```
-Is concern sensitive/confidential? (AI + keyword rules)
+Is concern sensitive/confidential? (local safety and contact-detail screening, then AI assessment when safe)
   YES → visibility = private
-        Prompt resident: "File a Blotter?"
-          YES → redirect to blotter form (pre-filled from post)
-          NO  → save as private concern only
+        Analyze locally; do not send confidential content to the external AI provider
   NO  → visibility = public
-        Map pin on public feed
-        Severity shown after staff confirmation
+        AI may recommend visibility, severity, category, and follow-up questions
+        Staff make the final approve, merge, dismiss, or reject decision
 ```
 
 ### 6.3 Staff confirmation gate

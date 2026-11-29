@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
-import { Bell, FileText, ShieldAlert, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Bell, CheckCheck, FileText, ShieldAlert, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/Lib/utils';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 
@@ -12,12 +12,12 @@ type ResidentNotification = {
     read: boolean;
     concern_id: string | null;
     blotter_id: string | null;
+    announcement_id: string | null;
 };
 
 type Props = {
     open: boolean;
     onClose: () => void;
-    onLoaded?: () => void;
 };
 
 function destination(notification: ResidentNotification): string | null {
@@ -27,13 +27,16 @@ function destination(notification: ResidentNotification): string | null {
     if (notification.blotter_id) {
         return '/blotters';
     }
+    if (notification.announcement_id) {
+        return `/announcements/${notification.announcement_id}`;
+    }
 
     return null;
 }
 
 function NotificationIcon({ notification, unread }: { notification: ResidentNotification; unread: boolean }) {
     const theme = useResidentTheme();
-    const Icon = notification.concern_id ? FileText : notification.blotter_id ? ShieldAlert : Bell;
+    const Icon = notification.concern_id ? FileText : notification.blotter_id ? ShieldAlert : notification.announcement_id ? FileText : Bell;
 
     return (
         <span
@@ -47,13 +50,11 @@ function NotificationIcon({ notification, unread }: { notification: ResidentNoti
     );
 }
 
-export default function ResidentNotificationDrawer({ open, onClose, onLoaded }: Props) {
+export default function ResidentNotificationDrawer({ open, onClose }: Props) {
     const theme = useResidentTheme();
     const [items, setItems] = useState<ResidentNotification[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const onLoadedRef = useRef(onLoaded);
-    onLoadedRef.current = onLoaded;
 
     useEffect(() => {
         if (!open) {
@@ -96,7 +97,6 @@ export default function ResidentNotificationDrawer({ open, onClose, onLoaded }: 
             })
             .then((data) => {
                 setItems(data.notifications ?? []);
-                onLoadedRef.current?.();
             })
             .catch((loadError: unknown) => {
                 if (loadError instanceof DOMException && loadError.name === 'AbortError') {
@@ -118,6 +118,14 @@ export default function ResidentNotificationDrawer({ open, onClose, onLoaded }: 
         return null;
     }
 
+    const unreadCount = items.filter((notification) => !notification.read).length;
+    const markAllRead = () => {
+        router.post('/notifications/read-all', {}, {
+            preserveScroll: true,
+            onSuccess: () => setItems((current) => current.map((notification) => ({ ...notification, read: true }))),
+        });
+    };
+
     return (
         <div className="fixed inset-0 z-[70]">
             <button
@@ -133,22 +141,34 @@ export default function ResidentNotificationDrawer({ open, onClose, onLoaded }: 
                 className={`absolute inset-y-0 right-0 flex w-[min(24rem,92vw)] flex-col border-l ${theme.cardBorder} ${theme.cardBg} ${theme.textMain} shadow-2xl`}
             >
                 <div className={`flex items-start justify-between gap-3 border-b ${theme.dividerColor} px-5 py-4`}>
-                    <div>
+                    <div className="min-w-0 flex-1">
                         <h2 id="resident-notification-title" className={`text-sm font-black ${theme.textMain}`}>
                             Notifications
                         </h2>
                         <p className={`mt-0.5 text-[11px] font-semibold ${theme.textMuted}`}>
-                            Concern updates, blotter cases, and barangay notices.
+                            {items.length} total · {unreadCount} unread
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl ${theme.textMuted} ${theme.hoverBg}`}
-                        aria-label="Close"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={markAllRead}
+                            disabled={unreadCount === 0 || loading}
+                            className={`flex h-9 items-center gap-1 rounded-xl px-2 text-[10px] font-bold ${theme.textMuted} ${theme.hoverBg} disabled:cursor-not-allowed disabled:opacity-40`}
+                            aria-label="Mark all notifications as read"
+                        >
+                            <CheckCheck className="h-4 w-4" />
+                            <span className="hidden sm:inline">Mark read</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl ${theme.textMuted} ${theme.hoverBg}`}
+                            aria-label="Close"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-3 py-3">

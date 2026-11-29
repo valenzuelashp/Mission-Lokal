@@ -15,7 +15,6 @@ class SessionSecurity
 {
     public function activate(Request $request, User $user): void
     {
-        $remember = $request->boolean('remember') || Auth::viaRemember();
         $token = Str::random(64);
         $activityId = DB::transaction(function () use ($request, $user, $token) {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
@@ -38,9 +37,7 @@ class SessionSecurity
         $request->session()->regenerate();
         $request->session()->put('active_session_token', $token);
         // Reissue remember-me using the rotated token; a previous device cannot restore itself.
-        if ($remember) {
-            Auth::login($user, true);
-        }
+        Auth::login($user, true);
         try {
             LocateLoginActivity::dispatch($activityId)->onConnection('database');
         } catch (\Throwable) {

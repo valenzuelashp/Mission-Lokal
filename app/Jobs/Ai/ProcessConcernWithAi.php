@@ -53,12 +53,16 @@ class ProcessConcernWithAi implements ShouldQueue
 
     public function handle(): void
     {
+        $this->concern->refresh();
+        if ($this->concern->archived_at !== null) {
+            return;
+        }
+
         if ($this->reanalysisId !== null) {
             $this->processReanalysis();
 
             return;
         }
-        $this->concern->refresh();
         if (! $this->concern->isAwaitingStaffDecision() || ($this->concern->content_revision ?? 1) !== $this->expectedRevision) {
             return;
         }
@@ -78,7 +82,14 @@ class ProcessConcernWithAi implements ShouldQueue
             return;
         }
 
-        if ($this->concern->visibility === 'private' || $this->concern->isSensitiveConcern()) {
+        if (
+            $this->concern->visibility === 'private'
+            || $this->concern->isSensitiveConcern()
+            || Concern::containsSensitiveDetails($this->concern->title, $this->concern->description)
+        ) {
+            if ($this->concern->visibility !== 'private') {
+                $this->concern->update(['visibility' => 'private']);
+            }
             Log::info('Sensitive concern is using local analysis; external AI processing was skipped.', [
                 'concern_id' => $this->concern->id,
             ]);
@@ -137,7 +148,7 @@ class ProcessConcernWithAi implements ShouldQueue
             - Keyboard Smashes / Gibberish: Use report_quality = possible_spam only for clearly meaningless or spam content with no discernible community concern. Never classify unfamiliar Filipino words, short reports, or low severity confidence alone as spam.
             - Taglish, Typos & Shorthand: Accurately interpret Tagalog, Taglish, abbreviations (like brgy, baha, kuryente, sirang ilaw), and common typos. Do not penalize reports just because they are misspelled or informal.
             - Vague Context: If the report lacks actionable details, use report_quality = needs_clarification, list missing_details, and propose up to three specific follow_up_questions. Ask in the resident's language. A map location is already recorded; ask for a landmark only when needed. Never require residents to approach hazards, contact an alleged perpetrator, or supply identifying information about victims. Urgent concerns must still receive an appropriate severity even when details are missing.
-            - Staff Review: Follow-up questions are drafts for staff approval. Return empty missing_details and follow_up_questions arrays when clarification is unnecessary. Do not promise dispatch or resolution.
+            - Staff Review: Every submitted concern remains for staff review, including active emergencies, possible spam, gibberish, and reports you consider outside scope. Follow-up questions are drafts for staff approval. Return empty missing_details and follow_up_questions arrays when clarification is unnecessary. Do not promise dispatch or resolution. Your output is analysis and recommendations only; never approve, merge, dismiss, reject, close, or dispatch a concern.
             - Explainability: Give a short severity_reason that cites reported conditions or visible evidence and acknowledges uncertainty. Distinguish resident claims from image observations in evidence_summary. Assess the report's risk; the application separately applies report-count severity rules. Do not invent reporter counts or claim a situation is verified.
             - Reliable Concern: Genuine municipal or barangay issues should receive appropriate categories and actionable steps.
             - Routing Rules: If the report contains sensitive info, PII, domestic disputes, or VAWC, set visibility to 'private'. Otherwise set 'public'.
@@ -420,6 +431,7 @@ class ProcessConcernWithAi implements ShouldQueue
             || $vawcSubcategory
             || $privateSubcategory
             || Concern::shouldForcePrivate(null, $this->concern->title ?? '', $this->concern->description ?? '')
+            || Concern::containsSensitiveDetails($this->concern->title ?? '', $this->concern->description ?? '')
         ) {
             $visibility = 'private';
         }
@@ -511,14 +523,11 @@ class ProcessConcernWithAi implements ShouldQueue
                 'raw_model_output' => $analysisData,
                 'processed_at' => now(),
             ]);
-
             $previousStatus = $this->concern->status->value ?? $this->concern->status;
             $nextStatus = $previousStatus === ConcernStatus::UnderReview->value
                 ? ConcernStatus::UnderReview
                 : ConcernStatus::AiProcessed;
-            if ($scope === 'out_of_scope') {
-                $nextStatus = ConcernStatus::Rejected;
-            } elseif ($scope === 'needs_review') {
+            if ($scope !== 'in_scope') {
                 $nextStatus = ConcernStatus::UnderReview;
             }
             $realigned = $categoryId !== null && (int) $categoryId !== (int) $this->concern->category_id;
@@ -532,7 +541,6 @@ class ProcessConcernWithAi implements ShouldQueue
                 'scope_status' => $scope, 'scope_reason' => $analysisData['scope_reason'],
                 'routed_department' => $scope === 'in_scope' ? ($definition?->department()?->value ?? 'admin_triage') : null,
                 'routed_roles' => $scope === 'in_scope' ? ($definition?->roles() ?? ['admin']) : [],
-                'closed_summary' => $scope === 'out_of_scope' ? ConcernClassification::EMERGENCY_NOTICE : $this->concern->closed_summary,
                 'severity' => $severity,
                 'visibility' => $visibility,
                 'status' => $nextStatus,
@@ -547,13 +555,6 @@ class ProcessConcernWithAi implements ShouldQueue
                     null,
                     $scope === 'out_of_scope' ? ConcernClassification::EMERGENCY_NOTICE : 'AI triage completed.'.($realigned ? ' Category realigned: '.$reason : ''),
                 );
-                if ($scope === 'out_of_scope' && $this->concern->reporter_id) {
-                    Notification::create([
-                        'user_id' => $this->concern->reporter_id, 'channel' => 'in_app', 'event_type' => 'concern_out_of_scope',
-                        'title' => 'Contact emergency services immediately', 'body' => ConcernClassification::EMERGENCY_NOTICE,
-                        'payload' => ['concern_id' => $this->concern->id], 'is_read' => false, 'sent_at' => now(),
-                    ]);
-                }
             }
 
             if ($duplicateMatch && $crowdSeverity) {

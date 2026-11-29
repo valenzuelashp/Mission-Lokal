@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\EnsureBarangayIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Notification;
 use App\Models\User;
 use App\Services\Missions\DepartmentMissionAccess;
 use App\Services\Missions\MissionLifecycleService;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
 use Tests\Support\ConcernSchema;
 use Tests\TestCase;
@@ -26,6 +28,8 @@ class PersonnelMissionProofTest extends TestCase
     private string $missionId;
 
     private string $personnelId;
+
+    private string $adminId;
 
     private string $proofStoragePath;
 
@@ -128,6 +132,7 @@ class PersonnelMissionProofTest extends TestCase
         });
 
         $userId = (string) Str::uuid();
+        $this->adminId = (string) Str::uuid();
         $this->personnelId = (string) Str::uuid();
         $concernId = (string) Str::uuid();
         $this->missionId = (string) Str::uuid();
@@ -135,6 +140,10 @@ class PersonnelMissionProofTest extends TestCase
         DB::table('users')->insert([
             'id' => $userId, 'barangay_id' => $barangayId, 'role' => 'personnel',
             'first_name' => 'Proof', 'last_name' => 'Tester', 'is_active' => true,
+        ]);
+        DB::table('users')->insert([
+            'id' => $this->adminId, 'barangay_id' => $barangayId, 'role' => 'admin',
+            'first_name' => 'Admin', 'last_name' => 'Tester', 'is_active' => true,
         ]);
         DB::table('personnel')->insert([
             'id' => $this->personnelId, 'user_id' => $userId, 'role' => 'staff',
@@ -220,6 +229,10 @@ class PersonnelMissionProofTest extends TestCase
         ]);
         $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'completed']);
         $this->assertDatabaseCount('mission_proof_media', 2);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->adminId,
+            'event_type' => 'proof_uploaded',
+        ]);
 
         $this->actingAs($this->personnelUser)
             ->post(route('personnel.missions.proof.store', $this->missionId), ['client_submission_id' => $submissionId])
@@ -230,6 +243,43 @@ class PersonnelMissionProofTest extends TestCase
             ->post(route('personnel.missions.proof.store', $this->missionId), ['client_submission_id' => (string) Str::uuid()])
             ->assertSessionHasErrors('proof');
         $this->assertDatabaseCount('mission_proof', 1);
+    }
+
+    public function test_personnel_inbox_shows_unread_items_and_marks_only_visible_items_read_on_request(): void
+    {
+        $notification = Notification::create([
+            'user_id' => $this->personnelUser->id,
+            'channel' => 'in_app',
+            'event_type' => 'personnel_account_created',
+            'title' => 'Personnel account created',
+            'body' => 'Your personnel account is active.',
+            'payload' => [],
+            'is_read' => false,
+        ]);
+        $inaccessibleMissionNotification = Notification::create([
+            'user_id' => $this->personnelUser->id,
+            'channel' => 'in_app',
+            'event_type' => 'mission_updated',
+            'title' => 'Mission update',
+            'body' => 'A mission was updated.',
+            'payload' => ['mission_id' => (string) Str::uuid()],
+            'is_read' => false,
+        ]);
+
+        $this->actingAs($this->personnelUser)
+            ->get(route('personnel.notifications'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Personnel/Notifications')
+                ->where('unread_count', 1)
+                ->has('notifications', 1)
+                ->where('notifications.0.id', $notification->id)
+                ->where('notifications.0.read', false));
+        $this->assertFalse($notification->fresh()->is_read);
+        $this->assertFalse($inaccessibleMissionNotification->fresh()->is_read);
+
+        $this->post(route('personnel.notifications.read-all'))->assertRedirect();
+        $this->assertTrue($notification->fresh()->is_read);
+        $this->assertFalse($inaccessibleMissionNotification->fresh()->is_read);
     }
 
     private function proofPhoto(int $width = 720, int $height = 480): UploadedFile

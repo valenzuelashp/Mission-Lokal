@@ -10,7 +10,6 @@ use App\Models\Concern;
 use App\Models\ConcernCategory;
 use App\Models\ConcernStatusHistory;
 use App\Models\ConcernSubcategory;
-use App\Services\Concerns\ConcernClassification;
 use App\Services\Concerns\FileUploadService;
 use App\Support\MapHelpers;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +17,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -99,9 +97,6 @@ class DeskConcernIntakeController extends Controller
                 ->findOrFail($validated['subcategory_id']);
         }
 
-        if (app(ConcernClassification::class)->isActiveEmergency($validated['title'].' '.$validated['description'])) {
-            throw ValidationException::withMessages(['description' => ConcernClassification::EMERGENCY_NOTICE]);
-        }
         $isVawc = Concern::isVawcReport(
             strtolower((string) ($subcategory?->code ?? $category->code)),
             $validated['title'],

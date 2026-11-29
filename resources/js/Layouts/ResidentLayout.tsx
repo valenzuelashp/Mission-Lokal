@@ -1,5 +1,5 @@
 import { PropsWithChildren, useState, useEffect } from 'react';
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import ResidentHeader from '@/Components/resident/ResidentHeader';
 import ResidentNotificationDrawer from '@/Components/resident/ResidentNotificationDrawer';
 import MobileBottomNav from '@/Components/shared/MobileBottomNav';
@@ -18,14 +18,25 @@ type Props = PropsWithChildren<{
 export default function ResidentLayout({ children, wide = false }: Props) {
     const theme = useResidentTheme();
     const [notificationsOpen, setNotificationsOpen] = useState(false);
-    const [clearedUnread, setClearedUnread] = useState(false);
     const { unread_count } = usePage<PageProps & { unread_count?: number }>().props;
     const serverUnread = Number(unread_count ?? 0);
-    const unread = clearedUnread ? 0 : serverUnread;
+    const unread = serverUnread;
 
     useEffect(() => {
-        setClearedUnread(false);
-    }, [serverUnread]);
+        const timer = window.setInterval(() => {
+            const only = ['unread_count', 'records_unread_count'];
+            if (window.location.pathname === '/notifications') {
+                only.push('notifications');
+            }
+
+            router.reload({
+                only,
+                replace: true,
+            });
+        }, 30000);
+
+        return () => window.clearInterval(timer);
+    }, []);
 
     return (
         <div className={cn("resident-portal min-h-screen transition-colors duration-300", theme.bgMain, theme.textMain)}>
@@ -44,7 +55,6 @@ export default function ResidentLayout({ children, wide = false }: Props) {
                 <ResidentNotificationDrawer
                     open={notificationsOpen}
                     onClose={() => setNotificationsOpen(false)}
-                    onLoaded={() => setClearedUnread(true)}
                 />
         </div>
     );

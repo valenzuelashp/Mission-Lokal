@@ -16,14 +16,16 @@ const verifiedLabel: Record<VerificationStatus, string> = {
 type Props = {
     resident: AdminResidentDetail;
     onEdit: () => void;
-    onFlag: () => void;
+    onSuspend: () => void;
+    onReinstate: () => void;
     onMessage: () => void;
-    isFlagging?: boolean;
+    isSuspensionProcessing?: boolean;
 };
 
-export default function ResidentProfileHeader({ resident, onEdit, onFlag, onMessage, isFlagging }: Props) {
+export default function ResidentProfileHeader({ resident, onEdit, onSuspend, onReinstate, onMessage, isSuspensionProcessing }: Props) {
     const isVerified = resident.verification_status === 'approved';
     const memberId = resident.digital_id_code ?? resident.account_id;
+    const isSuspended = Boolean(resident.suspended_at);
 
     return (
         <Card className="mb-8 shadow-2xs border-blue-200/80 bg-gradient-to-r from-blue-50/60 via-white to-white rounded-3xl overflow-hidden">
@@ -62,6 +64,12 @@ export default function ResidentProfileHeader({ resident, onEdit, onFlag, onMess
                         >
                             {verifiedLabel[resident.verification_status]}
                         </Badge>
+                        {isSuspended && (
+                            <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+                                <p className="font-bold">Account suspended · {resident.suspended_at}</p>
+                                {resident.suspension_reason && <p className="mt-1">{resident.suspension_reason}</p>}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -70,10 +78,17 @@ export default function ResidentProfileHeader({ resident, onEdit, onFlag, onMess
                         <Pencil className="mr-2 h-4 w-4" />
                         Edit Information
                     </Button>
-                    <Button onClick={onFlag} disabled={isFlagging} size="sm" variant="destructive" className="w-full sm:w-auto shadow-sm font-bold cursor-pointer rounded-2xl h-11 px-5 text-xs bg-rose-600 hover:bg-rose-700">
-                        <Flag className="mr-2 h-4 w-4" />
-                        {resident.is_active === false ? 'Unflag Account' : 'Flag Account'}
-                    </Button>
+                    {isSuspended ? (
+                        <Button onClick={onReinstate} disabled={isSuspensionProcessing} size="sm" variant="outline" className="w-full sm:w-auto border-emerald-600 text-emerald-700 hover:bg-emerald-50 shadow-sm font-bold cursor-pointer rounded-2xl h-11 px-5 text-xs">
+                            <BadgeCheck className="mr-2 h-4 w-4" />
+                            Reinstate Account
+                        </Button>
+                    ) : resident.civic_xp <= 25 ? (
+                        <Button onClick={onSuspend} disabled={isSuspensionProcessing} size="sm" variant="destructive" className="w-full sm:w-auto shadow-sm font-bold cursor-pointer rounded-2xl h-11 px-5 text-xs bg-rose-600 hover:bg-rose-700">
+                            <Flag className="mr-2 h-4 w-4" />
+                            Suspend Account
+                        </Button>
+                    ) : null}
                     <Button onClick={onMessage} size="sm" variant="outline" className="w-full border-blue-600 text-blue-700 hover:bg-blue-50 sm:w-auto shadow-2xs font-bold cursor-pointer rounded-2xl h-11 px-5 text-xs bg-white">
                         <Mail className="mr-2 h-4 w-4" />
                         Message Resident

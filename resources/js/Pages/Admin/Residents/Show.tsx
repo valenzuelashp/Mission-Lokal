@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, BookOpen, IdCard, ShieldAlert, User, X, FileText, Award, Hash } from 'lucide-react';
 import { useState } from 'react';
 import ResidentActivityTable from '@/Components/admin/ResidentActivityTable';
@@ -29,6 +29,7 @@ export default function Show({ resident, residentId }: Props) {
     const data = resident ?? findResident(residentId ?? '') ?? findResident(demoResidents[0].id)!;
 
     const [modalMode, setModalMode] = useState<'none' | 'edit' | 'message' | 'upload' | 'view_all_activities'>('none');
+    const [isSuspensionProcessing, setIsSuspensionProcessing] = useState(false);
 
     const editForm = useForm({
         first_name: data.first_name ?? '',
@@ -47,11 +48,30 @@ export default function Show({ resident, residentId }: Props) {
         file: null,
     });
 
-    const flagForm = useForm({});
-    const handleFlag = () => {
-        if (confirm('Are you sure you want to toggle the operational status of this resident account?')) {
-            flagForm.post(`/admin/residents/${data.id}/flag`);
+    const handleSuspend = () => {
+        const reason = window.prompt('Describe the reason for suspending this resident account (at least 10 characters).');
+        if (!reason || reason.trim().length < 10) {
+            if (reason !== null) window.alert('Please enter a suspension reason of at least 10 characters.');
+            return;
         }
+
+        router.post(`/admin/residents/${data.id}/suspend`, { reason: reason.trim() }, {
+            onStart: () => setIsSuspensionProcessing(true),
+            onFinish: () => setIsSuspensionProcessing(false),
+        });
+    };
+
+    const handleReinstate = () => {
+        const reason = window.prompt('Enter a reason for reinstating this account.');
+        if (!reason || reason.trim().length < 3) {
+            if (reason !== null) window.alert('Please enter a reinstatement reason.');
+            return;
+        }
+
+        router.post(`/admin/residents/${data.id}/reinstate`, { reason: reason.trim() }, {
+            onStart: () => setIsSuspensionProcessing(true),
+            onFinish: () => setIsSuspensionProcessing(false),
+        });
     };
 
     const handleEditSubmit = (e: React.FormEvent) => {
@@ -259,9 +279,10 @@ export default function Show({ resident, residentId }: Props) {
                 <ResidentProfileHeader 
                     resident={data} 
                     onEdit={() => setModalMode('edit')} 
-                    onFlag={handleFlag} 
+                    onSuspend={handleSuspend}
+                    onReinstate={handleReinstate}
                     onMessage={() => setModalMode('message')} 
-                    isFlagging={flagForm.processing}
+                    isSuspensionProcessing={isSuspensionProcessing}
                 />
 
                 {/* Quick Metrics Summary Bar */}
@@ -291,6 +312,7 @@ export default function Show({ resident, residentId }: Props) {
                         <div>
                             <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest">Civic Score</p>
                             <p className="text-sm font-black text-slate-900 mt-0.5">{data.civic_xp} XP · {data.badge_count} Badges</p>
+                            <p className="mt-1 text-[10px] font-semibold text-slate-500">{data.possible_spam_warnings_this_month ?? 0} admin-confirmed AI false/spam warning{data.possible_spam_warnings_this_month === 1 ? '' : 's'} this month</p>
                         </div>
                     </div>
                 </div>

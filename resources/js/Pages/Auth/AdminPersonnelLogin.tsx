@@ -10,7 +10,6 @@ export default function AdminPersonnelLogin() {
     const { data, setData, post, processing, errors } = useForm({
         account_id: '',
         password: '',
-        remember: false,
     });
 
     const submit = (e: FormEvent) => {

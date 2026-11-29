@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureBarangayIsActive;
+use App\Http\Middleware\EnsureResidentIsNotSuspended;
 use App\Http\Middleware\EnsureResidentIsVerified;
 use App\Http\Middleware\EnsureSessionIsCurrent;
 use App\Http\Middleware\EnsureSessionIsUnlocked;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withCommands()
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->web(append: [
+            EnsureResidentIsNotSuspended::class,
             EnsureSessionIsCurrent::class,
             EnsureSessionIsUnlocked::class,
             HandleInertiaRequests::class,

@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\LocalIdentifier;
+use App\Services\LoginApprovalService;
 use App\Services\SessionSecurity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,23 +32,25 @@ class AdminPersonnelLoginController extends Controller
         // Strictly resolve as an Account ID (Disallowing emails)
         $resolvedId = LocalIdentifier::resolveAccountId(trim($credentials['account_id']));
 
-        if (! Auth::attempt(
-            ['account_id' => $resolvedId, 'password' => $credentials['password']],
-            $request->boolean('remember')
-        )) {
+        $user = User::where('account_id', $resolvedId)->first();
+        if (! $user || ! $user->password || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
                 'account_id' => 'Invalid Account ID or password.',
             ]);
         }
 
-        $user = Auth::user();
         $role = $user->role instanceof \UnitEnum ? $user->role->value : $user->role;
 
         if ($role !== 'admin' && $role !== 'personnel' && $role !== 'super_admin') {
-            Auth::logout();
             throw ValidationException::withMessages([
                 'account_id' => 'This portal is restricted to administrators and personnel only.',
             ]);
+        }
+
+        if ($user->active_session_token) {
+            app(LoginApprovalService::class)->begin($request, $user);
+
+            return redirect()->route('login.confirmation');
         }
 
         app(SessionSecurity::class)->activate($request, $user);

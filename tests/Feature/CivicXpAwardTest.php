@@ -78,11 +78,13 @@ class CivicXpAwardTest extends TestCase
         self::assertSame(2, DB::table('civic_xp_events')->where('user_id', $profile->user_id)->count());
 
         $spamConcernId = (string) Str::uuid();
-        $profile->penalize('report_spam', 15, 'concern', $spamConcernId, $barangayId);
-        $profile->penalize('report_spam', 15, 'concern', $spamConcernId, $barangayId);
+        $profile->penalize('report_false_spam', 5, 'concern', $spamConcernId, $barangayId);
+        $profile->penalize('report_false_spam', 5, 'concern', $spamConcernId, $barangayId);
+        $profile->penalize('legacy_report_spam', 5, 'concern', $spamConcernId, $barangayId);
 
-        self::assertSame(43, (int) $profile->fresh()->civic_xp);
-        self::assertSame(-15, (int) DB::table('civic_xp_events')->where('action', 'report_spam')->value('points'));
+        self::assertSame(53, (int) $profile->fresh()->civic_xp);
+        self::assertSame(1, DB::table('civic_xp_events')->where('user_id', $profile->user_id)->where('points', '<', 0)->count());
+        self::assertSame(-5, (int) DB::table('civic_xp_events')->where('action', 'report_false_spam')->value('points'));
     }
 
     public function test_monthly_xp_is_capped_and_badges_are_permanent(): void

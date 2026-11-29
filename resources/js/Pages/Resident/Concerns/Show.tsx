@@ -1,5 +1,5 @@
-import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, MapPin, Calendar, MessageCircle } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { Archive, ArrowLeft, MapPin, Calendar, MessageCircle } from 'lucide-react';
 import BufferedImage from '@/Components/shared/BufferedImage';
 import ConcernPhotoGallery from '@/Components/resident/ConcernPhotoGallery';
 import UserAvatar from '@/Components/shared/UserAvatar';
@@ -39,9 +39,29 @@ export default function Show({ concern }: Props) {
     const hasPendingClarification = Boolean(concern.has_pending_clarification);
 
     const isPendingReview = ['submitted', 'ai_processed'].includes(concern.status);
+    const requestWithdrawal = () => {
+        const prompt = concern.withdrawal_requires_review
+            ? 'Send a withdrawal request to barangay staff? The report and any active mission will remain in place until staff review it.'
+            : 'Archive this concern? It will be hidden from the community feed, but you can still find it in Archived Reports.';
+        if (!confirm(prompt)) return;
+        const reason = window.prompt('Please explain why you want to withdraw or archive this concern (at least 10 characters).');
+        if (reason === null) return;
+        if (reason.trim().length < 10) {
+            window.alert('Please provide a reason with at least 10 characters.');
+            return;
+        }
+
+        router.post(`/concerns/${concern.id}/withdrawal`, { reason: reason.trim() }, { preserveScroll: true });
+    };
     const rightAside = (
         <div className="space-y-5">
             {concern.can_edit && <Button asChild variant="outline"><Link href={`/concerns/${concern.id}/edit`}>Edit concern</Link></Button>}
+            {concern.can_withdraw && (
+                <Button type="button" variant="outline" className="w-full" onClick={requestWithdrawal}>
+                    <Archive className="mr-2 h-4 w-4" />
+                    {concern.withdrawal_requires_review ? 'Request withdrawal' : 'Archive report'}
+                </Button>
+            )}
             {concern.category_realignment_reason && <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950"><strong>Category updated to {concern.category}. </strong>{concern.category_realignment_reason}</div>}
             {concern.scope_reason && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">{concern.scope_reason}</div>}
             <Card className={`overflow-hidden rounded-3xl shadow-2xs ${theme.cardBorder} ${theme.cardBg}`}>
@@ -187,6 +207,24 @@ export default function Show({ concern }: Props) {
                                         {concern.can_reply_to_clarification ? 'Review questions and reply' : 'Review staff questions'}
                                     </Link>
                                 </div>
+                            </div>
+                        )}
+
+                        {concern.archived_at && (
+                            <div role="status" className="border-b border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-800 sm:px-7">
+                                This concern was archived on {concern.archived_at}. It is retained for your records and staff history, not permanently deleted.
+                                {concern.archive_reason && <p className="mt-1 text-xs">{concern.archive_reason}</p>}
+                            </div>
+                        )}
+                        {concern.withdrawal_request?.status === 'pending' && (
+                            <div role="status" className="border-b border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-950 sm:px-7">
+                                Your withdrawal request is awaiting staff review. The report remains active until staff decide.
+                            </div>
+                        )}
+                        {concern.withdrawal_request?.status === 'denied' && (
+                            <div role="status" className="border-b border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-800 sm:px-7">
+                                Staff reviewed your withdrawal request and decided to keep the report active.
+                                {concern.withdrawal_request.decision_note && <p className="mt-1 text-xs">{concern.withdrawal_request.decision_note}</p>}
                             </div>
                         )}
 

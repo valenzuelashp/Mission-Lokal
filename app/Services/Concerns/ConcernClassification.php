@@ -7,7 +7,7 @@ use App\Models\Concern;
 
 class ConcernClassification
 {
-    public const EMERGENCY_NOTICE = 'Active emergencies and crimes in progress are outside this system\'s scope. Contact 911 immediately, or BFP for a fire or PNP for a crime or violent emergency. Do not wait for a response here.';
+    public const EMERGENCY_NOTICE = 'If this is an active emergency or crime in progress, contact 911 immediately, BFP for a fire, or PNP for a crime or violent emergency. Do not wait for a response through this website.';
 
     /** Conservative text screening; the AI performs a second contextual assessment. */
     public function isActiveEmergency(string $text): bool

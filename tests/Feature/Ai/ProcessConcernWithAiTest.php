@@ -213,7 +213,7 @@ class ProcessConcernWithAiTest extends TestCase
         $this->fakeAnalysis([
             'report_quality' => 'needs_clarification',
             'missing_details' => ['Depth of the flooding'],
-            'follow_up_questions' => ['Gaano po kataas ang baha?', '', ['invalid'], 'Gaano po kataas ang baha?'],
+            'follow_up_questions' => ['Gaano po kataas ang baha?', '', ['invalid'], 'May tubig po bang pumapasok sa mga bahay?'],
         ]);
         $concern = Concern::create(['title' => 'Baha sa amin', 'description' => 'May baha dito sa may kanto.']);
 
@@ -221,7 +221,7 @@ class ProcessConcernWithAiTest extends TestCase
 
         $analysis = $concern->fresh()->currentAiAnalysis;
         $this->assertSame('needs_clarification', $analysis->reportQuality());
-        $this->assertSame(['Gaano po kataas ang baha?'], $analysis->raw_model_output['follow_up_questions']);
+        $this->assertSame(['Gaano po kataas ang baha?', 'May tubig po bang pumapasok sa mga bahay?'], $analysis->raw_model_output['follow_up_questions']);
         $this->assertSame(['Depth of the flooding'], $analysis->raw_model_output['missing_details']);
         Http::assertSent(fn ($request) => data_get($request->data(), 'generationConfig.responseSchema.properties.report_quality.enum')
             === ['ready_for_review', 'needs_clarification', 'possible_spam']);
@@ -567,16 +567,16 @@ class ProcessConcernWithAiTest extends TestCase
         $this->assertNotContains($fresh->id, Concern::query()->publiclyDiscoverable()->pluck('id')->all());
     }
 
-    public function test_active_emergencies_are_rejected_without_dispatch_instructions_or_routing(): void
+    public function test_active_emergencies_are_referred_for_staff_review_without_dispatch_instructions_or_routing(): void
     {
         Http::fake();
         foreach (['The house is on fire now', 'Nasusunog ang bahay ngayon', 'There is an ongoing robbery at the shop'] as $text) {
             $concern = Concern::create(['title' => $text, 'description' => 'Please send help immediately.']);
             (new ProcessConcernWithAi($concern))->handle();
             $fresh = $concern->fresh();
-            $this->assertSame(ConcernStatus::Rejected, $fresh->status);
+            $this->assertSame(ConcernStatus::UnderReview, $fresh->status);
             $this->assertSame('out_of_scope', $fresh->scope_status);
-            $this->assertStringContainsString('911', $fresh->closed_summary);
+            $this->assertNull($fresh->closed_summary);
             $this->assertSame([], $fresh->currentAiAnalysis->prescriptive_steps);
             $this->assertNull($fresh->routed_department);
             $this->assertSame([], $fresh->routed_roles);
@@ -798,6 +798,21 @@ class ProcessConcernWithAiTest extends TestCase
         $analysis = ConcernAiAnalysis::where('concern_id', $concern->id)->firstOrFail();
         $this->assertStringContainsString('VAW Desk', implode(' ', $analysis->prescriptive_steps));
         $this->assertStringNotContainsString('Domestic violence report', json_encode($analysis->raw_model_output));
+    }
+
+    public function test_concerns_containing_contact_details_are_kept_private_and_not_sent_to_gemini(): void
+    {
+        Http::fake();
+        $concern = Concern::create([
+            'title' => 'Street light repair',
+            'description' => 'Please call me at 09171234567 about the broken street light.',
+            'visibility' => 'public',
+        ]);
+
+        (new ProcessConcernWithAi($concern))->handle();
+
+        Http::assertNothingSent();
+        $this->assertSame('private', $concern->fresh()->visibility);
     }
 
     public function test_ai_cannot_make_a_force_private_noise_concern_public(): void

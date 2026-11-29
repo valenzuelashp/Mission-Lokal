@@ -1,5 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
-import { Bell, FileText, ClipboardList, CheckSquare } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { Bell, CheckCheck, FileText, ClipboardList, CheckSquare } from 'lucide-react';
+import { useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/shared/PageHeader';
 import EmptyState from '@/Components/shared/EmptyState';
@@ -8,6 +9,7 @@ import { cn } from '@/Lib/utils';
 
 interface Notification {
     id: string;
+    event_type: string;
     title: string;
     body: string;
     sent_at: string;
@@ -15,6 +17,7 @@ interface Notification {
     concern_id: string | null;
     mission_id: string | null;
     registration_id?: string | null;
+    announcement_id?: string | null;
 }
 
 interface Props {
@@ -22,6 +25,19 @@ interface Props {
 }
 
 export default function Notifications({ notifications }: Props) {
+    const [filter, setFilter] = useState<'all' | 'unread'>('all');
+    const unreadCount = notifications.filter((notification) => !notification.read).length;
+    const visibleNotifications = filter === 'unread'
+        ? notifications.filter((notification) => !notification.read)
+        : notifications;
+
+    const markAllRead = () => {
+        router.post('/admin/notifications/read-all', {}, {
+            preserveScroll: true,
+            onSuccess: () => setFilter('all'),
+        });
+    };
+
     return (
         <AdminLayout title="Command Center: Notifications">
             <Head title="Notifications" />
@@ -29,21 +45,51 @@ export default function Notifications({ notifications }: Props) {
             <div className="w-full space-y-8 pb-16">
                 <PageHeader 
                     title="Command Center Alerts" 
-                    description="System notifications, unacknowledged mission escalations, and new proof uploads."
+                    description="Resident reports and account changes, concern reviews, mission activity, announcements, and volunteer sign-ups."
                 />
 
-                {notifications.length === 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-center gap-2" role="group" aria-label="Filter notifications">
+                        {(['all', 'unread'] as const).map((value) => (
+                            <button
+                                key={value}
+                                type="button"
+                                aria-pressed={filter === value}
+                                onClick={() => setFilter(value)}
+                                className={cn(
+                                    'rounded-xl px-3 py-2 text-xs font-bold capitalize',
+                                    filter === value ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                                )}
+                            >
+                                {value === 'all' ? `All (${notifications.length})` : `Unread (${unreadCount})`}
+                            </button>
+                        ))}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={markAllRead}
+                        disabled={unreadCount === 0}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        <CheckCheck className="h-4 w-4" />
+                        Mark all as read
+                    </button>
+                </div>
+
+                {visibleNotifications.length === 0 ? (
                     <div className="rounded-3xl border border-slate-200/80 bg-white p-12 shadow-2xs">
                         <EmptyState 
-                            title="No Alerts" 
-                            description="The command center notification inbox is all caught up."
+                            title={notifications.length === 0 ? 'No alerts' : 'No unread alerts'}
+                            description={notifications.length === 0
+                                ? 'New resident, concern, and mission activity will appear here.'
+                                : 'You have reviewed every notification in your inbox.'}
                         >
                             <Bell className="mx-auto mt-4 h-10 w-10 text-slate-300 animate-pulse" />
                         </EmptyState>
                     </div>
                 ) : (
                     <div className="flex flex-col gap-4">
-                        {notifications.map((notif) => {
+                        {visibleNotifications.map((notif) => {
                             let href = null;
                             let Icon = Bell;
 
@@ -56,6 +102,9 @@ export default function Notifications({ notifications }: Props) {
                             } else if (notif.registration_id) {
                                 href = `/admin/verifications/${notif.registration_id}`;
                                 Icon = CheckSquare;
+                            } else if (notif.announcement_id) {
+                                href = `/admin/announcements/${notif.announcement_id}/edit`;
+                                Icon = ClipboardList;
                             }
 
                             const content = (

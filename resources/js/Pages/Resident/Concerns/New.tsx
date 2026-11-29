@@ -16,14 +16,14 @@ import { useResidentTheme } from '@/Layouts/ResidentLayout';
 interface Props {
     categories?: { value: string; label: string; description?: string; force_private?: boolean }[];
     emergencyNotice?: string;
-    initialConcern?: { id: string; title: string; description: string; category_id: string; visibility: 'public' | 'private'; force_private: boolean; lat: number; lng: number; existing_photo_count?: number };
+    initialConcern?: { id: string; title: string; description: string; category_id: string; force_private: boolean; lat: number; lng: number; existing_photo_count?: number };
     mapCenter?: [number, number];
     barangayBounds?: [[number, number], [number, number]];
     modal?: boolean;
     onClose?: () => void;
 }
 
-export default function New({ categories = [], emergencyNotice = 'Active emergencies and crimes in progress are outside this system’s scope. Contact 911 immediately, BFP for fires, or PNP for crimes and violent emergencies. Do not wait for a response here.', initialConcern, mapCenter = TAMBO_CENTER, barangayBounds, modal = false, onClose }: Props) {
+export default function New({ categories = [], emergencyNotice = 'If this is an active emergency or crime in progress, contact 911 immediately, BFP for a fire, or PNP for a crime or violent emergency. Do not wait for a response through this website.', initialConcern, mapCenter = TAMBO_CENTER, barangayBounds, modal = false, onClose }: Props) {
     const theme = useResidentTheme();
     const { auth } = usePage().props as any;
     const isMinor = auth?.user?.is_minor ?? false;
@@ -36,7 +36,6 @@ export default function New({ categories = [], emergencyNotice = 'Active emergen
         title: initialConcern?.title ?? '',
         description: initialConcern?.description ?? '',
         category_id: initialConcern?.category_id ?? '',
-        visibility: initialConcern?.visibility ?? 'public',
         lat: initialConcern?.lat ?? defaultLat,
         lng: initialConcern?.lng ?? defaultLng,
         images: [] as File[],
@@ -51,9 +50,6 @@ export default function New({ categories = [], emergencyNotice = 'Active emergen
     };
 
     const selectedCategory = categories.find(category => category.value === data.category_id);
-    const forcePrivate = Boolean(selectedCategory?.force_private || initialConcern?.force_private);
-    useEffect(() => { if (forcePrivate && data.visibility !== 'private') setData('visibility', 'private'); }, [forcePrivate, data.visibility]);
-
     useEffect(() => {
         if (!modal) return;
 
@@ -78,11 +74,11 @@ export default function New({ categories = [], emergencyNotice = 'Active emergen
                 {!modal && (
                     <PageHeader
                         title={initialConcern ? 'Edit Your Concern' : 'Post a Community Concern'}
-                        description="Pinpoint the exact incident location and provide details. Our AI engine will automatically triage, categorize, and route your report."
+                        description="Pinpoint the incident location and provide details. AI prepares recommendations for barangay staff, who review your concern and decide what action to take."
                     />
                 )}
 
-                <div role="note" className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><strong>For non-emergency concerns only. </strong>{emergencyNotice}</div>
+                <div role="note" className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><strong>Emergency notice: </strong>{emergencyNotice} All submitted concerns are recorded for barangay staff review; this website is not an emergency-response service.</div>
                 {isMinor && (
                     <div className={`${modal ? 'mb-2 gap-2 rounded-xl p-2.5 text-[10px]' : 'mb-6 gap-3 rounded-2xl p-5 text-xs'} flex items-start border ${theme.badgeBorder} ${theme.badgeBg} font-bold shadow-2xs`}>
                         <ShieldAlert className={`${modal ? 'h-4 w-4' : 'h-5 w-5'} mt-0.5 shrink-0 ${theme.primaryText}`} />
@@ -135,18 +131,9 @@ export default function New({ categories = [], emergencyNotice = 'Active emergen
                                     })}
                                 </select>
                                 {selectedCategory?.description && <p className={`text-xs leading-relaxed ${theme.textMuted}`}>{selectedCategory.description}</p>}
-                                <label className={`mt-3 block text-xs font-bold ${theme.textMain}`}>Visibility
-                                    <select aria-label="Concern visibility" value={forcePrivate ? 'private' : data.visibility} disabled={forcePrivate} onChange={event => setData('visibility', event.target.value as 'public' | 'private')} className={`mt-1 w-full rounded-xl border p-2 ${theme.cardBorder} ${theme.inputBg}`}>
-                                        <option value="public">Public</option><option value="private">Private</option>
-                                    </select>
-                                </label>
-                                
-                                {forcePrivate && (
-                                    <div role="alert" aria-live="polite" className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-900">
-                                        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-                                        <p className="leading-relaxed">{data.category_id === 'vawc' || initialConcern?.category_id === 'vawc' ? 'VAWC reports are kept confidential.' : 'This report contains confidential information.'} Visibility is locked to <strong>Private</strong>; only you and authorized staff can view this report.</p>
-                                    </div>
-                                )}
+                                <p className={`mt-3 text-xs leading-relaxed ${theme.textMuted}`}>
+                                    The system assesses confidentiality automatically. Sensitive reports are kept private and reviewed by authorized staff.
+                                </p>
 
                                 {errors.category_id && <p id="category-error" role="alert" className="text-xs font-medium text-destructive">{errors.category_id}</p>}
                             </div>

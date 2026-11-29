@@ -354,6 +354,16 @@ class VerificationController extends Controller
                     'government_id_storage_key' => $registration->government_id_path,
                 ]
             );
+            Notification::create([
+                'user_id' => $userAccount->id,
+                'channel' => 'in_app',
+                'event_type' => 'verification_rejected',
+                'title' => 'Registration needs correction',
+                'body' => 'Your resident registration was not approved. Reason: '.$request->rejection_reason,
+                'payload' => ['account_id' => $userAccount->account_id],
+                'is_read' => false,
+                'sent_at' => now(),
+            ]);
         }
 
         $registration->delete();

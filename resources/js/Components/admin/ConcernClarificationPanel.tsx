@@ -59,7 +59,14 @@ export default function ConcernClarificationPanel({ concernId, missingDetails, s
                 <div className="mt-4"><ConcernClarificationHistory entries={clarifications} repliesOpen={repliesOpen} /></div>
             </details>}
             {canRequest ? <div className="space-y-4">
-                <Button type="button" size="sm" variant="outline" aria-expanded={composing} aria-controls="clarification-composer" onClick={() => setComposing(value => !value)}><Plus className="mr-2 h-4 w-4" />{composing ? 'Close question editor' : clarifications.length > 0 ? 'Ask another question' : 'Ask the resident a question'}</Button>
+                <Button type="button" size="sm" variant="outline" aria-expanded={composing} aria-controls="clarification-composer" onClick={() => {
+                    if (!composing) {
+                        setData('questions', suggestedQuestions.length > 0
+                            ? suggestedQuestions.slice(0, 5)
+                            : ['Could you describe what happened and any details that would help barangay staff assess the concern safely?']);
+                    }
+                    setComposing(value => !value);
+                }}><Plus className="mr-2 h-4 w-4" />{composing ? 'Close question editor' : clarifications.length > 0 ? 'Ask another question' : 'Ask the resident a question'}</Button>
                 {composing && <form id="clarification-composer" className="space-y-4 rounded-xl bg-slate-50 p-4" onSubmit={event => {
                     event.preventDefault();
                     post(`/admin/reports/${concernId}/clarifications`, { preserveScroll: true, onSuccess: () => { setData('questions', ['']); setComposing(false); } });

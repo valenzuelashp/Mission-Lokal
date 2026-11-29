@@ -13,11 +13,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Mockery;
 use Tests\TestCase;
 
 class SessionSecurityTest extends TestCase
@@ -97,6 +99,16 @@ class SessionSecurityTest extends TestCase
         $this->assertSame(6, LoginActivity::count());
         $this->assertDatabaseHas('login_activities', ['ip_address' => '203.0.113.9', 'browser' => 'Chrome', 'device' => 'Windows', 'approximate_location' => 'Unknown']);
         Queue::assertPushed(LocateLoginActivity::class, 6);
+    }
+
+    public function test_session_activation_always_reissues_persistent_remember_login(): void
+    {
+        $user = $this->user();
+        Auth::shouldReceive('login')
+            ->once()
+            ->with(Mockery::on(fn (User $rememberedUser) => $rememberedUser->is($user)), true);
+
+        app(SessionSecurity::class)->activate($this->loginRequest(), $user);
     }
 
     public function test_revoked_sessions_cannot_read_protected_data_or_unlock(): void

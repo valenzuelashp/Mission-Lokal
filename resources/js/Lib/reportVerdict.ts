@@ -1,7 +1,7 @@
-export type ReportVerdictAction = 'escalate' | 'merge' | 'dismiss';
+export type ReportVerdictAction = 'escalate' | 'merge' | 'dismiss' | 'spam';
 
 export function initialVerdictAction(recommendation: unknown): ReportVerdictAction | '' {
-    return recommendation === 'escalate' || recommendation === 'merge' || recommendation === 'dismiss'
+    return recommendation === 'escalate' || recommendation === 'merge' || recommendation === 'dismiss' || recommendation === 'spam'
         ? recommendation : '';
 }
 
@@ -28,6 +28,7 @@ export function verdictBlocker(input: VerdictRequirements): string | null {
     }
     if (input.action === 'merge' && !input.masterConcernId) return 'Choose the original report before confirming a merge.';
     if (input.action === 'dismiss' && input.rejectionReason.trim().length < 3) return 'Enter a reason for dismissing this report.';
+    if (input.action === 'spam' && input.rejectionReason.trim().length < 20) return 'Describe at least 20 characters of evidence supporting spam or fabrication.';
 
     return null;
 }

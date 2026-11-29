@@ -149,6 +149,8 @@ export default function ReportQueueTable({ reports, scoreDisplay, maxUpvotes }: 
                                             <Badge variant="outline" className={cn("text-[10px] capitalize px-2.5 py-0.5 font-bold", queueStyle[row.queue_status])}>
                                                 {queueLabel[row.queue_status]}
                                             </Badge>
+                                            {row.archived_at && <Badge variant="outline" className="border-slate-300 bg-slate-100 text-[10px] text-slate-600">Archived</Badge>}
+                                            {row.has_pending_withdrawal_request && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-900">Withdrawal requested</Badge>}
 
                                             {row.has_duplicate_candidate && !row.is_duplicate && (
                                                 <Badge className="bg-amber-100 text-amber-950 border-amber-300 font-extrabold text-[10px] gap-1 px-2 py-0.5">
