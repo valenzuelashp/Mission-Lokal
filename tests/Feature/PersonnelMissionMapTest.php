@@ -103,6 +103,7 @@ class PersonnelMissionMapTest extends TestCase
             $table->uuid('id')->primary();
             $table->uuid('mission_id');
         });
+        (require database_path('migrations/2026_06_19_071458_create_mission_proof_media_table.php'))->up();
         Schema::create('mission_checklist_items', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->uuid('mission_id');
@@ -153,7 +154,7 @@ class PersonnelMissionMapTest extends TestCase
     protected function tearDown(): void
     {
         foreach ([
-            'mission_checklist_items', 'mission_proof', 'mission_assignments',
+            'mission_checklist_items', 'mission_proof_media', 'mission_proof', 'mission_assignments',
             'mission_personnel', 'missions', 'concern_media', 'concern_ai_analysis',
             'concern_subcategories', 'concerns', 'personnel', 'users',
         ] as $table) {
@@ -181,5 +182,30 @@ class PersonnelMissionMapTest extends TestCase
             ->assertJsonPath('props.mission.id', $this->missionId)
             ->assertJsonPath('props.mission.lat', 14.517308)
             ->assertJsonPath('props.mission.lng', 120.993381);
+    }
+
+    public function test_completed_mission_details_include_concern_and_proof_photo_urls(): void
+    {
+        $concernMediaId = (string) Str::uuid();
+        $proofId = (string) Str::uuid();
+        $proofMediaId = (string) Str::uuid();
+        DB::table('missions')->where('id', $this->missionId)->update(['status' => 'completed']);
+        DB::table('concern_media')->insert([
+            'id' => $concernMediaId,
+            'concern_id' => DB::table('missions')->where('id', $this->missionId)->value('concern_id'),
+        ]);
+        DB::table('mission_proof')->insert(['id' => $proofId, 'mission_id' => $this->missionId]);
+        DB::table('mission_proof_media')->insert([
+            'id' => $proofMediaId, 'proof_id' => $proofId,
+            'storage_key' => 'proofs/completed.png', 'mime_type' => 'image/png', 'created_at' => now(),
+        ]);
+
+        $this->actingAs($this->personnelUser)
+            ->get(route('personnel.missions.show', $this->missionId), ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.mission.status', 'completed')
+            ->assertJsonPath('props.mission.proof_submitted', true)
+            ->assertJsonPath('props.mission.images.0', route('private-media.concern', $concernMediaId))
+            ->assertJsonPath('props.mission.proof_photos.0', route('private-media.proof', $proofMediaId));
     }
 }

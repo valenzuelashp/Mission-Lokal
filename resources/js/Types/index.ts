@@ -36,6 +36,7 @@ export interface PageProps {
     flash: {
         success?: string;
         error?: string;
+        proof_already_submitted?: boolean;
         new_credentials?: any;
         credentials?: any;
     };

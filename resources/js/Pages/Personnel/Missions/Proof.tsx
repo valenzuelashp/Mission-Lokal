@@ -1,4 +1,4 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, MapPin, Upload, ShieldAlert, AlertCircle } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '@/Components/ui/button';
@@ -14,6 +14,7 @@ import {
 } from '@/Lib/personnelProofDraft';
 import type { PersonnelProofDraft, WorkLocationSource } from '@/Lib/personnelProofDraft';
 import { capturePersonnelProofLocation, missionProofLocation } from '@/Lib/personnelProofLocation';
+import { checkPersonnelProofStatus, isProofNetworkFailure, proofHttpFailureMessage, proofValidationMessages } from '@/Lib/personnelProofUpload';
 import type { PageProps, PersonnelMissionPageProps } from '@/Types';
 
 function createSubmissionId(): string {
@@ -36,6 +37,12 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
     const [queuedForUpload, setQueuedForUpload] = useState(false);
     const [draftMessage, setDraftMessage] = useState('');
     const [draftError, setDraftError] = useState('');
+    const [checkingServer, setCheckingServer] = useState(false);
+    const [alreadyCompleted, setAlreadyCompleted] = useState(false);
+    const preflightInProgress = useRef(false);
+    const networkFailed = useRef(false);
+    const restoredQueue = useRef(false);
+    const retryUpload = useRef<() => Promise<void>>(async () => {});
     const submissionInProgress = useRef(false);
     const submissionSucceeded = useRef(false);
     const validationFailed = useRef(false);
@@ -86,8 +93,9 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                 });
                 setHasDraftContent(true);
                 setQueuedForUpload(draft.queuedForUpload);
+                restoredQueue.current = draft.queuedForUpload;
                 setDraftMessage(draft.queuedForUpload
-                    ? 'A saved proof is queued and will upload when this device is connected.'
+                    ? 'A saved proof is queued. Checking whether the server is reachable before retrying.'
                     : 'A saved proof draft was restored from this device.');
             })
             .catch((error: unknown) => {
@@ -120,7 +128,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
             savePersonnelProofDraft(draftSnapshot(queuedForUpload))
                 .then(() => {
                     setDraftError('');
-                    if (!queuedForUpload && !submissionInProgress.current && !validationFailed.current) {
+                    if (!queuedForUpload && !submissionInProgress.current && !preflightInProgress.current && !validationFailed.current && !alreadyCompleted) {
                         setDraftMessage('Draft saved on this device.');
                     }
                 })
@@ -130,15 +138,65 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
         return () => {
             if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
         };
-    }, [data, draftLoaded, hasDraftContent, queuedForUpload]);
+    }, [data, draftLoaded, hasDraftContent, queuedForUpload, alreadyCompleted]);
+
+    const keepQueuedDraft = async () => {
+        setIsOnline(false);
+        setQueuedForUpload(true);
+        try {
+            await savePersonnelProofDraft(draftSnapshot(true));
+            setDraftError('');
+            setDraftMessage('The server could not be reached. Proof is saved on this device and will retry while this page is open. You can also tap Retry Upload.');
+        } catch (error) {
+            setQueuedForUpload(false);
+            setDraftError(error instanceof Error ? error.message : 'The upload failed and a device copy could not be saved. Keep this page open and retry.');
+        }
+    };
+
+    const keepCompletedDraft = async () => {
+        setAlreadyCompleted(true);
+        clearErrors();
+        setQueuedForUpload(false);
+        setDraftMessage('This mission already has completion proof. No additional upload is needed; your device draft has been kept.');
+        try {
+            await savePersonnelProofDraft(draftSnapshot(false));
+            setDraftError('');
+        } catch (error) {
+            setDraftError(error instanceof Error ? error.message : 'The device draft could not be saved.');
+        }
+    };
+
+    useEffect(() => {
+        const stopException = router.on('exception', (event) => {
+            if (!submissionInProgress.current || !isProofNetworkFailure(event.detail.exception)) return;
+            event.preventDefault();
+            networkFailed.current = true;
+        });
+        const stopInvalid = router.on('invalid', (event) => {
+            if (!submissionInProgress.current || event.detail.response.status < 400) return;
+            event.preventDefault();
+            validationFailed.current = true;
+            setQueuedForUpload(false);
+            setDraftMessage(proofHttpFailureMessage(event.detail.response.status));
+            if (event.detail.response.status === 423) window.dispatchEvent(new Event('session-locked'));
+            if (event.detail.response.status === 401) window.dispatchEvent(new Event('session-revoked'));
+        });
+        return () => { stopException(); stopInvalid(); };
+    }, []);
 
     const postProof = () => {
         if (submissionInProgress.current) return;
         submissionInProgress.current = true;
         submissionSucceeded.current = false;
         validationFailed.current = false;
+        networkFailed.current = false;
         post(`/personnel/missions/${mission.id}/proof`, {
-            onSuccess: () => {
+            onSuccess: (page) => {
+                if ((page.props.flash as PageProps['flash'] | undefined)?.proof_already_submitted) {
+                    validationFailed.current = true;
+                    void keepCompletedDraft();
+                    return;
+                }
                 submissionSucceeded.current = true;
                 if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
                 setQueuedForUpload(false);
@@ -149,14 +207,18 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                     setDraftError(error instanceof Error ? error.message : 'Proof was uploaded, but the local draft could not be cleared.');
                 });
             },
-            onError: () => {
+            onError: (validationErrors) => {
                 validationFailed.current = true;
                 setQueuedForUpload(false);
-                setDraftMessage('The server could not accept this proof yet. Your saved draft is still available; correct the errors and submit again.');
+                setDraftMessage(proofValidationMessages(validationErrors).join(' ') || 'The proof could not be accepted. Your draft is still available; review the fields and retry.');
             },
             onFinish: () => {
                 submissionInProgress.current = false;
                 if (!submissionSucceeded.current && !validationFailed.current) {
+                    if (networkFailed.current) {
+                        void keepQueuedDraft();
+                        return;
+                    }
                     setQueuedForUpload(false);
                     setDraftMessage('Upload could not be confirmed. Your draft is saved on this device; reconnect and submit again.');
                 }
@@ -164,9 +226,54 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
         });
     };
 
+    const attemptUpload = async () => {
+        if (preflightInProgress.current || submissionInProgress.current || capturingLocation || alreadyCompleted) return;
+        preflightInProgress.current = true;
+        setCheckingServer(true);
+        setDraftMessage('Checking the mission and server connection...');
+        try {
+            const result = await checkPersonnelProofStatus(mission.id);
+            if (result.status === 'ready') {
+                setIsOnline(true);
+                postProof();
+            } else if (result.status === 'offline') {
+                await keepQueuedDraft();
+            } else if (result.status === 'completed') {
+                setIsOnline(true);
+                await keepCompletedDraft();
+            } else {
+                validationFailed.current = true;
+                setQueuedForUpload(false);
+                setDraftMessage(result.message);
+                if (result.status === 'locked') window.dispatchEvent(new Event('session-locked'));
+                if (result.status === 'expired') window.dispatchEvent(new Event('session-revoked'));
+            }
+        } finally {
+            preflightInProgress.current = false;
+            setCheckingServer(false);
+        }
+    };
+    retryUpload.current = attemptUpload;
+
     useEffect(() => {
-        if (draftLoaded && queuedForUpload && isOnline && !processing && !capturingLocation) postProof();
-    }, [draftLoaded, queuedForUpload, isOnline, processing, capturingLocation]);
+        if (!draftLoaded || !queuedForUpload || alreadyCompleted) return;
+        const retry = () => { if (!document.hidden) void retryUpload.current(); };
+        const visibility = () => { if (!document.hidden) retry(); };
+        if (restoredQueue.current) {
+            restoredQueue.current = false;
+            retry();
+        }
+        window.addEventListener('online', retry);
+        window.addEventListener('focus', retry);
+        document.addEventListener('visibilitychange', visibility);
+        const timer = window.setInterval(retry, 30000);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener('online', retry);
+            window.removeEventListener('focus', retry);
+            document.removeEventListener('visibilitychange', visibility);
+        };
+    }, [draftLoaded, queuedForUpload, alreadyCompleted]);
 
     const captureLocation = async () => {
         if (capturingLocation) return;
@@ -192,20 +299,8 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
 
     const submit = async (e: FormEvent) => {
         e.preventDefault();
+        if (preflightInProgress.current || submissionInProgress.current || alreadyCompleted) return;
         setHasDraftContent(true);
-        if (!isOnline || !navigator.onLine) {
-            setQueuedForUpload(true);
-            setDraftMessage('Saving proof on this device and queueing it for upload when connectivity returns...');
-            try {
-                await savePersonnelProofDraft(draftSnapshot(true));
-                setDraftError('');
-                setDraftMessage('Proof saved on this device and queued. It will upload when connectivity returns. Keep this browser profile available.');
-            } catch (error) {
-                setQueuedForUpload(false);
-                setDraftError(error instanceof Error ? error.message : 'Could not save this proof offline.');
-            }
-            return;
-        }
 
         try {
             await savePersonnelProofDraft(draftSnapshot(false));
@@ -213,7 +308,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
         } catch (error) {
             setDraftError(error instanceof Error ? error.message : 'Could not save a local copy of this proof.');
         }
-        postProof();
+        await attemptUpload();
     };
 
     const discardDraft = async () => {
@@ -244,6 +339,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
     const notesValid = data.notes.trim().length >= 20;
     const locationValid = data.work_location.trim() !== ''
         && (data.work_location_source !== 'onsite_gps' || Boolean(data.latitude));
+    const serverErrors = alreadyCompleted ? [] : proofValidationMessages({ ...sharedErrors, ...errors });
 
     return (
         <PersonnelLayout title={`Mission-Lokal Personnel: Proof — ${mission.display_id ?? mission.id}`}>
@@ -303,7 +399,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                                 type="file"
                                 accept="image/jpeg,image/png"
                                 multiple
-                                disabled={!draftLoaded}
+                                disabled={!draftLoaded || processing || checkingServer || alreadyCompleted}
                                 className="sr-only"
                                 onChange={(e) => {
                                     setData('photos', Array.from(e.target.files ?? []));
@@ -331,11 +427,11 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                             </p>
                             <div className="flex flex-wrap gap-2">
                                 {data.work_location_source === 'onsite_gps' && (
-                                    <Button type="button" variant="outline" onClick={useMissionLocation} disabled={processing || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
+                                    <Button type="button" variant="outline" onClick={useMissionLocation} disabled={processing || checkingServer || alreadyCompleted || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
                                         Use Mission Location
                                     </Button>
                                 )}
-                                <Button type="button" variant="outline" onClick={captureLocation} disabled={!draftLoaded || processing || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
+                                <Button type="button" variant="outline" onClick={captureLocation} disabled={!draftLoaded || processing || checkingServer || alreadyCompleted || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
                                     <MapPin className="mr-2 h-4 w-4" />{capturingLocation ? 'Capturing GPS...' : 'Capture Work-Site GPS'}
                                 </Button>
                             </div>
@@ -360,7 +456,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                         <Textarea
                             id="notes"
                             value={data.notes}
-                            disabled={!draftLoaded}
+                            disabled={!draftLoaded || processing || checkingServer || alreadyCompleted}
                             onChange={(e) => {
                                 setData('notes', e.target.value);
                                 setHasDraftContent(true);
@@ -376,16 +472,17 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
 
                 <div className="space-y-2" aria-live="polite">
                     <p className={`rounded-xl px-4 py-3 text-xs font-semibold ${isOnline ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
-                        {isOnline ? 'Connected. Proof will upload to the server when submitted.' : 'Offline. Submit to save and queue this proof on this device. Keep this page open to upload automatically when you reconnect; if you close it, reopen this mission proof page once online.'}
+                        {isOnline ? 'Submit to upload your proof. The server connection and mission status are checked first.' : 'Your browser reports limited connectivity. Tap Submit or Retry Upload to check the server; an unreachable server will queue the proof on this device.'}
                     </p>
-                    {(draftMessage || draftError || sharedErrors?.checklist || sharedErrors?.status || sharedErrors?.proof) && (
+                    {(draftMessage || draftError || serverErrors.length > 0) && (
                         <div
-                            role={draftError || sharedErrors?.checklist || sharedErrors?.status || sharedErrors?.proof ? 'alert' : 'status'}
-                            className={`rounded-xl px-4 py-3 text-xs font-semibold ${draftError || sharedErrors?.checklist || sharedErrors?.status || sharedErrors?.proof ? 'bg-red-50 text-red-900' : 'bg-sky-50 text-sky-900'}`}
+                            role={draftError || serverErrors.length > 0 ? 'alert' : 'status'}
+                            className={`rounded-xl px-4 py-3 text-xs font-semibold ${draftError || serverErrors.length > 0 ? 'bg-red-50 text-red-900' : 'bg-sky-50 text-sky-900'}`}
                         >
-                            {draftError || sharedErrors?.checklist || sharedErrors?.status || sharedErrors?.proof || draftMessage}
+                            {draftError || serverErrors.join(' ') || draftMessage}
                         </div>
                     )}
+                    {alreadyCompleted && <Link href={`/personnel/missions/${mission.id}`} className="inline-block text-sm font-bold text-blue-700 underline">View submitted proof</Link>}
                     <p className="text-xs leading-relaxed text-slate-500">Offline photos and notes stay in this browser on this device until successfully uploaded. Avoid saving proof on a shared device.</p>
                 </div>
 
@@ -393,15 +490,15 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                     <Button
                         type="submit"
                         className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3.5 sm:w-auto shadow-sm cursor-pointer rounded-2xl px-8 h-12"
-                        disabled={!draftLoaded || processing || capturingLocation || !notesValid || data.photos.length === 0 || !locationValid}
+                        disabled={!draftLoaded || processing || checkingServer || alreadyCompleted || capturingLocation || !notesValid || data.photos.length === 0 || !locationValid}
                     >
-                        {!isOnline ? 'Save & Queue Proof Offline' : queuedForUpload ? 'Uploading Saved Proof...' : 'Submit Proof & Complete Task'}
+                        {checkingServer ? 'Checking Server...' : processing ? 'Uploading Proof...' : alreadyCompleted ? 'Proof Already Submitted' : queuedForUpload ? 'Retry Upload' : 'Submit Proof & Complete Task'}
                     </Button>
                     <Button type="button" variant="outline" className="w-full sm:w-auto font-black text-xs py-3.5 cursor-pointer rounded-2xl px-8 h-12" asChild>
                         <Link href={`/personnel/missions/${mission.id}`}>Cancel</Link>
                     </Button>
                     {hasDraftContent && (
-                        <Button type="button" variant="outline" onClick={discardDraft} className="w-full sm:w-auto font-black text-xs py-3.5 rounded-2xl px-8 h-12">
+                        <Button type="button" variant="outline" onClick={discardDraft} disabled={processing || checkingServer || capturingLocation} className="w-full sm:w-auto font-black text-xs py-3.5 rounded-2xl px-8 h-12">
                             Delete Device Draft
                         </Button>
                     )}

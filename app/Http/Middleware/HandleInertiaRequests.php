@@ -201,6 +201,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'proof_already_submitted' => fn () => (bool) $request->session()->get('proof_already_submitted', false),
                 'new_credentials' => fn () => $request->session()->get('new_credentials'),
                 'credentials' => fn () => $request->session()->get('credentials'),
                 'new_admin_credentials' => fn () => $request->session()->get('new_admin_credentials'),

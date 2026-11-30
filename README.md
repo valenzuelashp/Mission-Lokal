@@ -77,7 +77,7 @@ The category catalog in [ConcernCategoryCode](app/Enums/ConcernCategoryCode.php)
 
 Every submitted concern, including reports flagged as possible spam or an emergency, is recorded for admin review. AI provides analysis and recommendations only; it does not reject, dismiss, merge, or dispatch a concern. For an active emergency, residents are advised to contact **911, BFP, or PNP** immediately; this website is not an emergency-response service. Keep `php artisan queue:work database` running for AI analysis and login-location enrichment.
 
-Mission proof requires photos and execution notes; work-site GPS is optional and the assigned mission location is used otherwise. Personnel can mention delayed work details in their notes. Proof drafts can be saved on the device and queued while offline, then upload when the proof page is open again with connectivity. Draft photos remain in that browser until upload succeeds or the personnel deletes the draft.
+Mission proof requires photos and execution notes; work-site GPS is optional and the assigned mission location is used otherwise. Personnel can mention delayed work details in their notes. Uploads check the server directly, even if the browser reports limited connectivity. Unreachable uploads are saved on the device and retried while the proof page is open, on reconnection or return to the tab, and every 30 seconds. Photo validation and HTTP errors show the actual rejection reason instead of being treated as offline. Each mission accepts one completion proof: another device sees the existing completion, and its unsent draft is retained rather than uploaded again. Draft photos remain in that browser until its upload succeeds or the personnel deletes the draft.
 
 ## Project Structure
 

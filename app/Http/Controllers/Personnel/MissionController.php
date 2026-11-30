@@ -18,6 +18,7 @@ use App\Services\Missions\MissionLifecycleService;
 use App\Support\MapHelpers;
 use App\Support\MissionRef;
 use App\Support\SensitiveMediaUrl;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -151,14 +152,14 @@ class MissionController extends Controller
 
         $concernImages = [];
         if ($concern && $concern->media) {
-            $concernImages = $concern->media->sortBy('sort_order')->map(function ($media) {
+            $concernImages = $concern->media->sortBy('sort_order')->map(function ($media) use ($concern) {
                 return app(SensitiveMediaUrl::class)->forConcern($concern, $media);
             })->toArray();
         }
 
         $proofPhotos = [];
         if ($proof && $proof->media) {
-            $proofPhotos = $proof->media->sortBy('sort_order')->map(function ($media) {
+            $proofPhotos = $proof->media->sortBy('sort_order')->map(function ($media) use ($mission) {
                 return app(SensitiveMediaUrl::class)->forProof($mission, $media);
             })->toArray();
         }
@@ -653,7 +654,29 @@ class MissionController extends Controller
         return back();
     }
 
-    public function proofForm(Request $request, string $id): Response
+    public function proofStatus(Request $request, string $id): JsonResponse
+    {
+        $personnel = $this->getPersonnelRecord($request);
+        abort_unless($personnel, 403, 'Unauthorized personnel account context.');
+        $mission = Mission::with('concern')->whereHas('personnel', function ($query) use ($personnel) {
+            $query->where('personnel.id', $personnel->id);
+        })->findOrFail($id);
+        app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+
+        return response()->json([
+            'mission_id' => $mission->id,
+            'proof_submitted' => $mission->proof()->exists(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    private function alreadyCompletedResponse(Mission $mission): RedirectResponse
+    {
+        return redirect()->route('personnel.missions.show', $mission->id)
+            ->with('success', 'This mission already has completion proof. No additional proof was uploaded.')
+            ->with('proof_already_submitted', true);
+    }
+
+    public function proofForm(Request $request, string $id): Response|RedirectResponse
     {
         $personnel = $this->getPersonnelRecord($request);
 
@@ -665,6 +688,10 @@ class MissionController extends Controller
             $query->where('personnel.id', $personnel->id);
         })->findOrFail($id);
         app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+
+        if ($mission->proof()->exists()) {
+            return $this->alreadyCompletedResponse($mission);
+        }
 
         if ($mission->review_hold_at) {
             abort(409, 'This mission is on administrative review hold.');
@@ -719,7 +746,7 @@ class MissionController extends Controller
         }
 
         if ($mission->proof()->exists()) {
-            return back()->withErrors(['proof' => 'Proof has already been submitted for this mission.']);
+            return $this->alreadyCompletedResponse($mission);
         }
 
         app(MissionLifecycleService::class)->ensureChecklist($mission, $mission->concern);
@@ -748,7 +775,7 @@ class MissionController extends Controller
                         && min((int) $dimensions[0], (int) $dimensions[1]) >= 480
                         && max((int) $dimensions[0], (int) $dimensions[1]) >= 720;
                     if (! $wideEnough) {
-                        $fail('Each photo must be at least 720 × 480 pixels in either orientation.');
+                        $fail('Each proof photo must be at least 720 × 480 pixels in either orientation.');
                     }
                 },
                 'max:5120',
@@ -759,11 +786,16 @@ class MissionController extends Controller
             'latitude' => ['required_if:work_location_source,onsite_gps', 'nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['required_if:work_location_source,onsite_gps', 'nullable', 'numeric', 'between:-180,180'],
             'location_accuracy_m' => ['required_if:work_location_source,onsite_gps', 'nullable', 'numeric', 'between:0,999999.99'],
+        ], [
+            'photos.*.image' => 'Each proof photo must be a JPG or PNG image.',
+            'photos.*.mimes' => 'Use JPG or PNG proof photos. Convert HEIC or other formats before uploading.',
+            'photos.*.max' => 'Each proof photo must be 5 MB or smaller.',
+            'photos.*.dimensions' => 'Each proof photo must be at least 720 × 480 pixels in either orientation.',
         ]);
 
         $storedPhotos = [];
         try {
-            $alreadySubmitted = DB::transaction(function () use ($request, $mission, $user, $personnel, $validated, &$storedPhotos) {
+            $submissionResult = DB::transaction(function () use ($request, $mission, $user, $personnel, $validated, &$storedPhotos) {
                 $lockedMission = Mission::with('concern')
                     ->whereHas('personnel', fn ($query) => $query->where('personnel.id', $personnel->id))
                     ->whereKey($mission->id)
@@ -779,11 +811,11 @@ class MissionController extends Controller
                     ->where('submitted_by', $user->id)
                     ->exists();
                 if ($existingSubmission) {
-                    return true;
+                    return 'retry';
                 }
 
                 if ($lockedMission->proof()->exists()) {
-                    throw ValidationException::withMessages(['proof' => 'Proof has already been submitted for this mission.']);
+                    return 'already_completed';
                 }
 
                 if (($lockedMission->status->value ?? $lockedMission->status) !== 'in_progress') {
@@ -853,7 +885,7 @@ class MissionController extends Controller
                     'Personnel submitted photo proof and work details after completing all checklist steps.',
                 );
 
-                return false;
+                return 'submitted';
             });
         } catch (\Throwable $exception) {
             if ($storedPhotos !== []) {
@@ -867,7 +899,11 @@ class MissionController extends Controller
             throw $exception;
         }
 
-        if ($alreadySubmitted) {
+        if ($submissionResult === 'already_completed') {
+            return $this->alreadyCompletedResponse($mission);
+        }
+
+        if ($submissionResult === 'retry') {
             return redirect()
                 ->route('personnel.missions.index')
                 ->with('success', 'Proof uploaded and mission completed.');

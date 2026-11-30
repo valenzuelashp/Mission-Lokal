@@ -20,6 +20,7 @@ Route::prefix('personnel')->name('personnel.')->middleware(['auth', 'role:person
     Route::patch('/missions/{mission}/status', [MissionController::class, 'updateStatus'])->name('missions.status');
     Route::patch('/missions/{mission}/checklist', [MissionController::class, 'toggleChecklist'])->name('missions.checklist');
     Route::get('/missions/{mission}/proof', [MissionController::class, 'proofForm'])->name('missions.proof');
+    Route::get('/missions/{mission}/proof/status', [MissionController::class, 'proofStatus'])->name('missions.proof.status');
     Route::post('/missions/{mission}/proof', [MissionController::class, 'storeProof'])->name('missions.proof.store');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');

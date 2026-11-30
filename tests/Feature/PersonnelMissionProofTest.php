@@ -245,8 +245,12 @@ class PersonnelMissionProofTest extends TestCase
         $this->assertDatabaseCount('mission_proof', 1);
         $this->actingAs($this->personnelUser)
             ->post(route('personnel.missions.proof.store', $this->missionId), ['client_submission_id' => (string) Str::uuid()])
-            ->assertSessionHasErrors('proof');
+            ->assertRedirect(route('personnel.missions.show', $this->missionId))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('proof_already_submitted', true);
         $this->assertDatabaseCount('mission_proof', 1);
+        $this->assertDatabaseCount('mission_proof_media', 2);
+        $this->assertDatabaseCount('notifications', 1);
     }
 
     public function test_personnel_inbox_shows_unread_items_and_marks_only_visible_items_read_on_request(): void
@@ -410,6 +414,9 @@ class PersonnelMissionProofTest extends TestCase
             ->assertStatus(423)
             ->assertJsonPath('code', 'session_locked');
 
+        $this->getJson(route('personnel.missions.proof.status', $this->missionId))
+            ->assertStatus(423)->assertJsonPath('code', 'session_locked');
+
         $this->assertDatabaseCount('mission_proof', 0);
         $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'in_progress']);
     }
@@ -501,6 +508,98 @@ class PersonnelMissionProofTest extends TestCase
 
         $this->assertDatabaseCount('mission_proof', 0);
         $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'in_progress']);
+    }
+
+    public function test_proof_status_checks_the_server_and_detects_completion_on_another_device(): void
+    {
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->twice();
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+
+        $response = $this->actingAs($this->personnelUser)
+            ->getJson(route('personnel.missions.proof.status', $this->missionId))
+            ->assertOk()
+            ->assertJsonPath('mission_id', $this->missionId)
+            ->assertJsonPath('proof_submitted', false);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+
+        DB::table('mission_proof')->insert([
+            'id' => (string) Str::uuid(), 'mission_id' => $this->missionId,
+            'submitted_by' => $this->personnelUser->id, 'submitted_at' => now(),
+        ]);
+        $this->getJson(route('personnel.missions.proof.status', $this->missionId))
+            ->assertOk()->assertJsonPath('proof_submitted', true);
+    }
+
+    public function test_completion_between_the_status_check_and_upload_keeps_the_existing_proof(): void
+    {
+        $checks = 0;
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->twice()->andReturnUsing(function () use (&$checks) {
+            if (++$checks === 2) {
+                DB::table('mission_proof')->insert([
+                    'id' => (string) Str::uuid(), 'mission_id' => $this->missionId,
+                    'submitted_by' => $this->personnelUser->id, 'submitted_at' => now(),
+                ]);
+            }
+        });
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+        $lifecycle = Mockery::mock(MissionLifecycleService::class);
+        $lifecycle->shouldReceive('ensureChecklist')->once();
+        $this->app->instance(MissionLifecycleService::class, $lifecycle);
+
+        $this->actingAs($this->personnelUser)
+            ->post(route('personnel.missions.proof.store', $this->missionId), $this->proofPayload())
+            ->assertRedirect(route('personnel.missions.show', $this->missionId))
+            ->assertSessionHasNoErrors()->assertSessionHas('proof_already_submitted', true);
+        $this->assertDatabaseCount('mission_proof', 1);
+        $this->assertDatabaseCount('mission_proof_media', 0);
+        $this->assertDatabaseCount('notifications', 0);
+    }
+
+    public function test_proof_status_is_not_available_to_unassigned_personnel(): void
+    {
+        DB::table('mission_personnel')->delete();
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldNotReceive('assertCanView');
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+
+        $this->actingAs($this->personnelUser)
+            ->getJson(route('personnel.missions.proof.status', $this->missionId))
+            ->assertNotFound();
+    }
+
+    public function test_completed_proof_form_redirects_to_the_existing_proof(): void
+    {
+        DB::table('mission_proof')->insert([
+            'id' => (string) Str::uuid(), 'mission_id' => $this->missionId,
+            'submitted_by' => $this->personnelUser->id, 'submitted_at' => now(),
+        ]);
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->once();
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+
+        $this->actingAs($this->personnelUser)
+            ->get(route('personnel.missions.proof', $this->missionId))
+            ->assertRedirect(route('personnel.missions.show', $this->missionId))
+            ->assertSessionHas('proof_already_submitted', true);
+    }
+
+    public function test_invalid_phone_photo_returns_a_specific_validation_message(): void
+    {
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->once();
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+        $lifecycle = Mockery::mock(MissionLifecycleService::class);
+        $lifecycle->shouldReceive('ensureChecklist')->once();
+        $this->app->instance(MissionLifecycleService::class, $lifecycle);
+
+        $this->actingAs($this->personnelUser)
+            ->post(route('personnel.missions.proof.store', $this->missionId), [
+                ...$this->proofPayload(), 'photos' => [$this->proofPhoto(320, 240)],
+            ])
+            ->assertSessionHasErrors(['photos.0' => 'Each proof photo must be at least 720 × 480 pixels in either orientation.']);
+        $this->assertDatabaseCount('mission_proof', 0);
     }
 
     private function mockProofSubmission(bool $succeeds = true): void
