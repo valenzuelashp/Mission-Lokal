@@ -21,10 +21,13 @@ use App\Support\SensitiveMediaUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use League\Flysystem\FilesystemException;
+use League\Flysystem\UnableToWriteFile;
 
 class MissionController extends Controller
 {
@@ -373,11 +376,11 @@ class MissionController extends Controller
             }
 
             $missionStatus = $mission->status instanceof \UnitEnum ? $mission->status->value : $mission->status;
-                if ($mission->review_hold_at) {
-                    throw ValidationException::withMessages([
-                        'personnel_id' => 'This mission is on administrative review hold and cannot be turned over.',
-                    ]);
-                }
+            if ($mission->review_hold_at) {
+                throw ValidationException::withMessages([
+                    'personnel_id' => 'This mission is on administrative review hold and cannot be turned over.',
+                ]);
+            }
             if (in_array($missionStatus, ['completed', 'verified', 'cancelled'], true)) {
                 throw ValidationException::withMessages([
                     'personnel_id' => 'Closed missions cannot be turned over.',
@@ -752,81 +755,106 @@ class MissionController extends Controller
             'location_note' => ['nullable', 'string', 'max:500'],
             'latitude' => ['required_if:work_location_source,onsite_gps', 'nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['required_if:work_location_source,onsite_gps', 'nullable', 'numeric', 'between:-180,180'],
-            'location_accuracy_m' => ['required_if:work_location_source,onsite_gps', 'nullable', 'numeric', 'min:0'],
+            'location_accuracy_m' => ['required_if:work_location_source,onsite_gps', 'nullable', 'numeric', 'between:0,999999.99'],
         ]);
 
-        $alreadySubmitted = DB::transaction(function () use ($request, $mission, $user, $personnel, $validated) {
-            $lockedMission = Mission::with('concern')
-                ->whereHas('personnel', fn ($query) => $query->where('personnel.id', $personnel->id))
-                ->whereKey($mission->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            app(DepartmentMissionAccess::class)->assertCanView($personnel, $lockedMission);
-            if ($lockedMission->review_hold_at) {
-                throw ValidationException::withMessages(['status' => 'This mission is on administrative review hold.']);
-            }
+        $storedPhotos = [];
+        try {
+            $alreadySubmitted = DB::transaction(function () use ($request, $mission, $user, $personnel, $validated, &$storedPhotos) {
+                $lockedMission = Mission::with('concern')
+                    ->whereHas('personnel', fn ($query) => $query->where('personnel.id', $personnel->id))
+                    ->whereKey($mission->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                app(DepartmentMissionAccess::class)->assertCanView($personnel, $lockedMission);
+                if ($lockedMission->review_hold_at) {
+                    throw ValidationException::withMessages(['status' => 'This mission is on administrative review hold.']);
+                }
 
-            $existingSubmission = MissionProof::where('client_submission_id', $validated['client_submission_id'])
-                ->where('mission_id', $lockedMission->id)
-                ->where('submitted_by', $user->id)
-                ->exists();
-            if ($existingSubmission) {
-                return true;
-            }
+                $existingSubmission = MissionProof::where('client_submission_id', $validated['client_submission_id'])
+                    ->where('mission_id', $lockedMission->id)
+                    ->where('submitted_by', $user->id)
+                    ->exists();
+                if ($existingSubmission) {
+                    return true;
+                }
 
-            if ($lockedMission->proof()->exists()) {
-                throw ValidationException::withMessages(['proof' => 'Proof has already been submitted for this mission.']);
-            }
+                if ($lockedMission->proof()->exists()) {
+                    throw ValidationException::withMessages(['proof' => 'Proof has already been submitted for this mission.']);
+                }
 
-            if (($lockedMission->status->value ?? $lockedMission->status) !== 'in_progress') {
-                throw ValidationException::withMessages(['status' => 'Only an in-progress mission can be completed with proof.']);
-            }
+                if (($lockedMission->status->value ?? $lockedMission->status) !== 'in_progress') {
+                    throw ValidationException::withMessages(['status' => 'Only an in-progress mission can be completed with proof.']);
+                }
 
-            $lifecycle = app(MissionLifecycleService::class);
-            $lifecycle->ensureChecklist($lockedMission, $lockedMission->concern);
-            $checklistItems = $lockedMission->checklistItems()->lockForUpdate()->get();
-            if ($checklistItems->isEmpty() || $checklistItems->contains(fn ($item) => ! $item->is_completed)) {
-                throw ValidationException::withMessages(['checklist' => 'Complete every prescribed checklist step before submitting proof.']);
-            }
+                $lifecycle = app(MissionLifecycleService::class);
+                $lifecycle->ensureChecklist($lockedMission, $lockedMission->concern);
+                $checklistItems = $lockedMission->checklistItems()->lockForUpdate()->get();
+                if ($checklistItems->isEmpty() || $checklistItems->contains(fn ($item) => ! $item->is_completed)) {
+                    throw ValidationException::withMessages(['checklist' => 'Complete every prescribed checklist step before submitting proof.']);
+                }
 
-            $previousStatus = $lockedMission->status->value ?? $lockedMission->status;
-            $proof = MissionProof::create([
-                'mission_id' => $lockedMission->id,
-                'submitted_by' => $user->id,
-                'client_submission_id' => $validated['client_submission_id'],
-                'notes' => $validated['notes'],
-                'latitude' => $validated['latitude'],
-                'longitude' => $validated['longitude'],
-                'location_accuracy_m' => $validated['location_accuracy_m'],
-                'work_location' => $validated['work_location'],
-                'work_location_source' => $validated['work_location_source'],
-                'location_note' => $validated['location_note'] ?? null,
-            ]);
-
-            foreach ($request->file('photos') as $photo) {
-                $filePath = $photo->store('proofs', 'local');
-
-                MissionProofMedia::create([
-                    'proof_id' => $proof->id,
-                    'storage_key' => $filePath,
-                    'mime_type' => $photo->getMimeType(),
+                $previousStatus = $lockedMission->status->value ?? $lockedMission->status;
+                $proof = MissionProof::create([
+                    'mission_id' => $lockedMission->id,
+                    'submitted_by' => $user->id,
+                    'client_submission_id' => $validated['client_submission_id'],
+                    'notes' => $validated['notes'],
+                    'latitude' => $validated['latitude'] ?? null,
+                    'longitude' => $validated['longitude'] ?? null,
+                    'location_accuracy_m' => $validated['location_accuracy_m'] ?? null,
+                    'work_location' => $validated['work_location'],
+                    'work_location_source' => $validated['work_location_source'],
+                    'location_note' => $validated['location_note'] ?? null,
                 ]);
+
+                foreach ($request->file('photos') as $photo) {
+                    try {
+                        $filePath = $photo->store('proofs', 'local');
+                        if ($filePath === false) {
+                            throw UnableToWriteFile::atLocation('proofs', 'Private storage did not accept a photo for mission '.$lockedMission->id.'.');
+                        }
+                    } catch (FilesystemException $exception) {
+                        report($exception);
+
+                        throw ValidationException::withMessages([
+                            'photos' => 'We could not save the proof photos. Your mission is still in progress. Please try again.',
+                        ]);
+                    }
+                    $storedPhotos[] = $filePath;
+
+                    MissionProofMedia::create([
+                        'proof_id' => $proof->id,
+                        'storage_key' => $filePath,
+                        'mime_type' => $photo->getMimeType(),
+                    ]);
+                }
+
+                $lockedMission->update([
+                    'status' => 'completed',
+                    'completed_at' => now(),
+                ]);
+                $lifecycle->recordStatusChange(
+                    $lockedMission,
+                    $previousStatus,
+                    'completed',
+                    $user->id,
+                    'Personnel submitted photo proof and work details after completing all checklist steps.',
+                );
+
+                return false;
+            });
+        } catch (\Throwable $exception) {
+            if ($storedPhotos !== []) {
+                try {
+                    Storage::disk('local')->delete($storedPhotos);
+                } catch (\Throwable $cleanupException) {
+                    report($cleanupException);
+                }
             }
 
-            $lockedMission->update([
-                'status' => 'completed',
-                'completed_at' => now(),
-            ]);
-            $lifecycle->recordStatusChange(
-                $lockedMission,
-                $previousStatus,
-                'completed',
-                $user->id,
-                'Personnel submitted photo proof and work details after completing all checklist steps.',
-            );
-
-            return false;
-        });
+            throw $exception;
+        }
 
         if ($alreadySubmitted) {
             return redirect()

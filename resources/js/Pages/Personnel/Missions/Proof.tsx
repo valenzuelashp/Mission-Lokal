@@ -13,6 +13,7 @@ import {
     savePersonnelProofDraft,
 } from '@/Lib/personnelProofDraft';
 import type { PersonnelProofDraft, WorkLocationSource } from '@/Lib/personnelProofDraft';
+import { capturePersonnelProofLocation, missionProofLocation } from '@/Lib/personnelProofLocation';
 import type { PageProps, PersonnelMissionPageProps } from '@/Types';
 
 function createSubmissionId(): string {
@@ -28,6 +29,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
     const { flash, errors: sharedErrors } = usePage<PageProps & { errors?: Record<string, string> }>().props;
     const [initialSubmissionId] = useState(createSubmissionId);
     const [locationStatus, setLocationStatus] = useState('Work-site GPS is optional');
+    const [capturingLocation, setCapturingLocation] = useState(false);
     const [isOnline, setIsOnline] = useState(typeof navigator === 'undefined' || navigator.onLine);
     const [draftLoaded, setDraftLoaded] = useState(false);
     const [hasDraftContent, setHasDraftContent] = useState(false);
@@ -39,7 +41,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
     const validationFailed = useRef(false);
     const saveTimer = useRef<number | null>(null);
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, clearErrors } = useForm({
         client_submission_id: initialSubmissionId,
         notes: '',
         photos: [] as File[],
@@ -163,28 +165,29 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
     };
 
     useEffect(() => {
-        if (draftLoaded && queuedForUpload && isOnline && !processing) postProof();
-    }, [draftLoaded, queuedForUpload, isOnline, processing]);
+        if (draftLoaded && queuedForUpload && isOnline && !processing && !capturingLocation) postProof();
+    }, [draftLoaded, queuedForUpload, isOnline, processing, capturingLocation]);
 
-    const captureLocation = () => {
-        if (!navigator.geolocation) {
-            setLocationStatus('This device does not provide location services. Select a reported location instead.');
-            return;
-        }
-
+    const captureLocation = async () => {
+        if (capturingLocation) return;
+        setCapturingLocation(true);
         setLocationStatus('Capturing work-site location...');
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                setData('latitude', String(position.coords.latitude));
-                setData('longitude', String(position.coords.longitude));
-                setData('location_accuracy_m', String(position.coords.accuracy));
-                setData('work_location_source', 'onsite_gps');
-                setHasDraftContent(true);
-                setLocationStatus(`Location captured, accuracy ±${Math.round(position.coords.accuracy)} m`);
-            },
-            () => setLocationStatus('GPS was not captured. The assigned mission location will be used.'),
-            { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
-        );
+        try {
+            const result = await capturePersonnelProofLocation(mission.work_location || mission.location, navigator.geolocation);
+            setData((current) => ({ ...current, ...result.fields }));
+            clearErrors('latitude', 'longitude', 'location_accuracy_m');
+            setHasDraftContent(true);
+            setLocationStatus(result.message);
+        } finally {
+            setCapturingLocation(false);
+        }
+    };
+
+    const useMissionLocation = () => {
+        setData((current) => ({ ...current, ...missionProofLocation(mission.work_location || mission.location) }));
+        clearErrors('latitude', 'longitude', 'location_accuracy_m');
+        setHasDraftContent(true);
+        setLocationStatus('Using the assigned mission location. GPS is optional.');
     };
 
     const submit = async (e: FormEvent) => {
@@ -326,9 +329,16 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                                 <MapPin className="h-4 w-4 text-blue-600 shrink-0" />
                                 <span>{locationStatus}</span>
                             </p>
-                            <Button type="button" variant="outline" onClick={captureLocation} disabled={!draftLoaded} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
-                                <MapPin className="mr-2 h-4 w-4" />Capture Work-Site GPS
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                                {data.work_location_source === 'onsite_gps' && (
+                                    <Button type="button" variant="outline" onClick={useMissionLocation} disabled={processing || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
+                                        Use Mission Location
+                                    </Button>
+                                )}
+                                <Button type="button" variant="outline" onClick={captureLocation} disabled={!draftLoaded || processing || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
+                                    <MapPin className="mr-2 h-4 w-4" />{capturingLocation ? 'Capturing GPS...' : 'Capture Work-Site GPS'}
+                                </Button>
+                            </div>
                         </div>
                         <p className="text-xs text-slate-500">
                             {data.work_location_source === 'onsite_gps'
@@ -383,7 +393,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                     <Button
                         type="submit"
                         className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3.5 sm:w-auto shadow-sm cursor-pointer rounded-2xl px-8 h-12"
-                        disabled={!draftLoaded || processing || !notesValid || data.photos.length === 0 || !locationValid}
+                        disabled={!draftLoaded || processing || capturingLocation || !notesValid || data.photos.length === 0 || !locationValid}
                     >
                         {!isOnline ? 'Save & Queue Proof Offline' : queuedForUpload ? 'Uploading Saved Proof...' : 'Submit Proof & Complete Task'}
                     </Button>

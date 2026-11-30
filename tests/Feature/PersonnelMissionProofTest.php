@@ -10,13 +10,16 @@ use App\Models\User;
 use App\Services\Missions\DepartmentMissionAccess;
 use App\Services\Missions\MissionLifecycleService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use League\Flysystem\UnableToWriteFile;
 use Mockery;
 use Tests\Support\ConcernSchema;
 use Tests\TestCase;
@@ -184,6 +187,7 @@ class PersonnelMissionProofTest extends TestCase
         }
 
         foreach ([
+            'mission_status_history', 'concern_ai_analysis', 'concern_categories',
             'notifications', 'mission_proof_media', 'mission_proof', 'mission_checklist_items',
             'mission_personnel', 'missions', 'concerns', 'personnel', 'users',
         ] as $table) {
@@ -280,6 +284,249 @@ class PersonnelMissionProofTest extends TestCase
         $this->post(route('personnel.notifications.read-all'))->assertRedirect();
         $this->assertTrue($notification->fresh()->is_read);
         $this->assertFalse($inaccessibleMissionNotification->fresh()->is_read);
+    }
+
+    public function test_assigned_personnel_can_open_the_proof_form(): void
+    {
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->once();
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+
+        $this->actingAs($this->personnelUser)
+            ->get(route('personnel.missions.proof', $this->missionId), ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('component', 'Personnel/Missions/Proof')
+            ->assertJsonPath('props.mission.id', $this->missionId)
+            ->assertJsonPath('props.mission.work_location', 'Main Road');
+    }
+
+    public function test_proof_submission_can_omit_optional_gps_fields(): void
+    {
+        $this->mockProofSubmission();
+
+        $this->actingAs($this->personnelUser)
+            ->post(route('personnel.missions.proof.store', $this->missionId), $this->proofPayload())
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('personnel.missions.index'));
+
+        $this->assertDatabaseHas('mission_proof', [
+            'mission_id' => $this->missionId,
+            'work_location_source' => 'mission_location',
+            'latitude' => null,
+            'longitude' => null,
+            'location_accuracy_m' => null,
+        ]);
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'completed']);
+        $this->assertDatabaseCount('mission_proof_media', 1);
+    }
+
+    public function test_onsite_gps_requires_coordinates_and_accuracy(): void
+    {
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->once();
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+        $lifecycle = Mockery::mock(MissionLifecycleService::class);
+        $lifecycle->shouldReceive('ensureChecklist')->once();
+        $this->app->instance(MissionLifecycleService::class, $lifecycle);
+
+        $this->actingAs($this->personnelUser)
+            ->post(route('personnel.missions.proof.store', $this->missionId), [
+                ...$this->proofPayload(),
+                'work_location_source' => 'onsite_gps',
+            ])
+            ->assertSessionHasErrors(['latitude', 'longitude', 'location_accuracy_m']);
+
+        $this->assertDatabaseCount('mission_proof', 0);
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'in_progress']);
+    }
+
+    public function test_proof_gps_outside_the_resident_reporting_area_is_accepted(): void
+    {
+        $this->mockProofSubmission();
+
+        $this->actingAs($this->personnelUser)
+            ->post(route('personnel.missions.proof.store', $this->missionId), [
+                ...$this->proofPayload(),
+                'work_location_source' => 'onsite_gps',
+                'latitude' => 10.3157,
+                'longitude' => 123.8854,
+                'location_accuracy_m' => 25,
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('personnel.missions.index'));
+
+        $this->assertDatabaseHas('mission_proof', [
+            'mission_id' => $this->missionId,
+            'work_location_source' => 'onsite_gps',
+            'work_location' => 'Main Road, Barangay Tambo',
+            'latitude' => 10.3157,
+            'longitude' => 123.8854,
+            'location_accuracy_m' => 25,
+        ]);
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'completed']);
+    }
+
+    public function test_gps_accuracy_larger_than_the_database_field_is_a_validation_error(): void
+    {
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->once();
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+        $lifecycle = Mockery::mock(MissionLifecycleService::class);
+        $lifecycle->shouldReceive('ensureChecklist')->once();
+        $this->app->instance(MissionLifecycleService::class, $lifecycle);
+
+        $this->actingAs($this->personnelUser)
+            ->post(route('personnel.missions.proof.store', $this->missionId), [
+                ...$this->proofPayload(),
+                'work_location_source' => 'onsite_gps',
+                'latitude' => 10.3157,
+                'longitude' => 123.8854,
+                'location_accuracy_m' => 1000000,
+            ])
+            ->assertSessionHasErrors('location_accuracy_m');
+
+        $this->assertDatabaseCount('mission_proof', 0);
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'in_progress']);
+    }
+
+    public function test_locked_session_blocks_the_proof_form_and_upload(): void
+    {
+        $this->personnelUser->forceFill([
+            'active_session_token' => 'proof-test-session',
+            'session_pin_hash' => 'enrolled-pin-hash',
+            'session_locked_at' => now(),
+        ]);
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldNotReceive('assertCanView');
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+
+        $this->actingAs($this->personnelUser)
+            ->withSession(['active_session_token' => 'proof-test-session'])
+            ->get(route('personnel.missions.proof', $this->missionId), ['X-Inertia' => 'true'])
+            ->assertStatus(423)
+            ->assertJsonPath('code', 'session_locked');
+
+        $this->post(route('personnel.missions.proof.store', $this->missionId), $this->proofPayload(), ['X-Inertia' => 'true'])
+            ->assertStatus(423)
+            ->assertJsonPath('code', 'session_locked');
+
+        $this->assertDatabaseCount('mission_proof', 0);
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'in_progress']);
+    }
+
+    public function test_proof_form_and_submission_work_with_real_access_checks_and_lifecycle_writes(): void
+    {
+        Schema::create('concern_categories', function (Blueprint $table) {
+            $table->unsignedSmallInteger('id')->primary();
+            $table->string('code');
+        });
+        Schema::table('concerns', fn (Blueprint $table) => $table->unsignedSmallInteger('category_id')->default(1));
+        Schema::create('concern_ai_analysis', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('concern_id');
+            $table->uuid('suggested_subcategory_id')->nullable();
+            $table->boolean('is_current')->default(true);
+        });
+        (require database_path('migrations/2026_06_19_071142_create_mission_status_history_table.php'))->up();
+        DB::table('concern_categories')->insert(['id' => 1, 'code' => 'PROPERTY']);
+        DB::table('personnel')->where('id', $this->personnelId)->update(['role' => 'maintenance']);
+        $this->personnelUser->forceFill(['is_active' => true, 'password' => Hash::make('ProofTesterPassword123!')]);
+        $this->personnelUser->setRelation('residentProfile', null);
+        $this->withMiddleware([EnsureUserHasRole::class, HandleInertiaRequests::class]);
+        $this->withoutVite();
+
+        $this->actingAs($this->personnelUser)
+            ->get(route('personnel.missions.proof', $this->missionId))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Personnel/Missions/Proof')
+                ->where('mission.work_location', 'Main Road'));
+
+        $this->post(route('personnel.missions.proof.store', $this->missionId), $this->proofPayload())
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('personnel.missions.index'));
+
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'completed']);
+        $this->assertDatabaseHas('mission_status_history', [
+            'mission_id' => $this->missionId,
+            'from_status' => 'in_progress',
+            'to_status' => 'completed',
+            'actor_id' => $this->personnelUser->id,
+        ]);
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->adminId, 'event_type' => 'proof_uploaded']);
+        Storage::disk('local')->assertExists(DB::table('mission_proof_media')->value('storage_key'));
+    }
+
+    public function test_failed_photo_storage_keeps_the_mission_open_and_removes_partial_uploads(): void
+    {
+        $this->mockProofSubmission(false);
+        $disk = Storage::disk('local');
+        $failingDisk = Mockery::mock($disk)->makePartial();
+        $writes = 0;
+        $failingDisk->shouldReceive('putFileAs')->twice()->andReturnUsing(
+            function ($path, $file, $name, $options) use ($disk, &$writes) {
+                return $writes++ === 0 ? $disk->putFileAs($path, $file, $name, $options) : false;
+            },
+        );
+        Storage::shouldReceive('disk')->with('local')->andReturn($failingDisk);
+
+        $this->actingAs($this->personnelUser)
+            ->from(route('personnel.missions.proof', $this->missionId))
+            ->post(route('personnel.missions.proof.store', $this->missionId), [
+                ...$this->proofPayload(),
+                'photos' => [$this->proofPhoto(), $this->proofPhoto()],
+            ])
+            ->assertRedirect(route('personnel.missions.proof', $this->missionId))
+            ->assertSessionHasErrors('photos');
+
+        $this->assertDatabaseCount('mission_proof', 0);
+        $this->assertDatabaseCount('mission_proof_media', 0);
+        $this->assertDatabaseCount('notifications', 0);
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'in_progress']);
+        $this->assertCount(0, File::allFiles($this->proofStoragePath));
+    }
+
+    public function test_photo_storage_exceptions_return_a_form_error_instead_of_a_server_error(): void
+    {
+        $this->mockProofSubmission(false);
+        $disk = Mockery::mock(FilesystemAdapter::class);
+        $disk->shouldReceive('putFileAs')->once()->andThrow(UnableToWriteFile::atLocation('proofs', 'Permission denied'));
+        Storage::shouldReceive('disk')->with('local')->andReturn($disk);
+
+        $this->actingAs($this->personnelUser)
+            ->from(route('personnel.missions.proof', $this->missionId))
+            ->post(route('personnel.missions.proof.store', $this->missionId), $this->proofPayload())
+            ->assertRedirect(route('personnel.missions.proof', $this->missionId))
+            ->assertSessionHasErrors('photos');
+
+        $this->assertDatabaseCount('mission_proof', 0);
+        $this->assertDatabaseHas('missions', ['id' => $this->missionId, 'status' => 'in_progress']);
+    }
+
+    private function mockProofSubmission(bool $succeeds = true): void
+    {
+        $access = Mockery::mock(DepartmentMissionAccess::class);
+        $access->shouldReceive('assertCanView')->twice();
+        $this->app->instance(DepartmentMissionAccess::class, $access);
+        $lifecycle = Mockery::mock(MissionLifecycleService::class);
+        $lifecycle->shouldReceive('ensureChecklist')->twice();
+        if ($succeeds) {
+            $lifecycle->shouldReceive('recordStatusChange')->once();
+        } else {
+            $lifecycle->shouldNotReceive('recordStatusChange');
+        }
+        $this->app->instance(MissionLifecycleService::class, $lifecycle);
+    }
+
+    private function proofPayload(): array
+    {
+        return [
+            'client_submission_id' => (string) Str::uuid(),
+            'notes' => 'Replaced the damaged street light and tested it.',
+            'photos' => [$this->proofPhoto()],
+            'work_location' => 'Main Road, Barangay Tambo',
+            'work_location_source' => 'mission_location',
+        ];
     }
 
     private function proofPhoto(int $width = 720, int $height = 480): UploadedFile

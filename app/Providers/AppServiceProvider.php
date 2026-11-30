@@ -6,6 +6,7 @@ use App\Services\Sms\IprogSmsGateway;
 use App\Services\Sms\LogSmsGateway;
 use App\Services\Sms\SmsGatewayInterface;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Proxy settings require the configuration repository to be loaded first.
+        TrustProxies::at(config('app.trusted_proxies') ?? []);
+
         // 1. Login Rate Limiter: Max 5 attempts per minute per account ID or IP
         RateLimiter::for('login', function (Request $request) {
             return Limit::perMinute(5)->by($request->input('account_id', $request->ip()));
