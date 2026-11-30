@@ -93,6 +93,9 @@ Password and security:
 
 Session actions:
 - /logout logs out authenticated users.
+- A sign-in attempt from a second browser/device requests approval through a paired trusted device using web push. If push is not configured, no trusted subscription exists, or delivery fails, a one-time email code is sent automatically; email fallback can also be requested if a delivered push is unanswered.
+- Approval leaves the current session active until the new browser completes confirmation. The newly activated session is PIN-locked before any protected page is available; if no PIN exists yet, the session security screen requires PIN setup.
+- Trusted-device approval is available only when web push is configured and the phone/browser has been paired. Email verification codes are short-lived and attempt-limited.
 - Profile photos can be uploaded or deleted.
 - Theme preferences are supported in the resident frontend.
 

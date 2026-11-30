@@ -30,7 +30,10 @@ class LocateLoginActivity implements ShouldQueue
         try {
             $location = Cache::remember('login-location:'.hash('sha256', $activity->ip_address), now()->addDay(), function () use ($activity) {
                 $data = Http::timeout(4)->get('https://ipwho.is/'.rawurlencode($activity->ip_address))->throw()->json();
-                if (($data['success'] ?? false) !== true) {
+                $providerIp = is_array($data) ? filter_var($data['ip'] ?? null, FILTER_VALIDATE_IP) : false;
+                if (($data['success'] ?? false) !== true
+                    || $providerIp === false
+                    || inet_pton($providerIp) !== inet_pton($activity->ip_address)) {
                     return 'Unknown';
                 }
 

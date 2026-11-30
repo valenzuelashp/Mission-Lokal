@@ -24,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands()
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trustProxies(
+            at: config('app.trusted_proxies'),
+            headers: Request::HEADER_X_FORWARDED_FOR,
+        );
+
         $middleware->web(append: [
             EnsureResidentIsNotSuspended::class,
             EnsureSessionIsCurrent::class,

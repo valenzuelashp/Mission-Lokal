@@ -12,27 +12,24 @@ class OtpMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public $otp;
-
-    public function __construct($otp)
-    {
-        $this->otp = $otp;
-    }
+    public function __construct(public string $otp, public bool $securitySettings = false) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Mission-Lokal Password Reset Code',
+            subject: $this->securitySettings
+                ? 'Mission-Lokal Security Settings Verification Code'
+                : 'Mission-Lokal Password Reset Code',
         );
     }
 
     public function content(): Content
     {
-        // We will pass the OTP code directly into a simple markdown template
         return new Content(
             markdown: 'emails.auth.otp',
             with: [
                 'otp' => $this->otp,
+                'securitySettings' => $this->securitySettings,
             ],
         );
     }

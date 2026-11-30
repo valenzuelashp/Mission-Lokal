@@ -99,7 +99,21 @@ class SessionLockController extends Controller
             $target = '/';
         }
 
-        return response()->json([...app(SessionSecurity::class)->state($request->user()->fresh()), 'return_url' => $target]);
+        $promptUntil = $request->session()->pull('trusted_device_prompt_pending_until');
+        $offerTrustedDevice = is_numeric($promptUntil)
+            && (int) $promptUntil >= now()->timestamp
+            && filled(config('push.public_key'));
+        if ($offerTrustedDevice) {
+            $request->session()->put('trusted_device_enrollment_until', (int) $promptUntil);
+        }
+
+        return response()->json([
+            ...app(SessionSecurity::class)->state($request->user()->fresh()),
+            'return_url' => $target,
+            'trusted_device_offer' => $offerTrustedDevice
+                ? ['public_key' => config('push.public_key')]
+                : null,
+        ]);
     }
 
     public function events(Request $request)

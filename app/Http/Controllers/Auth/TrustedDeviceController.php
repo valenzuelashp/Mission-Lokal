@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\SessionSecurity;
 use App\Services\WebPushService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -78,6 +79,62 @@ class TrustedDeviceController extends Controller
     public function register(Request $request, string $token, WebPushService $webPush)
     {
         abort_unless($webPush->configured(), 503, 'Phone notifications are not configured on this server.');
+        $validated = $this->validatedSubscription($request);
+
+        DB::transaction(function () use ($request, $token, $validated) {
+            $pairing = DB::table('trusted_device_pairings')
+                ->where('token_hash', hash('sha256', $token))
+                ->where('expires_at', '>', now())
+                ->whereNull('consumed_at')
+                ->lockForUpdate()
+                ->first();
+            abort_unless($pairing, 410, 'This pairing link has expired or was already used.');
+
+            $this->storeSubscription($request, $pairing->user_id, $validated);
+            DB::table('trusted_device_pairings')->where('id', $pairing->id)->update([
+                'consumed_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        return response()->json(['registered' => true]);
+    }
+
+    public function registerCurrent(Request $request, WebPushService $webPush, SessionSecurity $sessions)
+    {
+        abort_unless($webPush->configured(), 503, 'Phone notifications are not configured on this server.');
+        $expiresAt = $request->session()->get('trusted_device_enrollment_until');
+        abort_unless(is_numeric($expiresAt) && (int) $expiresAt >= now()->timestamp, 403, 'This device enrollment offer has expired.');
+        abort_unless($sessions->matches($request, $request->user()), 401, 'Session revoked.');
+
+        $validated = $this->validatedSubscription($request);
+        DB::transaction(fn () => $this->storeSubscription($request, $request->user()->id, $validated));
+        $request->session()->forget('trusted_device_enrollment_until');
+
+        return response()->json(['registered' => true]);
+    }
+
+    public function destroy(Request $request, string $id)
+    {
+        DB::table('trusted_push_subscriptions')
+            ->where('id', $id)
+            ->where('user_id', $request->user()->id)
+            ->delete();
+
+        return back()->with('success', 'Trusted phone removed.');
+    }
+
+    private function pairing(string $token): ?object
+    {
+        return DB::table('trusted_device_pairings')
+            ->where('token_hash', hash('sha256', $token))
+            ->where('expires_at', '>', now())
+            ->whereNull('consumed_at')
+            ->first();
+    }
+
+    private function validatedSubscription(Request $request): array
+    {
         $validated = $request->validate([
             'endpoint' => ['required', 'string', 'url', 'max:2048'],
             'keys.p256dh' => ['required', 'string', 'max:512'],
@@ -100,57 +157,26 @@ class TrustedDeviceController extends Controller
             'This is not a supported secure browser push endpoint.',
         );
 
-        DB::transaction(function () use ($request, $token, $validated) {
-            $pairing = DB::table('trusted_device_pairings')
-                ->where('token_hash', hash('sha256', $token))
-                ->where('expires_at', '>', now())
-                ->whereNull('consumed_at')
-                ->lockForUpdate()
-                ->first();
-            abort_unless($pairing, 410, 'This pairing link has expired or was already used.');
+        return $validated;
+    }
 
-            $endpointHash = hash('sha256', $validated['endpoint']);
-            DB::table('trusted_push_subscriptions')->updateOrInsert(
-                ['endpoint_hash' => $endpointHash],
-                [
-                    'id' => (string) Str::uuid(),
-                    'user_id' => $pairing->user_id,
-                    'endpoint' => Crypt::encryptString($validated['endpoint']),
-                    'public_key' => Crypt::encryptString($validated['keys']['p256dh']),
-                    'auth_token' => Crypt::encryptString($validated['keys']['auth']),
-                    'content_encoding' => $validated['contentEncoding'] ?? 'aes128gcm',
-                    'device_label' => $validated['device_label'] ?? 'Trusted phone',
-                    'user_agent' => mb_substr((string) $request->userAgent(), 0, 2048),
-                    'last_used_at' => null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ],
-            );
-            DB::table('trusted_device_pairings')->where('id', $pairing->id)->update([
-                'consumed_at' => now(),
+    private function storeSubscription(Request $request, string $userId, array $validated): void
+    {
+        DB::table('trusted_push_subscriptions')->updateOrInsert(
+            ['endpoint_hash' => hash('sha256', $validated['endpoint'])],
+            [
+                'id' => (string) Str::uuid(),
+                'user_id' => $userId,
+                'endpoint' => Crypt::encryptString($validated['endpoint']),
+                'public_key' => Crypt::encryptString($validated['keys']['p256dh']),
+                'auth_token' => Crypt::encryptString($validated['keys']['auth']),
+                'content_encoding' => $validated['contentEncoding'] ?? 'aes128gcm',
+                'device_label' => $validated['device_label'] ?? 'Trusted phone',
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 2048),
+                'last_used_at' => null,
+                'created_at' => now(),
                 'updated_at' => now(),
-            ]);
-        });
-
-        return response()->json(['registered' => true]);
-    }
-
-    public function destroy(Request $request, string $id)
-    {
-        DB::table('trusted_push_subscriptions')
-            ->where('id', $id)
-            ->where('user_id', $request->user()->id)
-            ->delete();
-
-        return back()->with('success', 'Trusted phone removed.');
-    }
-
-    private function pairing(string $token): ?object
-    {
-        return DB::table('trusted_device_pairings')
-            ->where('token_hash', hash('sha256', $token))
-            ->where('expires_at', '>', now())
-            ->whereNull('consumed_at')
-            ->first();
+            ],
+        );
     }
 }

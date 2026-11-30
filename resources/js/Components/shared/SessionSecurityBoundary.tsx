@@ -4,6 +4,7 @@ import { Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { SessionAwayTimer } from '@/Lib/sessionAwayTimer';
 import SessionPinKeypad from '@/Components/shared/SessionPinKeypad';
 import OtpInput from '@/Components/shared/OtpInput';
+import TrustedDeviceOfferModal from '@/Components/shared/TrustedDeviceOfferModal';
 
 type SecurityState = { locked: boolean; needs_pin: boolean; version?: number; grace_seconds?: number; away_remaining_seconds?: number | null; context?: string };
 export type SessionSecurityAuth = { user?: { id: string; first_name?: string; role?: string }; session_security?: SecurityState | null };
@@ -62,6 +63,9 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
     const [pinVisible, setPinVisible] = useState(false);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    const [trustedDeviceOffer, setTrustedDeviceOffer] = useState<string | null>(null);
+    const [trustedDeviceReturnUrl, setTrustedDeviceReturnUrl] = useState('/');
+    const [lockPageResolved, setLockPageResolved] = useState(false);
     const content = useRef<HTMLDivElement>(null);
     const dialog = useRef<HTMLDivElement>(null);
     const lockRequest = useRef<Promise<unknown>>(Promise.resolve());
@@ -75,7 +79,7 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
     const awayTimerRef = useRef<SessionAwayTimer | null>(null);
     const serverState = auth?.session_security;
     const currentServerState = (serverState?.version ?? 0) >= latestVersion.current;
-    const covered = enabled && (locked || needsPin || lockPage || (currentServerState && Boolean(serverState?.locked || serverState?.needs_pin)));
+    const covered = enabled && (locked || needsPin || (lockPage && !lockPageResolved) || (currentServerState && Boolean(serverState?.locked || serverState?.needs_pin)));
 
     const clearSecrets = () => {
         refocusPin.current = false;
@@ -91,6 +95,12 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
         localStorage.removeItem(departureKey);
         awayTimerRef.current?.clear();
         window.location.replace(login || (auth?.user?.role === 'resident' ? '/login' : '/admin-personnel/login'));
+    };
+
+    const continueAfterTrustedDeviceOffer = () => {
+        setTrustedDeviceOffer(null);
+        sessionStorage.setItem(transitionKey, 'continue');
+        window.location.replace(trustedDeviceReturnUrl);
     };
 
     useLayoutEffect(() => {
@@ -292,8 +302,15 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
             localLocked.current = false;
             clearSecrets(); setLocked(false); setNeedsPin(false); setResetPin(false);
             if (lockPage) {
-                sessionStorage.setItem(transitionKey, 'continue');
-                window.location.replace(data.return_url || '/');
+                const publicKey = data.trusted_device_offer?.public_key;
+                if (typeof publicKey === 'string' && publicKey.length > 0) {
+                    setLockPageResolved(true);
+                    setTrustedDeviceOffer(publicKey);
+                    setTrustedDeviceReturnUrl(data.return_url || '/');
+                } else {
+                    sessionStorage.setItem(transitionKey, 'continue');
+                    window.location.replace(data.return_url || '/');
+                }
             }
         } catch (exception: any) {
             if (exception.response?.status === 401) revoke(exception.response.data?.login_url);
@@ -316,6 +333,11 @@ export default function SessionSecurityBoundary({ children, auth, lockPage = fal
 
     return <>
         <div ref={content} aria-hidden={covered || undefined} style={covered ? { visibility: 'hidden' } : undefined}>{children}</div>
+        {trustedDeviceOffer && <TrustedDeviceOfferModal
+            publicKey={trustedDeviceOffer}
+            onComplete={continueAfterTrustedDeviceOffer}
+            onSkip={continueAfterTrustedDeviceOffer}
+        />}
         {covered && <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="session-lock-title" aria-describedby="session-lock-description" onKeyDown={event => {
             if (event.key !== 'Tab') return;
             const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>('input:not([disabled]), button:not([disabled])') || []);

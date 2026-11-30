@@ -107,6 +107,9 @@ class LoginApprovalTest extends TestCase
         $this->post('/login/confirmation/complete')->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($user);
         $this->assertNotSame($oldToken, $user->fresh()->active_session_token);
+        $this->assertNotNull($user->fresh()->session_locked_at);
+        $this->assertNull(session('trusted_device_prompt_pending_until'));
+        $this->get(route('admin.dashboard'))->assertRedirect(route('session.lock'));
     }
 
     public function test_phone_approval_replaces_session_only_after_the_trusted_device_approves(): void
@@ -115,7 +118,7 @@ class LoginApprovalTest extends TestCase
         $oldToken = $user->active_session_token;
         $approvalUrl = null;
         $push = Mockery::mock(WebPushService::class);
-        $push->shouldReceive('configured')->once()->andReturn(true);
+        $push->shouldReceive('configured')->atLeast()->times(2)->andReturn(true);
         $push->shouldReceive('subscriptionsExist')->once()->withArgs(fn (User $candidate) => $candidate->is($user))->andReturn(true);
         $push->shouldReceive('send')->once()->andReturnUsing(function (User $candidate, array $payload) use (&$approvalUrl): int {
             $approvalUrl = $payload['url'];
@@ -140,6 +143,155 @@ class LoginApprovalTest extends TestCase
 
         $this->post('/login/confirmation/complete')->assertRedirect(route('admin.dashboard'));
         $this->assertNotSame($oldToken, $user->fresh()->active_session_token);
+        $this->assertNotNull($user->fresh()->session_locked_at);
+        $this->get(route('admin.dashboard'))->assertRedirect(route('session.lock'));
+    }
+
+    public function test_approved_login_offers_current_device_pairing_only_after_pin_unlock(): void
+    {
+        config([
+            'push.public_key' => 'test-public-key',
+            'push.private_key' => 'test-private-key',
+            'push.subject' => 'mailto:test@example.test',
+        ]);
+        $user = $this->admin();
+        $existingDeviceId = (string) Str::uuid();
+        $existingEndpoint = 'https://fcm.googleapis.com/fcm/send/existing-phone-subscription';
+        DB::table('trusted_push_subscriptions')->insert([
+            'id' => $existingDeviceId,
+            'user_id' => $user->id,
+            'endpoint_hash' => hash('sha256', $existingEndpoint),
+            'endpoint' => Crypt::encryptString($existingEndpoint),
+            'public_key' => Crypt::encryptString('existing-public-key'),
+            'auth_token' => Crypt::encryptString('existing-auth-token'),
+            'content_encoding' => 'aes128gcm',
+            'device_label' => 'Existing phone',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $approvalUrl = null;
+        $push = Mockery::mock(WebPushService::class);
+        $push->shouldReceive('configured')->atLeast()->times(3)->andReturn(true);
+        $push->shouldReceive('subscriptionsExist')->once()->withArgs(fn (User $candidate) => $candidate->is($user))->andReturn(true);
+        $push->shouldReceive('send')->once()->andReturnUsing(function (User $candidate, array $payload) use (&$approvalUrl): int {
+            $approvalUrl = $payload['url'];
+
+            return 1;
+        });
+        $this->app->instance(WebPushService::class, $push);
+
+        $this->post('/admin-personnel/login', [
+            'account_id' => $user->account_id,
+            'password' => 'StrongPassword!123',
+        ])->assertRedirect(route('login.confirmation'));
+
+        $token = basename(parse_url($approvalUrl, PHP_URL_PATH));
+        $this->postJson('/login-approval/'.$token, ['decision' => 'approve'])->assertOk();
+        $this->post('/login/confirmation/complete')->assertRedirect(route('admin.dashboard'));
+        $this->assertNotNull(session('trusted_device_prompt_pending_until'));
+        $this->assertNull(session('trusted_device_enrollment_until'));
+
+        $this->postJson('/session/unlock', ['pin' => '123456'])
+            ->assertOk()
+            ->assertJsonPath('trusted_device_offer.public_key', 'test-public-key');
+        $this->assertNotNull(session('trusted_device_enrollment_until'));
+
+        $this->postJson('/session/trusted-devices/current', [
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/new-browser-subscription',
+            'keys' => ['p256dh' => 'browser-public-key', 'auth' => 'browser-auth-token'],
+            'device_label' => 'This device',
+        ])->assertOk()->assertJson(['registered' => true]);
+        $this->assertDatabaseHas('trusted_push_subscriptions', [
+            'user_id' => $user->id,
+            'device_label' => 'This device',
+        ]);
+        $this->assertDatabaseHas('trusted_push_subscriptions', [
+            'id' => $existingDeviceId,
+            'device_label' => 'Existing phone',
+        ]);
+        $this->assertDatabaseCount('trusted_push_subscriptions', 2);
+        $this->assertNull(session('trusted_device_enrollment_until'));
+
+        $this->postJson('/session/trusted-devices/current', [
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/another-subscription',
+            'keys' => ['p256dh' => 'another-public-key', 'auth' => 'another-auth-token'],
+        ])->assertForbidden();
+    }
+
+    public function test_email_code_is_sent_automatically_when_trusted_push_cannot_be_delivered(): void
+    {
+        Mail::fake();
+        $user = $this->admin();
+        $push = Mockery::mock(WebPushService::class);
+        $push->shouldReceive('configured')->once()->andReturn(true);
+        $push->shouldReceive('subscriptionsExist')->once()->withArgs(fn (User $candidate) => $candidate->is($user))->andReturn(true);
+        $push->shouldReceive('send')->once()->andReturn(0);
+        $this->app->instance(WebPushService::class, $push);
+
+        $this->post('/admin-personnel/login', [
+            'account_id' => $user->account_id,
+            'password' => 'StrongPassword!123',
+        ])->assertRedirect(route('login.confirmation'));
+
+        Mail::assertSent(LoginVerificationMail::class, fn (LoginVerificationMail $mail) => $mail->hasTo('admin@example.test'));
+        $this->assertDatabaseHas('login_approvals', [
+            'user_id' => $user->id,
+            'status' => 'pending',
+            'email_code_sends' => 1,
+        ]);
+    }
+
+    public function test_email_code_is_sent_when_trusted_push_delivery_throws(): void
+    {
+        Mail::fake();
+        $user = $this->admin();
+        $push = Mockery::mock(WebPushService::class);
+        $push->shouldReceive('configured')->once()->andReturn(true);
+        $push->shouldReceive('subscriptionsExist')->once()->withArgs(fn (User $candidate) => $candidate->is($user))->andReturn(true);
+        $push->shouldReceive('send')->once()->andThrow(new \RuntimeException('Push provider unavailable.'));
+        $this->app->instance(WebPushService::class, $push);
+
+        $this->post('/admin-personnel/login', [
+            'account_id' => $user->account_id,
+            'password' => 'StrongPassword!123',
+        ])->assertRedirect(route('login.confirmation'));
+
+        Mail::assertSent(LoginVerificationMail::class, fn (LoginVerificationMail $mail) => $mail->hasTo('admin@example.test'));
+        $this->assertDatabaseHas('login_approvals', [
+            'user_id' => $user->id,
+            'status' => 'pending',
+            'email_code_sends' => 1,
+        ]);
+    }
+
+    public function test_pending_new_login_can_resend_email_code_after_cooldown(): void
+    {
+        Mail::fake();
+        $user = $this->admin();
+
+        $this->post('/admin-personnel/login', [
+            'account_id' => $user->account_id,
+            'password' => 'StrongPassword!123',
+        ])->assertRedirect(route('login.confirmation'));
+
+        $codes = [Mail::sent(LoginVerificationMail::class)->first()->code];
+
+        $this->postJson('/login/confirmation/email-code')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('code');
+
+        $this->travel(61)->seconds();
+        $this->postJson('/login/confirmation/email-code')->assertOk()->assertJson(['sent' => true]);
+        Mail::assertSentCount(2);
+        $codes[] = Mail::sent(LoginVerificationMail::class)->values()[1]->code;
+        self::assertNotSame($codes[0], $codes[1]);
+
+        $this->postJson('/login/confirmation/verify-email', ['code' => $codes[0]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code');
+        $this->postJson('/login/confirmation/verify-email', ['code' => $codes[1]])
+            ->assertOk()
+            ->assertJson(['verified' => true]);
     }
 
     public function test_invalid_email_code_cannot_take_over_the_active_session(): void

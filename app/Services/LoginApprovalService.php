@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -55,11 +56,18 @@ class LoginApprovalService
 
         $sentPush = 0;
         if ($approvalToken) {
-            $sentPush = $this->webPush->send($user, [
-                'title' => 'Approve Mission-Lokal sign-in?',
-                'body' => "A sign-in was requested from {$browser} on {$device}. Tap to review.",
-                'url' => route('login.approval.show', ['token' => $approvalToken], false),
-            ]);
+            try {
+                $sentPush = $this->webPush->send($user, [
+                    'title' => 'Approve Mission-Lokal sign-in?',
+                    'body' => "A sign-in was requested from {$browser} on {$device}. Tap to review.",
+                    'url' => route('login.approval.show', ['token' => $approvalToken], false),
+                ]);
+            } catch (\Throwable $exception) {
+                Log::warning('Trusted-device notification failed; falling back to email verification.', [
+                    'approval_id' => $id,
+                    'exception' => $exception::class,
+                ]);
+            }
         }
 
         if ($sentPush > 0) {

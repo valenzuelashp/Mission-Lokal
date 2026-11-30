@@ -43,7 +43,7 @@ class SecurityController extends Controller
             'created_at' => Carbon::now(),
         ]);
 
-        Mail::to($user->email)->send(new OtpMail($otp));
+        Mail::to($user->email)->send(new OtpMail($otp, securitySettings: true));
 
         session([
             'security_otp_sent_to' => $user->email,

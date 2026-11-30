@@ -13,12 +13,18 @@ use Illuminate\Support\Str;
 
 class SessionSecurity
 {
-    public function activate(Request $request, User $user): void
+    public function activate(Request $request, User $user, bool $lockForPin = false): void
     {
         $token = Str::random(64);
-        $activityId = DB::transaction(function () use ($request, $user, $token) {
+        $activityId = DB::transaction(function () use ($request, $user, $token, $lockForPin) {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            User::whereKey($user->id)->update(['active_session_token' => $token, 'session_locked_at' => null, 'session_away_at' => null, 'last_login_at' => now(), 'remember_token' => Str::random(60)]);
+            User::whereKey($user->id)->update([
+                'active_session_token' => $token,
+                'session_locked_at' => $lockForPin ? now() : null,
+                'session_away_at' => null,
+                'last_login_at' => now(),
+                'remember_token' => Str::random(60),
+            ]);
             $user->refresh();
             if (config('session.default') === 'database') {
                 DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();

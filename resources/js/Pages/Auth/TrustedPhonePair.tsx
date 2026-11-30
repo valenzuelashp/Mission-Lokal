@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import axios from 'axios';
 import { useState } from 'react';
 import { BellRing } from 'lucide-react';
+import { subscribeToPush } from '@/Lib/trustedDevicePush';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 
@@ -9,13 +10,6 @@ type Props = {
     token: string;
     publicKey: string | null;
 };
-
-function decodeVapidKey(value: string): Uint8Array<ArrayBuffer> {
-    const padding = '='.repeat((4 - value.length % 4) % 4);
-    const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
-
-    return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0));
-}
 
 export default function TrustedPhonePair({ token, publicKey }: Props) {
     const [busy, setBusy] = useState(false);
@@ -27,21 +21,10 @@ export default function TrustedPhonePair({ token, publicKey }: Props) {
         setMessage('');
         setError('');
         try {
-            if (!publicKey || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+            if (!publicKey) {
                 throw new Error('This browser cannot receive web push notifications. Open this pairing link in a supported browser or installed web app.');
             }
-            const permission = await Notification.requestPermission();
-            if (permission !== 'granted') {
-                throw new Error('Notification permission was not granted. Enable notifications in your browser settings and try again.');
-            }
-
-            const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-            const ready = await navigator.serviceWorker.ready;
-            const subscription = await ready.pushManager.getSubscription()
-                ?? await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: decodeVapidKey(publicKey),
-                });
+            const subscription = await subscribeToPush(publicKey);
             await axios.post(`/trusted-device/pair/${token}`, {
                 ...subscription.toJSON(),
                 device_label: 'Trusted phone',

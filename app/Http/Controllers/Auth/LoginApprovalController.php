@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\LoginApprovalService;
 use App\Services\SessionSecurity;
+use App\Services\WebPushService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -39,7 +40,7 @@ class LoginApprovalController extends Controller
         return response()->json(['verified' => true])->header('Cache-Control', 'no-store');
     }
 
-    public function complete(Request $request, LoginApprovalService $approvals, SessionSecurity $sessions)
+    public function complete(Request $request, LoginApprovalService $approvals, SessionSecurity $sessions, WebPushService $webPush)
     {
         if ($approvals->status($request) !== 'approved') {
             throw ValidationException::withMessages(['code' => 'Approve this sign-in on your trusted phone or with the email code first.']);
@@ -65,7 +66,7 @@ class LoginApprovalController extends Controller
                 return null;
             }
 
-            $sessions->activate($request, $user);
+            $sessions->activate($request, $user, lockForPin: true);
             DB::table('login_approvals')->where('id', $current->id)->update([
                 'status' => 'consumed',
                 'updated_at' => now(),
@@ -81,6 +82,9 @@ class LoginApprovalController extends Controller
         }
 
         $request->session()->forget(['pending_login_approval_id', 'pending_login_approval_nonce']);
+        if ($webPush->configured()) {
+            $request->session()->put('trusted_device_prompt_pending_until', now()->addMinutes(10)->timestamp);
+        }
 
         return redirect($this->homeFor($user));
     }

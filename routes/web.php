@@ -221,6 +221,7 @@ Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')-
 Route::prefix('session')->name('session.')->middleware('auth')->group(function () {
     Route::get('/trusted-devices', [TrustedDeviceController::class, 'index'])->name('trusted-devices');
     Route::post('/trusted-devices/pair', [TrustedDeviceController::class, 'createPairing'])->middleware('throttle:session-pin-setup')->name('trusted-devices.pair');
+    Route::post('/trusted-devices/current', [TrustedDeviceController::class, 'registerCurrent'])->middleware('throttle:login-approval')->name('trusted-devices.register-current');
     Route::delete('/trusted-devices/{id}', [TrustedDeviceController::class, 'destroy'])->name('trusted-devices.destroy');
     Route::get('/lock', [SessionLockController::class, 'show'])->name('lock');
     Route::get('/status', [SessionLockController::class, 'status'])->name('status');

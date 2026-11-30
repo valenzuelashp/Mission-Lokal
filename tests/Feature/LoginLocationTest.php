@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Jobs\LocateLoginActivity;
 use App\Models\LoginActivity;
+use Illuminate\Http\Request;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -23,7 +25,7 @@ class LoginLocationTest extends TestCase
 
     public function test_public_ip_location_is_enriched_and_cached(): void
     {
-        Http::fake(['https://ipwho.is/*' => Http::response(['success' => true, 'city' => 'Parañaque', 'region' => 'Metro Manila', 'country' => 'Philippines'])]);
+        Http::fake(['https://ipwho.is/*' => Http::response(['success' => true, 'ip' => '8.8.8.8', 'city' => 'Parañaque', 'region' => 'Metro Manila', 'country' => 'Philippines'])]);
         foreach ([1, 2] as $index) {
             $activity = LoginActivity::create(['ip_address' => '8.8.8.8']);
             (new LocateLoginActivity($activity->id))->handle();
@@ -48,5 +50,45 @@ class LoginLocationTest extends TestCase
         (new LocateLoginActivity($activity->id))->handle();
         $this->assertSame('Unknown', $activity->fresh()->approximate_location);
         $this->assertSame(1, LoginActivity::count());
+    }
+
+    public function test_forwarded_client_ip_is_used_only_when_the_proxy_is_trusted(): void
+    {
+        TrustProxies::flushState();
+        TrustProxies::at(['10.0.0.10']);
+        TrustProxies::withHeaders(Request::HEADER_X_FORWARDED_FOR);
+        $middleware = new TrustProxies;
+
+        $trustedRequest = Request::create('/', 'GET', [], [], [], [
+            'REMOTE_ADDR' => '10.0.0.10',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.20',
+        ]);
+        $trustedIp = $middleware->handle($trustedRequest, fn (Request $request) => $request->ip());
+        $this->assertSame('203.0.113.20', $trustedIp);
+
+        $untrustedRequest = Request::create('/', 'GET', [], [], [], [
+            'REMOTE_ADDR' => '10.0.0.11',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.20',
+        ]);
+        $untrustedIp = $middleware->handle($untrustedRequest, fn (Request $request) => $request->ip());
+        $this->assertSame('10.0.0.11', $untrustedIp);
+
+        TrustProxies::flushState();
+    }
+
+    public function test_location_provider_result_must_match_the_recorded_ip(): void
+    {
+        Http::fake(['https://ipwho.is/*' => Http::response([
+            'success' => true,
+            'ip' => '8.8.4.4',
+            'city' => 'Somewhere',
+            'region' => 'Other Region',
+            'country' => 'Other Country',
+        ])]);
+        $activity = LoginActivity::create(['ip_address' => '8.8.8.8']);
+
+        (new LocateLoginActivity($activity->id))->handle();
+
+        $this->assertSame('Unknown', $activity->fresh()->approximate_location);
     }
 }

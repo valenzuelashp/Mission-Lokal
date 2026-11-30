@@ -148,7 +148,7 @@ class SettingsController extends Controller
         Cache::put('admin_security_otp_' . $user->id,$otp, now()->addMinutes(10));
 
         try {
-            Mail::to($user->email)->send(new OtpMail($otp));
+            Mail::to($user->email)->send(new OtpMail($otp, securitySettings: true));
         } catch (\Exception $e) {
             return back()->with('error', 'Failed to send OTP. Please check your mail server configuration.');
         }

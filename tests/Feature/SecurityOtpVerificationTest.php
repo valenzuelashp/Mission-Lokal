@@ -125,11 +125,29 @@ class SecurityOtpVerificationTest extends TestCase
             ->post(route('profile.security.request'))
             ->assertRedirect(route('profile.security.verify.form'));
 
-        Mail::assertSent(OtpMail::class, fn (OtpMail $mail): bool => $mail->hasTo($user->email));
+        Mail::assertSent(OtpMail::class, function (OtpMail $mail) use ($user): bool {
+            $content = $mail->render();
+
+            return $mail->hasTo($user->email)
+                && $mail->envelope()->subject === 'Mission-Lokal Security Settings Verification Code'
+                && str_contains($content, 'Security Settings Verification Code')
+                && str_contains($content, 'accessing or updating your')
+                && ! str_contains($content, 'Password Reset Request');
+        });
         $this->assertDatabaseHas('password_reset_tokens', [
             'user_id' => $user->id,
             'purpose' => 'security_change',
         ]);
+    }
+
+    public function test_password_reset_mail_keeps_password_reset_copy(): void
+    {
+        $mail = new OtpMail('123456');
+        $content = $mail->render();
+
+        $this->assertSame('Mission-Lokal Password Reset Code', $mail->envelope()->subject);
+        $this->assertStringContainsString('Password Reset Request', $content);
+        $this->assertStringContainsString('reset the password', $content);
     }
 
     public function test_a_security_otp_cannot_be_used_to_reset_a_password(): void
