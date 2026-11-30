@@ -823,6 +823,36 @@ class ReportController extends Controller
                 'ip_address' => $request->ip(),
                 'created_at' => now(),
             ]);
+
+            if ($validated['status'] === 'active') {
+                $this->notifyReporter(
+                    $concern,
+                    'concern_active',
+                    'Concern Active',
+                    'A mission has been deployed to address your report.',
+                );
+            } elseif ($validated['status'] === 'rejected') {
+                $this->notifyReporter(
+                    $concern,
+                    'concern_rejected',
+                    'Concern Rejected',
+                    'Your report was rejected: '.$validated['rejection_reason'],
+                );
+            } elseif ($validated['status'] === 'resolved') {
+                $this->notifyReporter(
+                    $concern,
+                    'concern_resolved',
+                    'Concern Resolved',
+                    'The barangay has resolved your concern.',
+                );
+            } elseif ($validated['status'] === 'closed') {
+                $this->notifyReporter(
+                    $concern,
+                    'concern_closed',
+                    'Concern Closed',
+                    'The barangay has closed your concern.',
+                );
+            }
         });
 
         return back()->with('success', 'Status updated.');

@@ -121,9 +121,13 @@ class ResidentProfile extends Model
                 return 0;
             }
 
+            $penaltyActions = in_array($action, ['report_false_spam', 'legacy_report_spam'], true)
+                ? ['report_false_spam', 'legacy_report_spam']
+                : [$action];
+
             $alreadyPenalized = DB::table('civic_xp_events')
                 ->where('user_id', $profile->user_id)
-                ->where('action', $action)
+                ->whereIn('action', $penaltyActions)
                 ->where('reference_type', $referenceType)
                 ->where('reference_id', $referenceId)
                 ->exists();

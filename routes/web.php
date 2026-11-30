@@ -225,11 +225,11 @@ Route::prefix('session')->name('session.')->middleware('auth')->group(function (
     Route::get('/lock', [SessionLockController::class, 'show'])->name('lock');
     Route::get('/status', [SessionLockController::class, 'status'])->name('status');
     Route::get('/events', [SessionLockController::class, 'events'])->name('events');
-    Route::post('/lock', [SessionLockController::class, 'lock'])->middleware('throttle:session-lock');
-    Route::post('/away', [SessionLockController::class, 'away'])->middleware('throttle:session-presence');
-    Route::post('/resume', [SessionLockController::class, 'resume'])->middleware('throttle:session-presence');
-    Route::post('/unlock', [SessionLockController::class, 'unlock'])->middleware('throttle:session-unlock');
-    Route::put('/pin', [SessionLockController::class, 'setPin'])->middleware('throttle:session-pin-setup');
+    Route::post('/lock', [SessionLockController::class, 'lock'])->middleware('throttle:session-lock')->name('lock.store');
+    Route::post('/away', [SessionLockController::class, 'away'])->middleware('throttle:session-presence')->name('away');
+    Route::post('/resume', [SessionLockController::class, 'resume'])->middleware('throttle:session-presence')->name('resume');
+    Route::post('/unlock', [SessionLockController::class, 'unlock'])->middleware('throttle:session-unlock')->name('unlock');
+    Route::put('/pin', [SessionLockController::class, 'setPin'])->middleware('throttle:session-pin-setup')->name('pin.update');
 });
 
 Route::middleware('auth')->group(function () {

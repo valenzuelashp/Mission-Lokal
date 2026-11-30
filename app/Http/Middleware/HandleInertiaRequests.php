@@ -53,7 +53,14 @@ class HandleInertiaRequests extends Middleware
                     ->where('is_read', false)
                     ->where(function ($query) use ($user) {
                         $query->where(function ($concerns) use ($user) {
-                            $concerns->where('event_type', 'like', 'concern%')
+                            $concerns->where(function ($events) {
+                                $events->where('event_type', 'like', 'concern%')
+                                    ->orWhereIn('event_type', [
+                                        'report_false_spam_decision',
+                                        'report_possible_spam_warning',
+                                        'resident_report_appeal_resolved',
+                                    ]);
+                            })
                                 ->whereIn('payload->concern_id', DB::table('concerns')
                                     ->select('id')
                                     ->where('reporter_id', $user->id));

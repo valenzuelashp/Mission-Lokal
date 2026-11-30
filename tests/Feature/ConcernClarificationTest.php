@@ -397,6 +397,8 @@ class ConcernClarificationTest extends TestCase
         foreach ([
             ['concern_active', ['concern_id' => $this->concern->id], false],
             ['concern_clarification_requested', ['concern_id' => $this->concern->id], false],
+            ['report_possible_spam_warning', ['concern_id' => $this->concern->id], false],
+            ['resident_report_appeal_resolved', ['concern_id' => $this->concern->id], false],
             ['blotter_filed', ['blotter_id' => $blotterId], false],
             ['concern_resolved', ['concern_id' => $otherConcern->id], false],
             ['announcement_published', ['concern_id' => $this->concern->id], false],
@@ -416,7 +418,7 @@ class ConcernClarificationTest extends TestCase
         $request->setUserResolver(fn () => $this->resident);
         $shared = (new HandleInertiaRequests)->share($request);
 
-        $this->assertSame(3, $shared['records_unread_count']);
+        $this->assertSame(5, $shared['records_unread_count']);
     }
 
     public function test_low_confidence_admin_recommendation_is_review_instead_of_dismissal(): void

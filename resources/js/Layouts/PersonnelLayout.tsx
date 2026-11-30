@@ -270,7 +270,7 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                     ].filter(Boolean).join(' · ')}
                     onMenuClick={() => setMobileOpen(true)}
                 />
-                <main className="min-w-0 flex-1 w-full overflow-y-auto p-4 sm:p-6 md:p-8 lg:p-10 xl:p-12 max-w-7xl mx-auto space-y-4 sm:space-y-6">
+                <main className="min-w-0 flex-1 w-full overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:p-8 md:pb-[calc(2rem+env(safe-area-inset-bottom))] lg:p-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))] xl:p-12 xl:pb-[calc(3rem+env(safe-area-inset-bottom))] max-w-7xl mx-auto space-y-4 sm:space-y-6">
                     {showDepartmentHero && personnelDepartment?.label && (
                         <section
                             aria-label="Department overview"

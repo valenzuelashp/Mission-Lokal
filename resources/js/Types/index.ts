@@ -422,6 +422,8 @@ export interface PersonnelMission {
     priority: 'high' | 'med' | 'low';
     status: MissionStatus;
     assignment_acknowledged?: boolean;
+    review_hold_at?: string | null;
+    review_request_pending?: boolean;
     due_date: string;
     is_overdue?: boolean;
     visibility: 'public' | 'private';

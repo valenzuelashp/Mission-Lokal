@@ -1,6 +1,5 @@
-import { Bell, Menu, Search, User } from 'lucide-react';
+import { Bell, Menu } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
 import { Link, usePage } from '@inertiajs/react';
 import type { PageProps } from '@/Types';
 import ThemeToggle from '@/Components/shared/ThemeToggle';
@@ -32,10 +31,6 @@ export default function PersonnelTopBar({ title, subtitle, onMenuClick }: Props)
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
                 <ThemeToggle />
-                <div className="relative hidden w-full max-w-xs md:block">
-                    <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <Input className="pl-10 bg-slate-50 border-slate-200 text-xs h-10 rounded-2xl" placeholder="Search mission ID…" readOnly />
-                </div>
                 
                 <Button variant="outline" size="icon" className="relative border-slate-200 hover:bg-slate-50 rounded-2xl h-10 w-10" asChild>
                     <Link href="/personnel/notifications" aria-label="Personnel notifications">
@@ -48,9 +43,6 @@ export default function PersonnelTopBar({ title, subtitle, onMenuClick }: Props)
                     </Link>
                 </Button>
 
-                <Button variant="outline" size="icon" aria-label="Open personnel profile and menu" onClick={onMenuClick} className="lg:hidden rounded-2xl h-10 w-10 bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100">
-                    <User className="h-4 w-4" />
-                </Button>
             </div>
         </header>
     );

@@ -170,6 +170,10 @@ class AdminReportXpPenaltyTest extends TestCase
 
         self::assertSame(50, (int) DB::table('resident_profiles')->where('user_id', $reporterId)->value('civic_xp'));
         self::assertSame(0, DB::table('civic_xp_events')->count());
+        self::assertDatabaseHas('notifications', [
+            'user_id' => $reporterId,
+            'event_type' => 'concern_rejected',
+        ]);
 
         $this->put(route('admin.reports.update', $spamConcernId), [
             'status' => 'spam',
@@ -180,6 +184,48 @@ class AdminReportXpPenaltyTest extends TestCase
 
         self::assertSame(45, (int) DB::table('resident_profiles')->where('user_id', $reporterId)->value('civic_xp'));
         self::assertSame(-5, (int) DB::table('civic_xp_events')->value('points'));
+        self::assertSame(1, DB::table('notifications')->where('event_type', 'concern_rejected')->count());
+    }
+
+    public function test_visible_status_updates_notify_the_reporter(): void
+    {
+        $barangayId = (string) Str::uuid();
+        $reporterId = (string) Str::uuid();
+        $admin = new User;
+        $admin->setRawAttributes([
+            'id' => (string) Str::uuid(),
+            'role' => 'admin',
+            'is_view_only' => false,
+            'barangay_id' => $barangayId,
+        ], true);
+        $this->actingAs($admin);
+
+        foreach (['active', 'resolved', 'closed'] as $status) {
+            $concernId = (string) Str::uuid();
+            DB::table('concerns')->insert([
+                'id' => $concernId,
+                'barangay_id' => $barangayId,
+                'reporter_id' => $reporterId,
+                'status' => 'under_review',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            if ($status === 'active') {
+                DB::table('missions')->insert([
+                    'id' => (string) Str::uuid(),
+                    'concern_id' => $concernId,
+                ]);
+            }
+
+            $this->put(route('admin.reports.update', $concernId), [
+                'status' => $status,
+            ])->assertRedirect();
+
+            self::assertDatabaseHas('notifications', [
+                'user_id' => $reporterId,
+                'event_type' => 'concern_'.$status,
+            ]);
+        }
     }
 
     public function test_dismissing_a_report_does_not_deduct_but_explicit_false_spam_classification_does(): void

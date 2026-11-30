@@ -5,13 +5,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Com
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
+import type { PageProps } from '@/Types';
 
 interface Props {
     concernId: string;
-}
-
-interface PageProps {
-    flash?: { success?: string; error?: string };
 }
 
 export default function ReportAppeal({ concernId }: Props) {

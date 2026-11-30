@@ -51,7 +51,17 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
     const [withdrawalDecisionNote, setWithdrawalDecisionNote] = useState('');
     const decisionPanel = useRef<HTMLElement>(null);
     const tabBar = useRef<HTMLDivElement>(null);
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors } = useForm<{
+        concern_id: string;
+        personnel_ids: string[];
+        department: string;
+        confirmed_action: ReportVerdictAction | '';
+        rejection_reason: string;
+        false_report_reason: string;
+        confirm_false_report: boolean;
+        master_concern_id: string;
+        due_date: string;
+    }>({
         concern_id: report.id,
         personnel_ids: (report.assigned_personnel_ids || []) as string[],
         department: report.department || '',

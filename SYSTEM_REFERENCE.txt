@@ -21,7 +21,7 @@ The core process is:
 Backend: PHP/Laravel, Inertia.js, MySQL/PostgreSQL-compatible migrations using UUID and spatial fields. DomPDF generates civic-recognition certificates and quarterly operational report PDFs.
 Frontend: React + TypeScript, Vite, Tailwind CSS, and shadcn-style UI components.
 Maps: Leaflet components and map utilities.
-Queues/cache: Laravel cache, queue, and database-backed queue tables.
+Queues/cache: Laravel cache, queue, and database-backed queue tables. The database cache store is the default in config/cache.php. The base queue-tables migration creates cache and cache_locks alongside jobs, job_batches, and failed_jobs; do not generate a second cache-table migration for a database that already records this migration.
 Storage: Local/public Laravel storage for uploaded IDs, concern media, proof, avatars, documents, signatures, and resolution media.
 PWA: public service worker, web manifest, installable assets, and offline-oriented library behavior.
 
@@ -106,7 +106,7 @@ Authenticated root redirects by role:
 - resident with approved verification -> /feed
 - unapproved resident -> /verification/waiting
 
-The application exposes 177 application routes in route:list, grouped below. Closure-rendered and controller-backed routes are both included. Verify this count with `php artisan route:list --json` when routes change.
+The application exposes 214 application routes in route:list, grouped below. Closure-rendered and controller-backed routes are both included. Verify this count with `php artisan route:list --json` when routes change.
 
 6. RESIDENT MODULES AND ACTIONS
 --------------------------------
@@ -116,7 +116,8 @@ Feed and concerns (/feed, /concerns/new, /concerns/{concern})
 - Sensitive categories and detected contact or safety details are kept private; potentially confidential reports are analyzed locally rather than sent to the external AI provider.
 - Public reports can receive up/down-like voting through concern vote actions.
 - Concern creators cannot change visibility; authorized staff can review the AI privacy assessment.
-- Creators can retract a submitted or rejected report before administrative processing; processing locks it.
+- Residents can archive an unhandled concern directly by submitting a withdrawal reason. If staff handling or a mission has begun, the concern stays active while an admin reviews the resident's withdrawal request.
+- Archived reports remain in the database and are listed privately for their owner at /concerns/archived, linked from My Records (/blotters) under My Concerns; the community feed does not carry this link.
 - Concern detail displays a status timeline, response plan, proof summary, updates, media, and private clarification history when authorized.
 - Concern cards show the reporter's highest permanently earned Civic XP badge when one exists.
 - Concern visibility and private-media routes are access-controlled.
@@ -130,6 +131,8 @@ Resolutions (/resolutions):
 - Shows public resolution posts and outcome information.
 
 Blotters (/blotter/new, /blotter/new/{type}, /blotters, /blotter)
+- /blotters is the resident's My Records page, with My Concerns and My Blotter Cases tabs.
+- The My Concerns tab links to the owner's archived reports; /concerns/archived is paginated and returns to My Records.
 - User chooses one-party or two-party blotter flow.
 - Fields and narrative are submitted to the resident blotter controller.
 - Resident can view own blotter status/history.
@@ -170,7 +173,10 @@ Profile:
 - Photo upload and deletion are available to authenticated users.
 
 Notifications:
-- Resident notification page lists and provides notification state updates.
+- Resident notifications are stored in-app and appear in the notification bell/drawer; concern decisions are not sent by email or SMS.
+- Reporter notifications cover mission deployment/approval, rejection or dismissal, false/spam findings and appeal outcomes, duplicate merges, resolution, closure, and withdrawal decisions.
+- The general admin status-update route also notifies the reporter when status becomes active, rejected, resolved, or closed. Intermediate processing statuses do not all generate notifications.
+- The My Records unread badge counts unread notifications attached to the resident's own concerns, including false/spam warnings and appeal outcomes, plus the resident's blotter updates.
 
 7. ADMIN MODULES AND ACTIONS
 -----------------------------
@@ -190,13 +196,17 @@ Reports and desk concern intake:
 - /admin/reports/{concern} PUT updates report review information.
 - /admin/reports/intake renders desk/walk-in/phone intake.
 - POST /admin/reports/intake stores the concern as a desk intake.
-- Confirm AI applies AI classification/category/visibility/severity decisions.
-- Confirm AI verdict confirms the final staff verdict.
+- AI processing produces triage analysis and recommendations only; it does not dispatch, merge, reject, dismiss, or otherwise decide a report automatically.
+- The three AI/system-supported verdict buttons are deploy a mission, merge a possible duplicate, and review a possible false/spam finding. Recommendation order is possible_spam -> spam review; otherwise out-of-scope -> staff review; otherwise duplicate candidate -> merge; otherwise needs_clarification -> staff review; otherwise deploy a mission. A staff-review recommendation is guidance, not a verdict button.
+- Dismiss report is a separate admin-only decision, never an AI/system recommendation or preselection, and carries no Civic XP penalty.
+- Confirm AI applies AI classification/category/visibility/severity assessments.
+- Confirm AI verdict records the admin's final staff action; actions remain subject to staff confirmation.
 - Staff can request clarification on incomplete reports; resident replies are stored privately and re-used in a local reanalysis job.
 - Reanalyse refreshes the AI assessment using resident clarification replies and preserves original staff-reviewed severity history.
 - Merge duplicate merges a linked concern into a primary concern.
 - Merge masters must be unmerged and in submitted, AI-processed, under-review, or active status; merge history preserves the child's prior status.
-- Reject marks concern rejected/spam under controller rules.
+- False/spam classification requires the admin to choose a reason, document at least 20 characters of supporting evidence, and explicitly confirm the finding; the AI flag alone is not proof. A confirmed finding can deduct up to 5 Civic XP and reverse a valid-report award.
+- Dismissal is distinct from a false/spam finding: it rejects a report for an administrative reason without deducting Civic XP.
 - Escalate converts a qualifying concern to a mission.
 - Intake can have resident_portal, phone, or walk_in channels.
 - /admin/reports/dilg previews a quarter/year aggregate report; downloads are available as one-page A4 portrait PDF or a PNG rendered from that PDF page. The report is a working template, not a confirmed official DILG form.
@@ -379,6 +389,10 @@ Primary tables are represented in migrations:
 - civic_xp_events, mission_resolution_posts
 - cache, jobs, job_batches, failed_jobs
 
+Demo account seeding:
+- DatabaseSeeder calls ComprehensiveSystemSeeder to create the standard Tambo demo accounts.
+- TAMBO_ADM_0001 uses `admin@demo.local`; TAMBO_RES_0001 uses `resident@demo.local`.
+
 13. CONCERN DATA AND LIFECYCLE
 ------------------------------
 Concern fields include:
@@ -410,6 +424,7 @@ AI analysis fields can store:
 - suggested visibility
 - severity and confidence
 - report_quality (ready_for_review, needs_clarification, possible_spam)
+- scope_decision (in_scope, out_of_scope, needs_review)
 - missing_details and follow_up_questions for clarification workflows
 - prescriptive response steps
 - suggested due date/duration
@@ -420,7 +435,9 @@ Duplicate links can be merge, link, or dismissed.
 
 Concern lifecycle controls include:
 - status history with previous status, next status, actor, note, and time
-- duplicate detection by configured barangay radius and time window
+- duplicate detection only considers eligible public, non-sensitive concerns in the same barangay/category/subcategory and incident time window; reports must be within the configured distance (75 meters by default) and meet minimum text similarity. A match is a staff comparison recommendation, never an automatic merge.
+- possible_spam quality is a review signal; it recommends staff review for a false/spam finding, not automatic rejection. The AI/system does not recommend dismissal.
+- archives are retained with archived_at/archive_reason. Admins can archive terminal concerns (resolved, rejected, spam, or closed) only after any linked mission is verified or cancelled; residents can directly archive an unhandled concern or request staff review after handling begins.
 - private clarification requests and resident replies stored in concern_clarifications
 - admin-triggered local reanalysis using clarification answers via concern_reanalyses while preserving original analysis history
 - private status restrictions in route and media authorization
@@ -539,6 +556,9 @@ Current implemented additions absent or incomplete in older docs include:
 - monthly Civic XP reset, 100-point cap, permanent recognition badges, and resident/admin badge certificates
 - barangay-scoped Civic XP ranking and quarterly DILG-style report preview/PDF export
 - administrator credential emails with barangay details and first-login default-password reminders
+- resident archived-report history at /concerns/archived, reached from My Records rather than the community feed
+- separated AI/system-supported report recommendations (mission deployment, possible-duplicate merge, possible false/spam review) from the admin-only, no-XP-penalty dismissal decision
+- confirmed false/spam findings require documented evidence and admin confirmation; the action can deduct up to 5 Civic XP and reverse the valid-report award
 
 Some blueprint recommendations mention badges, WebSockets, refresh tokens, Elasticsearch, push, and PostGIS, but should not be treated as implemented features unless a route/controller/model/job proves it.
 
@@ -568,7 +588,9 @@ GET /notifications
 GET /feed
 GET /resolutions
 GET /concerns/new; POST /concerns
-GET /concerns/{concern}; PATCH /concerns/{concern}/visibility; POST /concerns/{concern}/vote; POST /concerns/{concern}/clarifications/{clarification}/reply; DELETE /concerns/{concern}
+GET /concerns/archived
+POST /concerns/{concern}/withdrawal
+GET /concerns/{concern}; GET /concerns/{concern}/edit; PUT /concerns/{concern}; PATCH /concerns/{concern}/visibility; POST /concerns/{concern}/vote; POST /concerns/{concern}/clarifications/{clarification}/reply; DELETE /concerns/{concern}
 GET /documents; POST /documents/{template}; GET /documents/{documentRequest}
 GET /library
 GET/POST /help
@@ -589,7 +611,7 @@ GET /admin/reports; GET /admin/reports/queue; GET /admin/reports/intake; POST /a
 GET /admin/reports/dilg; GET /admin/reports/dilg/pdf
 GET/PUT /admin/reports/{concern}
 POST /admin/reports/{concern}/clarifications; POST /admin/reports/{concern}/reanalyse
-POST /admin/reports/{id}/confirm-ai; confirm-ai-verdict; merge; reject; escalate
+POST /admin/reports/{id}/confirm-ai; review-scope; confirm-ai-verdict; merge; reject; escalate; POST /admin/reports/{concern}/archive; POST /admin/reports/{concern}/withdrawal/{withdrawalRequest}/resolve; POST /admin/reports/{concern}/appeal/resolve
 GET /admin/missions; GET /admin/mission-board; POST /admin/missions
 GET /admin/missions/{mission}; POST /admin/missions/{mission}/personnel
 POST /admin/missions/{mission}/personnel/{personnel}/resend-sms

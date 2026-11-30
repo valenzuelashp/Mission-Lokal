@@ -40,7 +40,7 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
         post: postReviewRequest,
         processing: reviewProcessing,
         errors: reviewErrors,
-    } = useForm({ kind: 'unverified', evidence: '' });
+    } = useForm<{ kind: string; evidence: string; review?: string }>({ kind: 'unverified', evidence: '' });
     const isAssigned = mission.is_assigned !== false;
 
     const assignmentAcknowledged = mission.assignment_acknowledged
