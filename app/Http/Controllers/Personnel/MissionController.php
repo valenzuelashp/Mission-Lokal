@@ -741,10 +741,13 @@ class MissionController extends Controller
                 'required',
                 'image',
                 'mimes:jpeg,png,jpg',
-                'dimensions:min_width=480,min_height=480',
                 function ($attribute, $value, $fail) {
-                    $dimensions = getimagesize($value->getRealPath());
-                    if ($dimensions === false || max($dimensions[0], $dimensions[1]) < 720) {
+                    $source = $value->getRealPath() ?: $value->getPathname();
+                    $dimensions = is_string($source) && $source !== '' ? @getimagesize($source) : false;
+                    $wideEnough = is_array($dimensions)
+                        && min((int) $dimensions[0], (int) $dimensions[1]) >= 480
+                        && max((int) $dimensions[0], (int) $dimensions[1]) >= 720;
+                    if (! $wideEnough) {
                         $fail('Each photo must be at least 720 × 480 pixels in either orientation.');
                     }
                 },
@@ -809,10 +812,18 @@ class MissionController extends Controller
                 ]);
 
                 foreach ($request->file('photos') as $photo) {
+                    $source = $photo->getRealPath() ?: $photo->getPathname();
+                    $bytes = is_string($source) && $source !== '' ? file_get_contents($source) : false;
+                    if ($bytes === false) {
+                        throw ValidationException::withMessages([
+                            'photos' => 'We could not read the proof photos. Your mission is still in progress. Please try again.',
+                        ]);
+                    }
+
+                    $filePath = 'proofs/'.$photo->hashName();
                     try {
-                        $filePath = $photo->store('proofs', 'local');
-                        if ($filePath === false) {
-                            throw UnableToWriteFile::atLocation('proofs', 'Private storage did not accept a photo for mission '.$lockedMission->id.'.');
+                        if (Storage::disk('local')->put($filePath, $bytes) === false) {
+                            throw UnableToWriteFile::atLocation($filePath, 'Private storage did not accept a photo for mission '.$lockedMission->id.'.');
                         }
                     } catch (FilesystemException $exception) {
                         report($exception);

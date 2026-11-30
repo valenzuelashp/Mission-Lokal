@@ -463,9 +463,9 @@ class PersonnelMissionProofTest extends TestCase
         $disk = Storage::disk('local');
         $failingDisk = Mockery::mock($disk)->makePartial();
         $writes = 0;
-        $failingDisk->shouldReceive('putFileAs')->twice()->andReturnUsing(
-            function ($path, $file, $name, $options) use ($disk, &$writes) {
-                return $writes++ === 0 ? $disk->putFileAs($path, $file, $name, $options) : false;
+        $failingDisk->shouldReceive('put')->twice()->andReturnUsing(
+            function ($path, $contents, $options = []) use ($disk, &$writes) {
+                return $writes++ === 0 ? $disk->put($path, $contents, $options) : false;
             },
         );
         Storage::shouldReceive('disk')->with('local')->andReturn($failingDisk);
@@ -490,7 +490,7 @@ class PersonnelMissionProofTest extends TestCase
     {
         $this->mockProofSubmission(false);
         $disk = Mockery::mock(FilesystemAdapter::class);
-        $disk->shouldReceive('putFileAs')->once()->andThrow(UnableToWriteFile::atLocation('proofs', 'Permission denied'));
+        $disk->shouldReceive('put')->once()->andThrow(UnableToWriteFile::atLocation('proofs', 'Permission denied'));
         Storage::shouldReceive('disk')->with('local')->andReturn($disk);
 
         $this->actingAs($this->personnelUser)
