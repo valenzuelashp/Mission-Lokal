@@ -373,12 +373,12 @@ class ReportController extends Controller
             $recommendedAction = 'escalate';
             $actionReason = 'The available report supports standard triage and deployment, subject to staff approval.';
 
-            if ($record->scope_status !== 'in_scope') {
+            if ($reportQuality === 'possible_spam') {
+                $recommendedAction = 'spam';
+                $actionReason = 'The report was flagged as possible spam. Review the evidence and confirm a false/spam finding only if intentional deception is supported.';
+            } elseif ($record->scope_status !== 'in_scope') {
                 $recommendedAction = 'review';
                 $actionReason = 'The AI flagged the report scope for staff review. Confirm the concern is non-emergency before considering a routine mission.';
-            } elseif ($reportQuality === 'possible_spam') {
-                $recommendedAction = 'dismiss';
-                $actionReason = 'The report was flagged as possible spam. Staff must verify its content before deciding whether to dismiss it.';
             } elseif ($aiAnalysis->duplicate_candidate_id) {
                 $recommendedAction = 'merge';
                 $actionReason = 'A possible duplicate was found nearby. Compare the reports before confirming a merge.';

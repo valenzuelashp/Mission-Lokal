@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
-import { AlertCircle, ArrowLeft, FileText, Plus, ShieldCheck, ChevronRight } from 'lucide-react';
+import { AlertCircle, Archive, ArrowLeft, FileText, Plus, ShieldCheck, ChevronRight } from 'lucide-react';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -58,11 +58,18 @@ export default function Index({ blotters, concerns = [] }: { blotters: ResidentB
                             </Link>
                         </Button>
                     ) : (
-                        <Button asChild className={`w-full sm:w-auto ${theme.primaryBg} ${theme.primaryHover} text-white font-black text-xs shadow-sm cursor-pointer rounded-2xl h-11 px-5`}>
-                            <Link href="/feed">
-                                <Plus className="mr-2 h-4 w-4" /> Post a Concern
-                            </Link>
-                        </Button>
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                            <Button asChild variant="outline" className={`w-full rounded-2xl ${theme.cardBorder} ${theme.textMain} sm:w-auto`}>
+                                <Link href="/concerns/archived">
+                                    <Archive className="mr-2 h-4 w-4" /> Archived Reports
+                                </Link>
+                            </Button>
+                            <Button asChild className={`w-full ${theme.primaryBg} ${theme.primaryHover} text-white font-black text-xs shadow-sm cursor-pointer rounded-2xl h-11 px-5 sm:w-auto`}>
+                                <Link href="/feed">
+                                    <Plus className="mr-2 h-4 w-4" /> Post a Concern
+                                </Link>
+                            </Button>
+                        </div>
                     )}
                 </div>
 

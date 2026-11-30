@@ -1,7 +1,11 @@
 export type ReportVerdictAction = 'escalate' | 'merge' | 'dismiss' | 'spam';
 
-export function initialVerdictAction(recommendation: unknown): ReportVerdictAction | '' {
-    return recommendation === 'escalate' || recommendation === 'merge' || recommendation === 'dismiss' || recommendation === 'spam'
+function isReportVerdictAction(action: string): action is ReportVerdictAction {
+    return action === 'escalate' || action === 'merge' || action === 'dismiss' || action === 'spam';
+}
+
+export function initialVerdictAction(recommendation: unknown): Exclude<ReportVerdictAction, 'dismiss'> | '' {
+    return recommendation === 'escalate' || recommendation === 'merge' || recommendation === 'spam'
         ? recommendation : '';
 }
 
@@ -18,7 +22,7 @@ interface VerdictRequirements {
 
 export function verdictBlocker(input: VerdictRequirements): string | null {
     if (!input.canConfirm) return 'This account has view-only access and cannot confirm a verdict.';
-    if (!initialVerdictAction(input.action)) return 'Choose a staff action above to continue.';
+    if (!isReportVerdictAction(input.action)) return 'Choose a staff action above to continue.';
     if (input.action === 'escalate') {
         if (!input.department) return 'Choose a department to see its active personnel.';
         if (input.eligiblePersonnelIds.length === 0) return 'No eligible active personnel are listed for this department.';

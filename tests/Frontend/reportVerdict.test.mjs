@@ -18,7 +18,8 @@ test('a review recommendation requires a clearly identified staff action, not mo
     assert.equal(verdictBlocker({ ...ready, action: 'escalate' }), null);
 });
 test('valid AI action recommendations remain preselected', () => {
-    for (const action of ['escalate', 'merge', 'dismiss']) assert.equal(initialVerdictAction(action), action);
+    for (const action of ['escalate', 'merge', 'spam']) assert.equal(initialVerdictAction(action), action);
+    assert.equal(initialVerdictAction('dismiss'), '');
     assert.equal(initialVerdictAction(undefined), '');
 });
 test('available personnel still require a selected assignee', () => {
@@ -41,6 +42,10 @@ test('merge requires a primary report but does not require personnel', () => {
 test('dismissal requires a written reason rather than personnel', () => {
     assert.match(verdictBlocker({ ...ready, action: 'dismiss', rejectionReason: '  ' }), /reason/);
     assert.equal(verdictBlocker({ ...ready, action: 'dismiss', rejectionReason: 'Staff verified this is a test report.', selectedPersonnelIds: [] }), null);
+});
+test('a false/spam finding requires specific supporting evidence', () => {
+    assert.match(verdictBlocker({ ...ready, action: 'spam', rejectionReason: 'AI flagged it.' }), /20 characters/);
+    assert.equal(verdictBlocker({ ...ready, action: 'spam', rejectionReason: 'Verified repeated unrelated submissions.' }), null);
 });
 test('view-only accounts cannot confirm any action', () => {
     assert.match(verdictBlocker({ ...ready, canConfirm: false }), /view-only/);

@@ -1,6 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { lazy, Suspense, useState } from 'react';
-import { AlertCircle, Archive, FileText, TrendingUp } from 'lucide-react';
+import { AlertCircle, FileText, TrendingUp } from 'lucide-react';
 import AnnouncementCard from '@/Components/resident/AnnouncementCard';
 import CommunityResolutionCarousel from '@/Components/resident/CommunityResolutionCarousel';
 import ConcernCard from '@/Components/resident/ConcernCard';
@@ -116,15 +116,6 @@ function FeedContent({
 
                 <ResidentSocialShell right={rightAside}>
                     <div className="w-full space-y-6">
-                        <div className="flex justify-end">
-                            <Link
-                                href="/concerns/archived"
-                                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${theme.cardBorder} ${theme.textMain} ${theme.hoverBg}`}
-                            >
-                                <Archive className="h-4 w-4" />
-                                Archived Reports
-                            </Link>
-                        </div>
                         <FeedComposer onClick={() => setConcernModalOpen(true)} />
                         <CommunityResolutionCarousel items={resolutionPosts} compact />
 

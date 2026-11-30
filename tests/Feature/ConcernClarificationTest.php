@@ -73,6 +73,17 @@ class ConcernClarificationTest extends TestCase
             $table->timestamp('staff_reviewed_at')->nullable();
             $table->timestamps();
         });
+        Schema::create('concern_withdrawal_requests', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('concern_id');
+            $table->uuid('reporter_id');
+            $table->text('reason')->nullable();
+            $table->string('status')->default('pending');
+            $table->uuid('decided_by')->nullable();
+            $table->text('decision_note')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->timestamps();
+        });
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->uuid('barangay_id');
             $table->uuid('actor_id');
@@ -196,7 +207,8 @@ class ConcernClarificationTest extends TestCase
         Schema::dropIfExists('concern_reanalyses');
         foreach (['concern_clarifications', 'notifications', 'concern_duplicate_links', 'personnel', 'missions',
             'concern_status_history', 'concern_media', 'concern_votes', 'concern_ai_analysis', 'blotters', 'resident_report_appeals',
-            'concern_subcategories', 'concern_categories', 'resident_badges', 'resident_profiles', 'audit_logs', 'concerns', 'users'] as $table) {
+            'concern_subcategories', 'concern_categories', 'resident_badges', 'resident_profiles', 'audit_logs',
+            'concern_withdrawal_requests', 'concerns', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
         parent::tearDown();
@@ -577,14 +589,17 @@ class ConcernClarificationTest extends TestCase
             ->assertJsonPath('props.report.can_confirm_verdict', true);
     }
 
-    public function test_only_an_explicit_spam_assessment_recommends_dismissal(): void
+    public function test_possible_spam_assessment_recommends_staff_review_for_false_spam_finding(): void
     {
+        $this->concern->update(['scope_status' => 'needs_review']);
         ConcernAiAnalysis::create([
             'concern_id' => $this->concern->id, 'severity_confidence' => 0.9, 'is_current' => true,
             'raw_model_output' => ['report_quality' => 'possible_spam'],
         ]);
         $this->actingAs($this->admin)->get("/admin/reports/{$this->concern->id}", ['X-Inertia' => 'true'])
-            ->assertOk()->assertJsonPath('props.report.ai_recommended_action', 'dismiss');
+            ->assertOk()
+            ->assertJsonPath('props.report.ai_recommended_action', 'spam')
+            ->assertJsonPath('props.report.ai_action_reason', 'The report was flagged as possible spam. Review the evidence and confirm a false/spam finding only if intentional deception is supported.');
     }
 
     public function test_reanalysis_requires_new_replies_and_prevents_duplicate_queue_requests(): void

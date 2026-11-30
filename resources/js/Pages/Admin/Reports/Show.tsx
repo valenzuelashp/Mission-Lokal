@@ -18,10 +18,9 @@ import type { ConcernClarification } from '@/Types';
 const staffActions = [
     { value: 'escalate', label: 'Deploy mission', icon: Zap },
     { value: 'merge', label: 'Merge duplicate', icon: GitMerge },
-    { value: 'dismiss', label: 'Dismiss report', icon: X },
     { value: 'spam', label: 'False/spam finding', icon: ShieldAlert },
 ] as const;
-const recommendationLabels: Record<string, string> = { escalate: 'Deploy a mission', merge: 'Compare and merge', dismiss: 'Review for dismissal', review: 'Staff review' };
+const recommendationLabels: Record<string, string> = { escalate: 'Deploy a mission', merge: 'Compare and merge', spam: 'Review possible false/spam finding', review: 'Staff review' };
 const severityStyles: Record<string, string> = {
     low: 'border-emerald-200 bg-emerald-50 text-emerald-800',
     medium: 'border-amber-200 bg-amber-50 text-amber-900',
@@ -57,7 +56,7 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
         personnel_ids: (report.assigned_personnel_ids || []) as string[],
         department: report.department || '',
         confirmed_action: initialVerdictAction(report.ai_recommended_action),
-        rejection_reason: report.ai_recommended_action === 'dismiss' ? report.ai_dismissal_reason || '' : '',
+        rejection_reason: '',
         false_report_reason: '',
         confirm_false_report: false,
         master_concern_id: report.ai_duplicate_id || '',
@@ -270,7 +269,8 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
                             <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); if (!processing && !submitBlocker) post(`/admin/reports/${report.id}/confirm-ai-verdict`, { preserveScroll: true }); }}>
                                 <div className="review-decision-fields min-h-0 flex-1 lg:overflow-y-auto" role="region" aria-label="Staff decision fields" tabIndex={0}>
                                 <fieldset aria-label="Staff action and assignment" disabled={processing || !canConfirm} className="min-w-0 space-y-4 p-4 sm:p-5">
-                                    <div className="space-y-2"><p className="text-xs font-bold text-slate-700">Choose staff action</p><div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">{staffActions.map(action => <button key={action.value} type="button" aria-pressed={data.confirmed_action === action.value} onClick={() => selectAction(action.value)} className={cn('flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60', data.confirmed_action === action.value ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-200 text-slate-500 hover:border-blue-300')}><action.icon className="h-4 w-4" />{action.label}</button>)}</div></div>
+                                    <div className="space-y-2"><p className="text-xs font-bold text-slate-700">AI/system-supported actions</p><div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">{staffActions.map(action => <button key={action.value} type="button" aria-pressed={data.confirmed_action === action.value} onClick={() => selectAction(action.value)} className={cn('flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60', data.confirmed_action === action.value ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-200 text-slate-500 hover:border-blue-300')}><action.icon className="h-4 w-4" />{action.label}</button>)}</div><p className="text-[11px] leading-relaxed text-slate-500">The AI may recommend one of these actions. Staff must review and confirm it.</p></div>
+                                    <div className="space-y-2 border-t border-slate-200 pt-4"><p className="text-xs font-bold text-slate-700">Admin-only decision</p><button type="button" aria-pressed={data.confirmed_action === 'dismiss'} onClick={() => selectAction('dismiss')} className={cn('flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60', data.confirmed_action === 'dismiss' ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-200 text-slate-600 hover:border-blue-300')}><X className="h-4 w-4" />Dismiss report</button><p className="text-[11px] leading-relaxed text-slate-500">Dismissal is a separate admin review decision. The AI/system does not recommend it, and it does not deduct Civic XP.</p></div>
                                     {data.confirmed_action === 'escalate' && <>
                                         <div className="space-y-1.5"><label htmlFor="mission-department" className="text-xs font-semibold text-slate-700">Routed department</label><select id="mission-department" className={fieldClass} value={selectedDepartment || ''} disabled={Boolean(report.routed_roles?.length)} required onChange={event => { setData({ ...data, department: event.target.value, personnel_ids: [] }); setPersonnelSearch(''); }}><option value="">{report.routed_department === 'Admin Triage' ? 'Admin Triage' : 'Choose a department'}</option>{personnelDepartmentOptions.map(department => <option key={department.value} value={department.value}>{department.label}</option>)}</select><p className="text-[11px] text-slate-500">Determined by the final concern category. Only eligible roles are listed below.</p></div>
                                         {report.is_vawc && <p className="rounded-lg bg-rose-50 p-3 text-xs leading-relaxed text-rose-900">Confidential VAWC concerns can only be assigned to Peace &amp; Order VAW Desk or Lupon personnel.</p>}
