@@ -29,6 +29,10 @@ class PersonnelController extends Controller
 
         foreach (PersonnelRole::cases() as $role) {
             $roleLabels[$role->value] = $role->label();
+            $option = ['value' => $role->value, 'label' => $role->label()];
+            foreach ($role->department()->names() as $name) {
+                $roleOptions[$name][$role->value] = $option;
+            }
         }
 
         Personnel::query()

@@ -34,4 +34,37 @@ enum PersonnelDepartment: string
             self::Maintenance => 'Electrical, drainage, and minor infrastructure repairs.',
         };
     }
+
+    /**
+     * Names already stored on reports, missions, and personnel.
+     * The account form and the report page do not always use the same one.
+     *
+     * @return list<string>
+     */
+    public function names(): array
+    {
+        return match ($this) {
+            self::TrafficManagement => [$this->value, $this->label(), 'Traffic Management / Clearing'],
+            self::TamboAnimalResponse => [$this->value, $this->label(), 'Tambo Animal Response Team'],
+            default => [$this->value, $this->label()],
+        };
+    }
+
+    public static function fromName(?string $name): ?self
+    {
+        $needle = strtolower(trim((string) $name));
+        if ($needle === '') {
+            return null;
+        }
+
+        foreach (self::cases() as $department) {
+            foreach ($department->names() as $alias) {
+                if (strtolower($alias) === $needle) {
+                    return $department;
+                }
+            }
+        }
+
+        return null;
+    }
 }

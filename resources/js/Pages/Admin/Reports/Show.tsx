@@ -11,7 +11,8 @@ import { Input } from '@/Components/ui/input';
 import { Textarea } from '@/Components/ui/textarea';
 import { missionRef } from '@/Lib/missionRef';
 import { cn } from '@/Lib/utils';
-import { personnelDepartmentOptions, type PersonnelDepartmentKey } from '@/Lib/personnelDepartments';
+import { personnelDepartmentOptions } from '@/Lib/personnelDepartments';
+import { personnelDepartmentKey } from '@/Lib/personnelRoles';
 import { initialVerdictAction, verdictBlocker, type ReportVerdictAction } from '@/Lib/reportVerdict';
 import type { ConcernClarification } from '@/Types';
 
@@ -33,10 +34,6 @@ interface Props {
     report: any;
     masterCandidates?: { id: string; label: string }[];
     personnel?: { id: string; name: string; role: string; role_value?: string; department?: string; department_label?: string; shift_label?: string | null; subcategories?: string[] }[];
-}
-
-function departmentKey(department?: string | null): PersonnelDepartmentKey | undefined {
-    return personnelDepartmentOptions.find(option => option.value === department || option.label === department)?.value;
 }
 
 export default function Show(props: Props) {
@@ -96,8 +93,8 @@ function ReportReview({ report, personnel = [], masterCandidates = [] }: Props) 
     const isTerminal = Boolean(report.archived_at) || ['resolved', 'rejected', 'spam', 'merged', 'closed'].includes(report.status);
     const hasMission = Boolean(report.mission);
     const canConfirm = report.can_confirm_verdict !== false;
-    const selectedDepartment = departmentKey(data.department);
-    const departmentPersonnel = personnel.filter(member => departmentKey(member.department) === selectedDepartment
+    const selectedDepartment = personnelDepartmentKey(data.department);
+    const departmentPersonnel = personnel.filter(member => personnelDepartmentKey(member.department) === selectedDepartment
         && (!report.routed_roles?.length || report.routed_roles.includes(member.role_value || '')));
     const visiblePersonnel = departmentPersonnel.filter(member => `${member.name} ${member.role}`.toLowerCase().includes(personnelSearch.trim().toLowerCase()));
     const submitBlocker = verdictBlocker({

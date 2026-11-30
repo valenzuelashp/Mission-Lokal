@@ -43,6 +43,27 @@ class PersonnelDepartmentTest extends TestCase
         $this->assertSame('Utility & Infrastructure', $maintenance->suggestedPersonnelDepartment());
     }
 
+    public function test_known_department_names_include_the_report_label_and_the_account_form_label(): void
+    {
+        $this->assertSame(
+            PersonnelDepartment::TamboAnimalResponse,
+            PersonnelDepartment::fromName('Animal Response Team'),
+        );
+        $this->assertSame(
+            PersonnelDepartment::TamboAnimalResponse,
+            PersonnelDepartment::fromName('Tambo Animal Response Team'),
+        );
+        $this->assertSame(
+            PersonnelDepartment::TamboAnimalResponse,
+            PersonnelDepartment::fromName('tambo_animal_response'),
+        );
+        $this->assertSame(
+            PersonnelDepartment::TrafficManagement,
+            PersonnelDepartment::fromName('Traffic Management / Clearing'),
+        );
+        $this->assertNull(PersonnelDepartment::fromName('A department that was typed in'));
+    }
+
     public function test_department_members_can_review_their_queue_but_vawc_is_vaw_desk_only(): void
     {
         $access = new DepartmentMissionAccess;

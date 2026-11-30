@@ -94,13 +94,7 @@ class MissionDepartmentAssignment
             return null;
         }
 
-        foreach (PersonnelDepartment::cases() as $candidate) {
-            if ($department === $candidate->value || strcasecmp($department, $candidate->label()) === 0) {
-                return $candidate;
-            }
-        }
-
-        return null;
+        return PersonnelDepartment::fromName($department);
     }
 
     private function roleEnum(string $role): ?PersonnelRole
