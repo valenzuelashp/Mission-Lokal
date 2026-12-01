@@ -1,5 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import { Archive, ArrowLeft, MapPin, Calendar, MessageCircle } from 'lucide-react';
+import WithdrawalRequestDialog from '@/Components/resident/WithdrawalRequestDialog';
 import BufferedImage from '@/Components/shared/BufferedImage';
 import ConcernPhotoGallery from '@/Components/resident/ConcernPhotoGallery';
 import UserAvatar from '@/Components/shared/UserAvatar';
@@ -35,29 +37,20 @@ type Props = ConcernShowPageProps & {
 
 export default function Show({ concern }: Props) {
     const theme = useResidentTheme();
+    const [withdrawalOpen, setWithdrawalOpen] = useState(false);
     const reporterName = concern.reporter_name ?? 'Verified Resident';
     const hasPendingClarification = Boolean(concern.has_pending_clarification);
 
     const isPendingReview = ['submitted', 'ai_processed'].includes(concern.status);
-    const requestWithdrawal = () => {
-        const prompt = concern.withdrawal_requires_review
-            ? 'Send a withdrawal request to barangay staff? The report and any active mission will remain in place until staff review it.'
-            : 'Archive this concern? It will be hidden from the community feed, but you can still find it in Archived Reports.';
-        if (!confirm(prompt)) return;
-        const reason = window.prompt('Please explain why you want to withdraw or archive this concern (at least 10 characters).');
-        if (reason === null) return;
-        if (reason.trim().length < 10) {
-            window.alert('Please provide a reason with at least 10 characters.');
-            return;
-        }
-
-        router.post(`/concerns/${concern.id}/withdrawal`, { reason: reason.trim() }, { preserveScroll: true });
+    const requestWithdrawal = (reason: string) => {
+        setWithdrawalOpen(false);
+        router.post(`/concerns/${concern.id}/withdrawal`, { reason }, { preserveScroll: true });
     };
     const rightAside = (
         <div className="space-y-5">
             {concern.can_edit && <Button asChild variant="outline"><Link href={`/concerns/${concern.id}/edit`}>Edit concern</Link></Button>}
             {concern.can_withdraw && (
-                <Button type="button" variant="outline" className="w-full" onClick={requestWithdrawal}>
+                <Button type="button" variant="outline" className="w-full" onClick={() => setWithdrawalOpen(true)}>
                     <Archive className="mr-2 h-4 w-4" />
                     {concern.withdrawal_requires_review ? 'Request withdrawal' : 'Archive report'}
                 </Button>
@@ -289,6 +282,12 @@ export default function Show({ concern }: Props) {
                 </article>
                     </div>
             </ResidentSocialShell>
+            <WithdrawalRequestDialog
+                open={withdrawalOpen}
+                requiresReview={Boolean(concern.withdrawal_requires_review)}
+                onClose={() => setWithdrawalOpen(false)}
+                onSubmit={requestWithdrawal}
+            />
         </ResidentLayout>
     );
 }

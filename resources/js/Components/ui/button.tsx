@@ -39,14 +39,16 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ({ className, variant, size, asChild = false, ...props }, ref) => {
         const theme = useResidentTheme();
         const Comp = asChild ? Slot : 'button';
+        const resolved = variant ?? 'default';
         const paletteClasses = {
             default: `${theme.primaryBg} ${theme.primaryHover}`,
             secondary: `${theme.badgeBg} ${theme.textMain} ${theme.badgeBorder}`,
             outline: `${theme.cardBorder} ${theme.cardBg} ${theme.textMain} ${theme.hoverBg}`,
             ghost: `${theme.textMuted} ${theme.hoverBg}`,
             destructive: '',
-        }[variant ?? 'default'];
-        return <Comp className={cn(buttonVariants({ variant, size }), paletteClasses, className)} ref={ref} {...props} />;
+        }[resolved];
+        const labelClass = resolved === 'default' || resolved === 'destructive' ? '!text-white' : '';
+        return <Comp className={cn(buttonVariants({ variant, size }), paletteClasses, labelClass, className)} ref={ref} {...props} />;
     },
 );
 Button.displayName = 'Button';

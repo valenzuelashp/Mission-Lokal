@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { Award, MapPin, MessageCircle, Calendar, MoreHorizontal, Archive, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import ConcernPhotoGallery from '@/Components/resident/ConcernPhotoGallery';
+import WithdrawalRequestDialog from '@/Components/resident/WithdrawalRequestDialog';
 import UserAvatar from '@/Components/shared/UserAvatar';
 import ConcernVoteButtons from '@/Components/resident/ConcernVoteButtons';
 import { Badge } from '@/Components/ui/badge';
@@ -31,6 +32,7 @@ type Props = {
 export default function ConcernCard({ concern }: Props) {
     const theme = useResidentTheme();
     const [menuOpen, setMenuOpen] = useState(false);
+    const [withdrawalOpen, setWithdrawalOpen] = useState(false);
     const [mapOpen, setMapOpen] = useState(false);
     const [updateExpanded, setUpdateExpanded] = useState(false);
     const hasMap = concern.lat != null && concern.lng != null;
@@ -58,20 +60,9 @@ export default function ConcernCard({ concern }: Props) {
         return () => window.removeEventListener('keydown', closeOnEscape);
     }, [mapOpen]);
 
-    const handleWithdraw = () => {
-        const prompt = concern.withdrawal_requires_review
-            ? 'Send a withdrawal request to barangay staff? The report and any active mission will remain in place until staff review it.'
-            : 'Archive this concern? It will be removed from the community feed, but you can still find it in Archived Reports.';
-
-        if (!confirm(prompt)) return;
-        const reason = window.prompt('Please explain why you want to withdraw or archive this concern (at least 10 characters).');
-        if (reason === null) return;
-        if (reason.trim().length < 10) {
-            window.alert('Please provide a reason with at least 10 characters.');
-            return;
-        }
-
-        router.post(`/concerns/${concern.id}/withdrawal`, { reason: reason.trim() }, { preserveScroll: true });
+    const handleWithdraw = (reason: string) => {
+        setWithdrawalOpen(false);
+        router.post(`/concerns/${concern.id}/withdrawal`, { reason }, { preserveScroll: true });
     };
 
     return (
@@ -134,7 +125,10 @@ export default function ConcernCard({ concern }: Props) {
                                         ) : concern.can_withdraw && (
                                             <button
                                                 type="button"
-                                                onClick={handleWithdraw}
+                                                onClick={() => {
+                                                    setMenuOpen(false);
+                                                    setWithdrawalOpen(true);
+                                                }}
                                                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-amber-800 transition-colors hover:bg-amber-50"
                                             >
                                                 <Archive className="h-4 w-4" />
@@ -310,6 +304,12 @@ export default function ConcernCard({ concern }: Props) {
                     </div>
                 </div>
             )}
+            <WithdrawalRequestDialog
+                open={withdrawalOpen}
+                requiresReview={Boolean(concern.withdrawal_requires_review)}
+                onClose={() => setWithdrawalOpen(false)}
+                onSubmit={handleWithdraw}
+            />
         </article>
     );
 }
