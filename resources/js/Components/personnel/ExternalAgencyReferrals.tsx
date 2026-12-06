@@ -41,9 +41,10 @@ type Props = {
     referrals?: ExternalAgencyReferral[];
     basePath: 'admin' | 'personnel';
     canManage: boolean;
+    embedded?: boolean;
 };
 
-export default function ExternalAgencyReferrals({ missionId, referrals = [], basePath, canManage }: Props) {
+export default function ExternalAgencyReferrals({ missionId, referrals = [], basePath, canManage, embedded = false }: Props) {
     const endpoint = `/${basePath}/missions/${missionId}/external-referrals`;
     const { data, setData, post, processing, errors, reset } = useForm({
         agency_name: '',
@@ -64,19 +65,21 @@ export default function ExternalAgencyReferrals({ missionId, referrals = [], bas
     const openReferrals = referrals.filter((referral) => referral.status !== 'resolved').length;
 
     return (
-        <Card className="border-slate-200/80 bg-white shadow-2xs">
-            <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-                <div>
-                    <CardTitle className="text-sm font-black text-slate-900">External agency follow-up</CardTitle>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        Track utility or other agency follow-up separately from the barangay’s work.
-                    </p>
-                </div>
-                <Badge variant="outline" className="shrink-0 border-slate-200 bg-slate-50 text-[10px] font-bold text-slate-700">
-                    {openReferrals} open
-                </Badge>
-            </CardHeader>
-            <CardContent className="space-y-5 p-5 sm:p-6">
+        <Card className={embedded ? 'border-0 bg-transparent shadow-none' : 'border-slate-200/80 bg-white shadow-2xs'}>
+            {!embedded && (
+                <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+                    <div>
+                        <CardTitle className="text-sm font-black text-slate-900">External agency follow-up</CardTitle>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                            Track utility or other agency follow-up separately from the barangay’s work.
+                        </p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0 border-slate-200 bg-slate-50 text-[10px] font-bold text-slate-700">
+                        {openReferrals} open
+                    </Badge>
+                </CardHeader>
+            )}
+            <CardContent className={embedded ? 'space-y-5 p-0' : 'space-y-5 p-5 sm:p-6'}>
                 <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-950">
                     If assigned personnel can do the work safely, no outside referral is needed. This record does not authorize specialist work. Stay clear of exposed wires or equipment; utility repairs must be left to qualified workers.
                 </div>

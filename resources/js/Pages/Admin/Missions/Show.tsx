@@ -215,34 +215,36 @@ export default function Show({ mission }: any) {
                     </div>
                 )}
 
-                <ExternalAgencyReferrals
-                    missionId={String(mission.id)}
-                    referrals={mission.external_referrals}
-                    basePath="admin"
-                    canManage={canModify}
-                />
+                <div className="grid items-stretch gap-6 xl:grid-cols-2">
+                    <ExternalAgencyReferrals
+                        missionId={String(mission.id)}
+                        referrals={mission.external_referrals}
+                        basePath="admin"
+                        canManage={canModify}
+                    />
 
-                <Card className="border-slate-200/80 shadow-2xs bg-white rounded-3xl overflow-hidden">
-                    <CardHeader className="py-4 px-6 border-b border-slate-100">
-                        <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-700">Mission checklist</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 sm:p-6">
-                        <MissionChecklist
-                            missionId={String(mission.id)}
-                            items={mission.checklist ?? []}
-                            status={mission.status}
-                            assignmentAcknowledged
-                            readonly
-                            basePath="admin"
-                            canAddPolicyStep={
-                                canModify
-                                && !mission.review_hold_at
-                                && !mission.proof_submitted
-                                && ['assigned', 'acknowledged', 'in_progress'].includes(mission.status)
-                            }
-                        />
-                    </CardContent>
-                </Card>
+                    <Card className="flex h-full flex-col overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                        <CardHeader className="border-b border-slate-100 px-6 py-4">
+                            <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-700">Mission checklist</CardTitle>
+                        </CardHeader>
+                        <CardContent className="flex-1 p-4 sm:p-6">
+                            <MissionChecklist
+                                missionId={String(mission.id)}
+                                items={mission.checklist ?? []}
+                                status={mission.status}
+                                assignmentAcknowledged
+                                readonly
+                                basePath="admin"
+                                canAddPolicyStep={
+                                    canModify
+                                    && !mission.review_hold_at
+                                    && !mission.proof_submitted
+                                    && ['assigned', 'acknowledged', 'in_progress'].includes(mission.status)
+                                }
+                            />
+                        </CardContent>
+                    </Card>
+                </div>
 
                 {mission.review_request && (
                     <Card className="border-amber-300 bg-white shadow-sm">

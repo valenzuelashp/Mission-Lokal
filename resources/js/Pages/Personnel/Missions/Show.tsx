@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { AlertCircle, ArrowLeft, Camera, ChevronRight, CircleAlert, Flag, Phone, Shield } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Camera, ChevronRight, CircleAlert, ExternalLink, Flag, Phone, Shield, X } from 'lucide-react';
 import CompactMissionStatus from '@/Components/personnel/CompactMissionStatus';
 import ExternalAgencyReferrals from '@/Components/personnel/ExternalAgencyReferrals';
 import MissionChecklist from '@/Components/personnel/MissionChecklist';
@@ -38,6 +38,7 @@ const nextStatus: Partial<Record<MissionStatus, { label: string; status: Mission
 export default function Show({ mission }: PersonnelMissionPageProps) {
     const { flash } = usePage<PageProps>().props;
     const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
+    const agencyDialogRef = useRef<HTMLDialogElement>(null);
     const {
         data: turnoverData,
         setData: setTurnoverData,
@@ -197,9 +198,63 @@ export default function Show({ mission }: PersonnelMissionPageProps) {
                 <h2 className="min-w-0 flex-1 break-words text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{mission.display_id ?? mission.id} · {mission.title}</h2>
                 <div className="flex shrink-0 items-center gap-2">
                     <MissionStatusBadge status={mission.status} className="h-10 px-4" />
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="External agency follow-up"
+                        title="External agency follow-up"
+                        onClick={() => agencyDialogRef.current?.showModal()}
+                        className="rounded-full border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                        <ExternalLink className="h-4 w-4" />
+                    </Button>
                     {requestReviewButton}
                 </div>
             </div>
+
+            <dialog
+                ref={agencyDialogRef}
+                aria-labelledby="agency-follow-up-title"
+                aria-describedby="agency-follow-up-description"
+                onClick={(event) => {
+                    if (event.target === event.currentTarget) event.currentTarget.close();
+                }}
+                className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm"
+            >
+                <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+                    <div className="min-w-0">
+                        <h2 id="agency-follow-up-title" className="text-sm font-black text-slate-900">External agency follow-up</h2>
+                        <p id="agency-follow-up-description" className="mt-1 text-xs leading-relaxed text-slate-600">
+                            Track utility or other agency follow-up separately from the barangay’s work.
+                        </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Badge variant="outline" className="border-slate-200 bg-slate-50 text-[10px] font-bold text-slate-700">
+                            {mission.external_referrals?.filter((referral) => referral.status !== 'resolved').length ?? 0} open
+                        </Badge>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            aria-label="Close external agency follow-up"
+                            onClick={() => agencyDialogRef.current?.close()}
+                            className="h-8 w-8 rounded-full"
+                        >
+                            <X className="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
+                <div className="px-4 pb-4 pt-1 sm:px-6 sm:pb-6 sm:pt-1">
+                    <ExternalAgencyReferrals
+                        missionId={mission.id}
+                        referrals={mission.external_referrals}
+                        basePath="personnel"
+                        canManage={isAssigned}
+                        embedded
+                    />
+                </div>
+            </dialog>
 
             {isAssigned && (action || needsProof || mission.proof_submitted || (!readonly && mission.status !== 'in_progress')) && (
                 <section aria-label="Mission actions" className="rounded-3xl border border-blue-200 bg-gradient-to-br from-white to-blue-50/70 p-4 shadow-sm sm:flex sm:items-center sm:justify-between sm:gap-5 sm:p-6">
@@ -260,13 +315,6 @@ export default function Show({ mission }: PersonnelMissionPageProps) {
                     </div>
                 </section>
             )}
-
-            <ExternalAgencyReferrals
-                missionId={mission.id}
-                referrals={mission.external_referrals}
-                basePath="personnel"
-                canManage={isAssigned}
-            />
 
             {!isAssigned && (
                 <div className="rounded-2xl border border-sky-200 bg-sky-50 px-5 py-3.5 text-xs font-bold text-sky-900">
