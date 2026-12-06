@@ -229,8 +229,9 @@ Missions:
 Personnel/departments:
 - /admin/departments lists/creates barangay departments.
 - /admin/personnel lists personnel.
-- /admin/attendance shows personnel availability, schedule assignments, and pending schedule-change requests.
-- Admin assigns effective-dated workdays and hours for all personnel; Peace & Order Tanods use the fixed three-shift rotation.
+- /admin/attendance shows schedule and attendance states, schedule history, and pending schedule-change requests; it has no separate availability toggle or leave tracker.
+- Admin assigns effective-dated workdays and hours for all personnel. Peace & Order Tanods can be assigned one of three fixed daily windows: 08:00–16:00, 16:00–00:00, or 00:00–08:00.
+- Tanod schedules are assigned per person; the system does not automatically rotate staff or guarantee minimum coverage for every shift.
 - Admin approves or rejects personnel schedule-change requests; schedule history is retained.
 - Admin creates personnel accounts and assigns department, role, shift, zone/location, contact, and credentials.
 - Admin updates role, information, and archives a personnel account.
@@ -320,6 +321,7 @@ Turnover:
 - A Tanod can turnover an active mission to an eligible Peace & Order Tanod in the next shift.
 - The outgoing Tanod must remain checked in, and the incoming Tanod must be checked in for the next shift.
 - If no checked-in next-shift Tanod is available, the existing mission assignment remains in place.
+- Open attendance is not automatically closed at shift end; the admin roster flags it for check-out.
 - The outgoing and incoming users and barangay admins receive notifications.
 
 Attendance and schedule:
