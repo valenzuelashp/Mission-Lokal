@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Personnel extends Model
 {
@@ -55,5 +56,20 @@ class Personnel extends Model
         return $this->belongsToMany(Mission::class, 'mission_personnel', 'personnel_id', 'mission_id')
                     ->withPivot(['id', 'assigned_by', 'status', 'acknowledged_at', 'completed_at', 'sms_sent_at'])
                     ->withTimestamps();
+    }
+
+    public function schedules(): HasMany
+    {
+        return $this->hasMany(PersonnelSchedule::class);
+    }
+
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(PersonnelAttendance::class);
+    }
+
+    public function scheduleChangeRequests(): HasMany
+    {
+        return $this->hasMany(PersonnelScheduleChangeRequest::class);
     }
 }

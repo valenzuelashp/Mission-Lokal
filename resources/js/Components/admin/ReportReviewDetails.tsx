@@ -4,6 +4,7 @@ import { ChevronDown, GitMerge, MapPin, User } from 'lucide-react';
 import MapView from '@/Components/maps/MapView';
 import { Button } from '@/Components/ui/button';
 import { cn } from '@/Lib/utils';
+import { translateTemplate } from '@/Lib/i18n';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5 sm:p-6';
 
@@ -15,7 +16,7 @@ export function ReportIncidentDetails({ report }: { report: any }) {
         <section className={cn(card, 'space-y-4')} aria-labelledby="incident-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 id="incident-heading" className="text-sm font-bold text-slate-900">What was reported</h3>
-                <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{report.category || 'Community concern'}</span>
+                <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{report.category || 'Community report'}</span>
             </div>
             <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{report.description || 'No description was provided.'}</p>
             {report.category_realignment_reason && <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950"><strong>Category realigned: </strong>{report.category_realignment_reason}</div>}
@@ -90,8 +91,8 @@ export function ReportEvidence({ report }: { report: any }) {
                     const analyzed = Array.isArray(report.images_analyzed_numbers) ? report.images_analyzed_numbers.includes(number) : number <= (report.images_analyzed_count || 0);
                     const label = ({ relevant: 'Relevant', partially_relevant: 'Partly relevant', unrelated: 'Unrelated', unclear: 'Unclear' } as Record<string, string>)[assessment?.relevance] || 'Needs review';
                     return <div key={url} className="overflow-hidden rounded-xl border border-slate-200">
-                        <a href={url} target="_blank" rel="noreferrer" aria-label={`Open evidence photo ${number} at full size`} className="block bg-slate-50"><img src={url} alt={`Evidence photo ${number}`} className="h-52 w-full object-contain" loading="lazy" /></a>
-                        <div className="space-y-2 p-4"><div className="flex justify-between gap-2 text-xs"><span className="font-bold text-slate-900">Photo {number}</span><span className={cn('font-semibold', assessment?.relevance === 'relevant' ? 'text-emerald-700' : 'text-amber-800')}>{label}</span></div>
+                        <a href={url} target="_blank" rel="noreferrer" aria-label={translateTemplate('Open evidence photo {number} at full size', { number })} className="block bg-slate-50"><img src={url} alt={translateTemplate('Evidence photo {number}', { number })} className="h-52 w-full object-contain" loading="lazy" /></a>
+                        <div className="space-y-2 p-4"><div className="flex justify-between gap-2 text-xs"><span className="font-bold text-slate-900">{translateTemplate('Photo {number}', { number })}</span><span className={cn('font-semibold', assessment?.relevance === 'relevant' ? 'text-emerald-700' : 'text-amber-800')}>{label}</span></div>
                             {assessment ? <>{assessment.observation && <p className="text-xs leading-relaxed text-slate-700">{assessment.observation}</p>}{assessment.reason && <p className="text-xs leading-relaxed text-slate-500">{assessment.reason}</p>}</> : <p className="text-xs text-slate-500">{analyzed ? 'No assessment returned. Review manually.' : 'Not analyzed. Review manually.'}</p>}
                         </div>
                     </div>;

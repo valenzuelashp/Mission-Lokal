@@ -20,7 +20,7 @@ export default function StatusTimeline({ steps }: Props) {
     if (steps.length === 0) {
         return (
             <p className={`text-xs ${theme.textMuted} leading-relaxed font-medium`}>
-                Your submission is recorded. The barangay's decision will appear here once it approves the report and assigns a mission, or rejects it with a reason.
+                Your report was received. The barangay will review it and share its decision here.
             </p>
         );
     }

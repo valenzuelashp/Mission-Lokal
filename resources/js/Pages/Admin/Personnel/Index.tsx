@@ -7,6 +7,7 @@ import { Label } from '@/Components/ui/label';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { getPersonnelRolesForDepartment, type PersonnelRoleOption } from '@/Lib/personnelRoles';
 import type { PageProps } from '@/Types';
+import { confirmTranslated, translate } from '@/Lib/i18n';
 
 interface PersonnelMember {
     id: string;
@@ -25,6 +26,7 @@ interface PersonnelMember {
     shift: string | null;
     shift_label: string | null;
     is_on_shift: boolean;
+    is_on_duty: boolean;
     created_at: string;
 }
 
@@ -138,7 +140,7 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
     };
 
     const handleArchive = (id: string, name: string) => {
-        if (confirm(`Are you sure you want to archive the personnel account for ${name}? They will no longer be active, but historical records will be preserved.`)) {
+        if (confirmTranslated(`${translate('Are you sure you want to archive the personnel account for ')}${name}${translate('? They will no longer be active, but historical records will be preserved.')}`)) {
             router.patch(`/admin/personnel/${id}/archive`);
         }
     };
@@ -214,7 +216,10 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                 Manage team profiles, roles, contact details, and operational status.
                             </p>
                         </div>
-                        <div className="flex w-full flex-col gap-4 sm:flex-row lg:w-auto lg:items-end">
+                        <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
+                            <Link href="/admin/attendance" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 text-xs font-bold text-blue-800 shadow-sm transition hover:bg-blue-50">
+                                <Clock className="h-4 w-4" /> Attendance & schedules
+                            </Link>
                             <div className="grid flex-1 grid-cols-2 gap-3 sm:min-w-[280px]">
                                 <div className="rounded-2xl border border-white/90 bg-white/75 p-4 shadow-sm backdrop-blur">
                                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -301,11 +306,13 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                                 {p.shift_label ?? (hasTanodShift(p.role, p.department) ? 'No shift assigned' : 'Not applicable')}
                                             </p>
                                             {p.shift && (
-                                                <span className={p.is_on_shift
+                                                <span className={p.is_on_duty
                                                     ? 'mt-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-emerald-800'
-                                                    : 'mt-1 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-slate-600'}>
-                                                    <span className={`h-1.5 w-1.5 rounded-full ${p.is_on_shift ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                                                    {p.is_on_shift ? 'On shift now' : 'Off shift'}
+                                                    : p.is_on_shift
+                                                        ? 'mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-amber-800'
+                                                        : 'mt-1 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-slate-600'}>
+                                                    <span className={`h-1.5 w-1.5 rounded-full ${p.is_on_duty ? 'bg-emerald-500' : p.is_on_shift ? 'bg-amber-500' : 'bg-slate-400'}`} />
+                                                    {p.is_on_duty ? 'On duty' : p.is_on_shift ? 'Not checked in' : 'Off shift'}
                                                 </span>
                                             )}
                                         </td>
@@ -372,11 +379,13 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                         <p className="mt-1 text-xs font-bold text-slate-700">{p.shift_label ?? 'No shift assigned'}</p>
                                     </div>
                                     {p.shift && (
-                                        <span className={p.is_on_shift
+                                        <span className={p.is_on_duty
                                             ? 'inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-emerald-800'
-                                            : 'inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-slate-600'}>
-                                            <span className={`h-1.5 w-1.5 rounded-full ${p.is_on_shift ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                                            {p.is_on_shift ? 'On shift now' : 'Off shift'}
+                                            : p.is_on_shift
+                                                ? 'inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-amber-800'
+                                                : 'inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-slate-600'}>
+                                            <span className={`h-1.5 w-1.5 rounded-full ${p.is_on_duty ? 'bg-emerald-500' : p.is_on_shift ? 'bg-amber-500' : 'bg-slate-400'}`} />
+                                            {p.is_on_duty ? 'On duty' : p.is_on_shift ? 'Not checked in' : 'Off shift'}
                                         </span>
                                     )}
                                 </div>

@@ -30,10 +30,10 @@ export default function LoginActivity({ logs, filters }: Props) {
     const { data, setData, get, processing, errors } = useForm({ from: filters.from || '', to: filters.to || '' });
 
     return <ResidentLayout>
-        <Head title="Login Activity" />
+        <Head title="Sign-in History" />
         <div className="space-y-6 pt-4 sm:pt-6">
             <Button variant="ghost" asChild><Link href="/profile"><ArrowLeft className="h-4 w-4" />Back to Profile</Link></Button>
-            <PageHeader title="Login Activity" description="Review successful sign-ins to your account. This history is private to your account." />
+            <PageHeader title="Sign-in history" description="Review when your account was signed in. Only you can see this history." />
 
             <form onSubmit={event => { event.preventDefault(); get('/profile/login-activity', { preserveState: true, preserveScroll: true }); }}
                 className={`rounded-3xl border p-5 ${theme.cardBorder} ${theme.cardBg}`}>

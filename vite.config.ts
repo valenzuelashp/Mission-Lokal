@@ -5,12 +5,18 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
+    optimizeDeps: {
+        exclude: [
+            '@/Lib/jsx-dev-runtime',
+            '@/Lib/jsx-runtime',
+        ],
+    },
     plugins: [
         laravel({
             input: 'resources/js/app.tsx',
             refresh: true,
         }),
-        react(),
+        react({ jsxImportSource: '@/Lib' }),
         VitePWA({
             registerType: 'autoUpdate',
             injectRegister: null, 

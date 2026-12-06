@@ -13,8 +13,10 @@ use App\Models\MissionProof;
 use App\Models\MissionProofMedia;
 use App\Models\Notification;
 use App\Models\Personnel;
+use App\Models\PersonnelAttendance;
 use App\Services\Missions\DepartmentMissionAccess;
 use App\Services\Missions\MissionLifecycleService;
+use App\Services\PersonnelRosterService;
 use App\Support\MapHelpers;
 use App\Support\MissionRef;
 use App\Support\SensitiveMediaUrl;
@@ -128,7 +130,14 @@ class MissionController extends Controller
             abort(403, 'Unauthorized personnel account context.');
         }
 
-        $mission = Mission::with(['concern.media', 'concern.subcategory', 'proof.media', 'checklistItems', 'personnel'])
+        $mission = Mission::with([
+            'concern.media',
+            'concern.subcategory',
+            'proof.media',
+            'checklistItems',
+            'personnel',
+            'externalAgencyReferrals.updates.user',
+        ])
             ->select('missions.*')
             ->addSelect([
                 'lat' => Concern::selectRaw('ST_Y(location)')
@@ -145,7 +154,7 @@ class MissionController extends Controller
         if ($isAssigned) {
             app(MissionLifecycleService::class)->ensureChecklist($mission, $mission->concern);
         }
-        $mission->load('checklistItems');
+        $mission->load('checklistItems.creator');
 
         $concern = $mission->concern;
         $proof = $mission->proof;
@@ -168,23 +177,41 @@ class MissionController extends Controller
             return [
                 'id' => $item->id,
                 'label' => $item->description,
+                'source' => $item->source ?? 'generated',
+                'policy_reference' => $item->policy_reference,
+                'created_by_name' => $item->creator
+                    ? trim($item->creator->first_name.' '.$item->creator->last_name)
+                    : null,
                 'done' => (bool) $item->is_completed,
             ];
         })->values()->toArray();
 
         $statusValue = $mission->status instanceof \UnitEnum ? $mission->status->value : $mission->status;
-        $nextShift = $personnel->hasShiftSchedule()
-            ? PersonnelShift::tryFrom($personnel->shift ?? '')?->next()
+        $roster = app(PersonnelRosterService::class);
+        $today = now(config('app.timezone'))->toDateString();
+        $currentSchedule = $roster->scheduleFor($personnel, $today);
+        $currentShift = $personnel->hasShiftSchedule()
+            ? PersonnelShift::tryFrom($currentSchedule?->shift_code ?? '')
+            : null;
+        $nextShift = $currentShift
+            ? $currentShift->next()
             : null;
         $canTurnover = $isAssigned
             && $nextShift !== null
             && $personnel->is_active
-            && ! in_array($statusValue, ['completed', 'verified', 'cancelled'], true);
-        $turnoverCandidates = $canTurnover
+            && ! in_array($statusValue, ['completed', 'verified', 'cancelled'], true)
+            && ! $mission->review_hold_at;
+        $turnoverOnDuty = $canTurnover && $roster->openAttendance($personnel, $currentSchedule) !== null;
+        $turnoverCandidates = $turnoverOnDuty
             ? Personnel::with('user')
                 ->where('role', 'tanod')
                 ->whereIn('department', ['peace_order', 'Peace & Order'])
-                ->where('shift', $nextShift->value)
+                ->whereHas('schedules', fn ($query) => $query
+                    ->where('shift_code', $nextShift->value)
+                    ->whereDate('effective_from', '<=', $today)
+                    ->where(function ($schedules) use ($today) {
+                        $schedules->whereNull('effective_until')->orWhereDate('effective_until', '>=', $today);
+                    }))
                 ->where('is_active', true)
                 ->where('id', '!=', $personnel->id)
                 ->whereDoesntHave('missions', fn ($query) => $query->where('missions.id', $mission->id))
@@ -193,6 +220,7 @@ class MissionController extends Controller
                     ->where('role', 'personnel')
                     ->where('is_active', true))
                 ->get()
+                ->filter(fn (Personnel $candidate) => $roster->isOnDuty($candidate))
                 ->map(fn (Personnel $candidate) => [
                     'id' => $candidate->id,
                     'name' => trim(($candidate->user?->first_name ?? '').' '.($candidate->user?->last_name ?? '')),
@@ -237,12 +265,26 @@ class MissionController extends Controller
             'assigned_at' => $mission->created_at->format('M d, Y h:i A'),
             'images' => $concernImages,
             'proof_submitted' => $proof !== null,
+            'can_edit_proof' => $proof !== null
+                && $proof->submitted_by === $request->user()->id
+                && $statusValue === 'completed'
+                && ! $mission->verified_at
+                && ! $mission->review_hold_at,
             'proof_notes' => $proof?->notes,
+            'proof_work_location' => $proof?->work_location,
+            'proof_location_note' => $proof?->location_note,
+            'proof_submitted_at' => $proof?->submitted_at?->format('M d, Y g:i A'),
             'proof_photos' => $proofPhotos,
             'is_assigned' => $isAssigned,
             'can_turnover' => $canTurnover,
+            'turnover_on_duty' => $turnoverOnDuty,
             'next_shift_label' => $nextShift?->label(),
             'turnover_candidates' => $turnoverCandidates,
+            'external_referrals' => $mission->externalAgencyReferrals
+                ->sortByDesc('updated_at')
+                ->values()
+                ->map(fn ($referral) => $referral->toPageData())
+                ->all(),
         ];
 
         return Inertia::render('Personnel/Missions/Show', [
@@ -369,10 +411,28 @@ class MissionController extends Controller
                 abort(403, 'Only active Peace & Order Tanods can turn over missions.');
             }
 
-            $currentShift = PersonnelShift::tryFrom($currentPersonnel->shift ?? '');
+            $roster = app(PersonnelRosterService::class);
+            $today = now(config('app.timezone'))->toDateString();
+            $currentSchedule = $roster->scheduleFor($currentPersonnel, $today);
+            $currentShift = PersonnelShift::tryFrom($currentSchedule?->shift_code ?? '');
             if (! $currentShift) {
                 throw ValidationException::withMessages([
                     'personnel_id' => 'Assign this Tanod to a shift before turning over a mission.',
+                ]);
+            }
+            $outgoingAttendance = $roster->openAttendance($currentPersonnel, $currentSchedule);
+            if (! $outgoingAttendance) {
+                throw ValidationException::withMessages([
+                    'personnel_id' => 'Check in for this shift and remain checked in until the handover is complete.',
+                ]);
+            }
+            $outgoingAttendance = PersonnelAttendance::query()
+                ->whereKey($outgoingAttendance->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ($outgoingAttendance->checked_out_at) {
+                throw ValidationException::withMessages([
+                    'personnel_id' => 'You have already checked out from this shift.',
                 ]);
             }
 
@@ -398,11 +458,16 @@ class MissionController extends Controller
                 abort(403, 'Only a Tanod currently assigned to this mission can turn it over.');
             }
 
-            $recipient = Personnel::with('user')
+            $recipientCandidates = Personnel::with('user')
                 ->whereKey($validated['personnel_id'])
                 ->where('role', 'tanod')
                 ->whereIn('department', ['peace_order', 'Peace & Order'])
-                ->where('shift', $currentShift->next()->value)
+                ->whereHas('schedules', fn ($query) => $query
+                    ->where('shift_code', $currentShift->next()->value)
+                    ->whereDate('effective_from', '<=', $today)
+                    ->where(function ($schedules) use ($today) {
+                        $schedules->whereNull('effective_until')->orWhereDate('effective_until', '>=', $today);
+                    }))
                 ->where('is_active', true)
                 ->where('id', '!=', $currentPersonnel->id)
                 ->whereDoesntHave('missions', fn ($query) => $query->where('missions.id', $mission->id))
@@ -411,11 +476,23 @@ class MissionController extends Controller
                     ->where('role', 'personnel')
                     ->where('is_active', true))
                 ->lockForUpdate()
-                ->first();
+                ->get();
+
+            $recipient = $recipientCandidates->first(fn (Personnel $candidate) => $roster->isOnDuty($candidate));
 
             if (! $recipient || ! $recipient->user) {
                 throw ValidationException::withMessages([
-                    'personnel_id' => 'Choose an active Peace & Order Tanod assigned to the next shift.',
+                    'personnel_id' => 'Choose a checked-in, active Peace & Order Tanod assigned to the next shift.',
+                ]);
+            }
+            $recipientDuty = $roster->currentDuty($recipient);
+            $recipientAttendanceId = $recipientDuty['attendance']->id ?? null;
+            $recipientAttendance = $recipientAttendanceId
+                ? PersonnelAttendance::query()->whereKey($recipientAttendanceId)->lockForUpdate()->first()
+                : null;
+            if (! $recipientAttendance?->checked_in_at || $recipientAttendance->checked_out_at) {
+                throw ValidationException::withMessages([
+                    'personnel_id' => 'The selected Tanod is no longer checked in for the next shift.',
                 ]);
             }
 
@@ -473,6 +550,16 @@ class MissionController extends Controller
                 'is_read' => false,
                 'sent_at' => now(),
             ]);
+
+            Notification::notifyBarangayAdmins(
+                $mission->barangay_id,
+                'mission_turned_over',
+                'Mission handed over to the next shift',
+                $isConfidential
+                    ? 'Assigned personnel handed a confidential mission over to the next shift.'
+                    : "{$missionLabel} {$concernTitle} was handed over by {$currentName} to {$recipientName} for the ".$currentShift->next()->label().' shift.',
+                ['mission_id' => $mission->id],
+            );
 
             $recipientId = $recipient->id;
         });
@@ -711,6 +798,118 @@ class MissionController extends Controller
         return Inertia::render('Personnel/Missions/Proof', [
             'mission' => $formattedMission,
         ]);
+    }
+
+    public function editProof(Request $request, string $id): Response
+    {
+        $personnel = $this->getPersonnelRecord($request);
+        abort_unless($personnel, 403, 'Unauthorized personnel account context.');
+
+        $mission = Mission::with(['concern', 'proof.media'])
+            ->where('barangay_id', $request->user()->barangay_id)
+            ->whereHas('personnel', fn ($query) => $query->where('personnel.id', $personnel->id))
+            ->findOrFail($id);
+        app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+        $this->assertProofCanBeEditedBy($mission, $request->user()->id);
+
+        return Inertia::render('Personnel/Missions/EditProof', [
+            'mission' => [
+                'id' => $mission->id,
+                'display_id' => MissionRef::label($mission->id),
+                'title' => $mission->concern?->title ?? 'Untitled Mission',
+                'location' => $mission->concern?->locationLabel() ?? 'Unknown location',
+            ],
+            'proof' => [
+                'notes' => $mission->proof->notes,
+                'work_location' => $mission->proof->work_location,
+                'location_note' => $mission->proof->location_note,
+                'work_location_source' => $mission->proof->work_location_source,
+                'submitted_at' => $mission->proof->submitted_at?->format('M d, Y g:i A'),
+                'photos' => $mission->proof->media
+                    ->sortBy('created_at')
+                    ->map(fn (MissionProofMedia $media) => app(SensitiveMediaUrl::class)->forProof($mission, $media))
+                    ->values()
+                    ->all(),
+            ],
+        ]);
+    }
+
+    public function updateProof(Request $request, string $id): RedirectResponse
+    {
+        $personnel = $this->getPersonnelRecord($request);
+        abort_unless($personnel, 403, 'Unauthorized personnel account context.');
+
+        $mission = Mission::where('barangay_id', $request->user()->barangay_id)
+            ->whereHas('personnel', fn ($query) => $query->where('personnel.id', $personnel->id))
+            ->findOrFail($id);
+        app(DepartmentMissionAccess::class)->assertCanView($personnel, $mission);
+
+        $validated = $request->validate([
+            'notes' => ['required', 'string', 'min:20', 'max:2000'],
+            'work_location' => ['required', 'string', 'max:255'],
+            'location_note' => ['nullable', 'string', 'max:500'],
+        ]);
+        $newValues = [
+            'notes' => trim($validated['notes']),
+            'work_location' => trim($validated['work_location']),
+            'location_note' => filled($validated['location_note'] ?? null)
+                ? trim($validated['location_note'])
+                : null,
+        ];
+
+        $changed = DB::transaction(function () use ($mission, $request, $newValues): bool {
+            $lockedMission = Mission::query()->lockForUpdate()->findOrFail($mission->id);
+            $proof = MissionProof::query()
+                ->where('mission_id', $lockedMission->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->assertProofCanBeEditedBy($lockedMission, $request->user()->id, $proof);
+
+            $previousValues = [];
+            $changedValues = [];
+            foreach ($newValues as $field => $value) {
+                if ($proof->{$field} !== $value) {
+                    $previousValues[$field] = $proof->{$field};
+                    $changedValues[$field] = $value;
+                }
+            }
+
+            if ($changedValues === []) {
+                return false;
+            }
+
+            $proof->forceFill($changedValues)->save();
+            $proof->edits()->create([
+                'edited_by' => $request->user()->id,
+                'previous_values' => $previousValues,
+                'new_values' => $changedValues,
+                'created_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        return redirect()
+            ->route('personnel.missions.show', $mission->id)
+            ->with('success', $changed
+                ? 'Completion report updated. Submitted photos and GPS evidence were not changed.'
+                : 'No changes were made to the completion report.');
+    }
+
+    private function assertProofCanBeEditedBy(Mission $mission, string $userId, ?MissionProof $proof = null): void
+    {
+        $status = $mission->status instanceof \BackedEnum ? $mission->status->value : (string) $mission->status;
+        $proof ??= $mission->proof;
+
+        abort_unless(
+            $status === 'completed'
+                && ! $mission->verified_at
+                && ! $mission->review_hold_at
+                && $proof !== null
+                && $proof->submitted_by === $userId,
+            409,
+            'Only the submitting personnel can edit a completion report before admin verification.',
+        );
     }
 
     public function storeProof(Request $request, string $id): RedirectResponse

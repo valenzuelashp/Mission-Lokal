@@ -17,7 +17,6 @@ use App\Models\ConcernWithdrawalRequest;
 use App\Models\ConcernVote;
 use App\Models\MissionResolutionPost;
 use App\Models\Notification;
-use App\Services\Concerns\ConcernClassification;
 use App\Services\Concerns\FileUploadService;
 use App\Support\ConcernStatusUpdate;
 use App\Support\MapHelpers;
@@ -287,10 +286,10 @@ class ConcernController extends Controller
     {
         return MissionResolutionPost::query()
             ->where('is_published', true)
+            ->whereHas('mission', fn ($mission) => $mission->where('status', 'verified'))
             ->whereHas('mission.concern', function ($query) use ($barangayId) {
-                $query->where('barangay_id', $barangayId)
-                    ->where('visibility', 'public')
-                    ->where('is_blotter_candidate', false);
+                $query->publiclyDiscoverable()
+                    ->where('barangay_id', $barangayId);
             })
             ->with(['mission.concern', 'mission.personnel.user', 'mission.proof.media'])
             ->latest('published_at');
@@ -327,7 +326,6 @@ class ConcernController extends Controller
     {
         return [
             'categories' => ConcernCategoryCode::options(),
-            'emergencyNotice' => ConcernClassification::EMERGENCY_NOTICE,
             'mapCenter' => [14.5173079, 120.9933811],
             'barangayBounds' => [
                 [14.5059, 120.9766288],
@@ -543,6 +541,24 @@ class ConcernController extends Controller
             ->orderBy('id', 'asc')
             ->get();
         $missionCreated = $concern->mission()->exists();
+        $privateResolution = null;
+        $isConcernOwner = $concern->reporter_id === $user->id;
+        $isPrivateOrSensitive = $concern->visibility === 'private' || $concern->isSensitiveConcern();
+
+        if ($isConcernOwner && $isPrivateOrSensitive && $statusStr === 'resolved') {
+            $verifiedMission = $concern->mission()
+                ->where('status', 'verified')
+                ->whereNotNull('verified_at')
+                ->with('proof')
+                ->first();
+
+            if ($verifiedMission?->proof) {
+                $privateResolution = [
+                    'notes' => trim((string) $verifiedMission->proof->notes) ?: null,
+                    'verified_at' => $verifiedMission->verified_at->timezone('Asia/Manila')->format('M d, Y g:i A'),
+                ];
+            }
+        }
 
         $timeline = [];
         if (! $isPendingReview) {
@@ -609,6 +625,7 @@ class ConcernController extends Controller
                 'severity' => $concern->severity ?? 'medium',
                 'status' => $statusStr,
                 'visibility' => $concern->visibility,
+                'private_resolution' => $privateResolution,
                 'description' => $concern->description,
                 'location_label' => $concern->locationLabel(),
                 'lat' => $coordinates['lat'],

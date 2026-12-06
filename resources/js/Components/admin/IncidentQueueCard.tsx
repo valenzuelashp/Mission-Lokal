@@ -9,8 +9,8 @@ const statusLabel: Record<MissionStatus, string> = {
     assigned: 'Assigned',
     acknowledged: 'Acknowledged',
     in_progress: 'In Progress',
-    completed: 'Completed Work',
-    verified: 'Verified & Closed',
+    completed: 'Proof submitted',
+    verified: 'Verified',
     cancelled: 'Cancelled',
 };
 
@@ -59,7 +59,7 @@ export default function MissionQueueCard({ mission }: Props) {
                             {mission.priority === 'med' ? 'Medium Priority' : `${mission.priority.toUpperCase()} Priority`}
                         </Badge>
                         <span className="text-slate-700 font-bold">
-                            {mission.assignee ? `Unit: ${mission.assignee}` : '⚠️ Unassigned'}
+                            {mission.assignee ? `Assigned personnel: ${mission.assignee}` : 'No personnel assigned'}
                         </span>
                         <span className="text-slate-400 font-semibold ml-auto">Due {mission.due_date}</span>
                     </div>
@@ -73,14 +73,14 @@ export default function MissionQueueCard({ mission }: Props) {
                             )}
                             {mission.is_escalated && (
                                 <span className="flex items-center gap-1 font-bold text-orange-700 bg-orange-50 px-2.5 py-1 rounded-xl border border-orange-200 shadow-2xs">
-                                    <AlertTriangle className="h-3 w-3" /> Escalated
+                                    <AlertTriangle className="h-3 w-3" /> Needs attention
                                 </span>
                             )}
                         </div>
                     )}
 
                     <div className="flex items-center justify-end pt-2 text-xs font-black text-blue-700 group-hover:underline">
-                        <span>Manage Mission</span>
+                        <span>Manage mission</span>
                         <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
                     </div>
                 </CardContent>

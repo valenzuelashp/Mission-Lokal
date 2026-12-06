@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, ImageDown, LoaderCircle } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { downloadPdfAsPng } from '@/Lib/downloadPdfAsPng';
+import { alertTranslated } from '@/Lib/i18n';
 
 type Props = {
     pdfUrl: string;
@@ -19,7 +20,7 @@ export default function PdfPngDownloadButton({ pdfUrl, fileName, label = 'PNG', 
             await downloadPdfAsPng(pdfUrl, fileName);
         } catch (error) {
             console.error('PNG export failed.', error);
-            window.alert('Could not create the PNG. Please try the PDF download instead.');
+            alertTranslated('Could not create the PNG. Please try the PDF download instead.');
         } finally {
             setIsDownloading(false);
         }

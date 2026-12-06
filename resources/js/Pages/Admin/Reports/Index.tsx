@@ -12,15 +12,15 @@ type FilterKey = 'all' | 'ai_pending' | 'ai_processed' | 'analysis_missing' | 'u
 type ScoreDisplay = 'severity' | 'priority';
 
 const tabs: { key: FilterKey; label: string }[] = [
-    { key: 'all', label: 'All Reports' },
-    { key: 'ai_pending', label: 'AI Analysis Pending' },
-    { key: 'ai_processed', label: 'AI Processed' },
-    { key: 'analysis_missing', label: 'Analysis Missing' },
-    { key: 'under_review', label: 'Under Review' },
-    { key: 'active', label: 'Active Deployment' },
-    { key: 'candidates', label: 'AI Candidates (To Merge)' },
-    { key: 'merged', label: 'Merged (Duplicates)' },
-    { key: 'rejected', label: 'Rejected / Spam' },
+    { key: 'all', label: 'All Concerns' },
+    { key: 'ai_pending', label: 'AI-assisted triage pending' },
+    { key: 'ai_processed', label: 'AI-assisted triage complete' },
+    { key: 'analysis_missing', label: 'Triage unavailable' },
+    { key: 'under_review', label: 'Staff review' },
+    { key: 'active', label: 'Mission assigned' },
+    { key: 'candidates', label: 'Possible matches' },
+    { key: 'merged', label: 'Duplicates' },
+    { key: 'rejected', label: 'Rejected or spam' },
     { key: 'withdrawal_requests', label: 'Withdrawal Requests' },
 ];
 
@@ -99,29 +99,29 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
     }, [rankedReports, filter, search]);
 
     return (
-        <AdminLayout title={`Mission-Lokal Admin: ${archivedView ? 'Archived Reports' : 'Report Queue'}`}>
-            <Head title={archivedView ? 'Archived Reports' : 'Report Queue'} />
+        <AdminLayout title={`Mission-Lokal Admin: ${archivedView ? 'Archived Concerns' : 'Concern triage'}`}>
+            <Head title={archivedView ? 'Archived Concerns' : 'Concern triage'} />
 
             <div className="w-full space-y-6 pb-12">
                 {/* Header Section */}
                 <div className="flex flex-col gap-3 border-b border-slate-200/60 pb-5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{archivedView ? 'Archived Report History' : 'AI Triage & Report Queue'}</h2>
+                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{archivedView ? 'Archived Concerns' : 'Concerns to review'}</h2>
                         <p className="mt-1 text-sm font-medium text-slate-500 max-w-3xl">
                             {archivedView
-                                ? 'Archived reports are retained for audit and follow-up, and are not available for further triage actions.'
-                                : 'Reports are prioritized by AI severity, safety keywords, and waiting time. Review potential matches and merge reports seamlessly.'}
+                                ? 'Archived Concerns stay available for history, but can no longer be updated.'
+                                : 'Concerns are sorted by severity and wait time. Review AI-assisted triage suggestions and possible matches before deciding what to do.'}
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <Button asChild variant="outline" className="shrink-0">
                             <Link href={archivedView ? '/admin/reports' : '/admin/reports?archived=1'}>
-                                <Archive className="mr-2 h-4 w-4" />{archivedView ? 'Active report queue' : 'Archived reports'}
+                                <Archive className="mr-2 h-4 w-4" />{archivedView ? 'Current Concerns' : 'Archived Concerns'}
                             </Link>
                         </Button>
                         {!archivedView && (
                             <Button asChild className="shrink-0 bg-cyan-800 text-white hover:bg-cyan-900">
-                                <Link href="/admin/reports/intake"><ClipboardPlus className="mr-2 h-4 w-4" />Log desk concern</Link>
+                                <Link href="/admin/reports/intake"><ClipboardPlus className="mr-2 h-4 w-4" />Record a phone or walk-in Concern</Link>
                             </Button>
                         )}
                     </div>
@@ -160,7 +160,7 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                             <Input
                                 className="pl-10 bg-white text-xs h-11 border-slate-200 focus:bg-white transition-colors rounded-xl shadow-none focus-visible:ring-1 focus-visible:ring-blue-500"
-                                placeholder="Search reports by ID, incident type, location, category, or duplicate title…"
+                                placeholder="Search by Concern ID, title, location, or category…"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />
@@ -173,8 +173,8 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                                 value={scoreDisplay}
                                 onChange={(e) => setScoreDisplay(e.target.value as ScoreDisplay)}
                             >
-                                <option value="severity">AI Severity</option>
-                                <option value="priority">Priority</option>
+                                <option value="severity">AI-suggested severity</option>
+                                <option value="priority">Community support</option>
                             </select>
                         </label>
                     </div>
@@ -183,8 +183,8 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                 {/* Main Data Table Section */}
                 <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{reports.length}</strong> {archivedView ? 'archived reports' : 'incoming reports'}</span>
-                        <span className="text-[11px] text-slate-400 font-normal normal-case">Updated in real-time</span>
+                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{reports.length}</strong> {archivedView ? 'archived Concerns' : 'incoming Concerns'}</span>
+                        <span className="text-[11px] text-slate-400 font-normal normal-case">Updates automatically</span>
                     </div>
                     <div className="overflow-x-auto">
                         <ReportQueueTable

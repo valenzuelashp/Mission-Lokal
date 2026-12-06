@@ -111,7 +111,7 @@ class DilgReportController extends Controller
                 'start' => $start->format('F j, Y'),
                 'end' => $end->format('F j, Y'),
             ],
-            'generated_at' => now()->format('F j, Y g:i A'),
+                'generated_at' => now()->format('F j, Y g:i A'),
             'summary' => [
                 'concerns_received' => $totalConcerns,
                 'concerns_resolved' => (int) ($concernStatuses['resolved'] ?? 0) + (int) ($concernStatuses['closed'] ?? 0),

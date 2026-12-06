@@ -150,6 +150,66 @@ class ResidentConcernSubmissionTest extends TestCase
         $this->assertSame('private', $concern->fresh()->visibility);
     }
 
+    public function test_sensitive_text_forces_privacy_even_when_a_non_sensitive_category_is_selected(): void
+    {
+        $this->post('/concerns', $this->payload([
+            'category_id' => 'drainage',
+            'title' => 'Request for help',
+            'description' => 'My partner abuses me at home and I need help.',
+        ]))->assertSessionHasNoErrors();
+
+        $concern = Concern::firstOrFail();
+        $this->assertSame('private', $concern->visibility);
+        $this->assertTrue($concern->is_vawc);
+        $this->assertTrue($concern->is_blotter_candidate);
+
+        $concern->update(['visibility' => 'public']);
+        $this->assertSame('private', $concern->fresh()->visibility);
+    }
+
+    public function test_other_sensitive_text_is_private_under_a_public_category(): void
+    {
+        foreach ([
+            'A neighbor keeps stalking me after I reported the blocked drain.',
+            'I was threatened and blackmailed by someone nearby.',
+            'I am struggling with self-harm and need private help.',
+            'My home address is 12 Example Street and my passport number is ABC123.',
+            'I was diagnosed with a medical condition and do not want it public.',
+        ] as $description) {
+            $this->post('/concerns', $this->payload([
+                'category_id' => 'drainage',
+                'title' => 'Request for confidential help',
+                'description' => $description,
+            ]))->assertSessionHasNoErrors();
+
+            $concern = Concern::where('description', $description)->firstOrFail();
+            $this->assertSame('private', $concern->visibility, $description);
+        }
+    }
+
+    public function test_a_force_private_subcategory_cannot_be_made_public_later(): void
+    {
+        $categoryId = DB::table('concern_categories')->where('code', 'NOISE')->value('id');
+        DB::table('concern_subcategories')->insert([
+            'id' => 1,
+            'category_id' => $categoryId,
+            'code' => 'NOISE',
+            'force_private' => true,
+        ]);
+
+        $this->post('/concerns', $this->payload([
+            'category_id' => 'noise',
+            'title' => 'Routine noise complaint',
+            'description' => 'A nearby videoke is too loud at night.',
+        ]))->assertSessionHasNoErrors();
+
+        $concern = Concern::firstOrFail();
+        $this->assertSame('private', $concern->visibility);
+
+        $concern->update(['visibility' => 'public']);
+        $this->assertSame('private', $concern->fresh()->visibility);
+    }
+
     public function test_resident_cannot_choose_visibility_and_sensitive_contact_details_are_private(): void
     {
         $admin = User::create([

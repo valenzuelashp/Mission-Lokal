@@ -10,6 +10,7 @@ export interface User {
     id: string;
     account_id: string;
     role: UserRole;
+    preferred_locale?: 'en' | 'fil';
     admin_type?: 'general' | 'radio_room' | null;
     first_name?: string;
     middle_name?: string;
@@ -29,6 +30,8 @@ export interface User {
 }
 
 export interface PageProps {
+    locale?: 'en' | 'fil';
+    available_locales?: Record<'en' | 'fil', string>;
     auth: {
         show_password_prompt: any;
         user: User | null;
@@ -53,6 +56,8 @@ export interface PageProps {
         label: string | null;
         hours: string | null;
         is_active: boolean;
+        on_duty: boolean;
+        scheduled_now: boolean;
     } | null;
     pending_reports_count?: number;
     pending_missions_count?: number;
@@ -283,6 +288,10 @@ export interface ConcernDetail extends PublicConcern {
         estimated_duration: string | null;
         estimated_completion: string | null;
     };
+    private_resolution?: {
+        notes: string | null;
+        verified_at: string;
+    } | null;
 }
 
 export interface ConcernShowPageProps extends PageProps {
@@ -407,7 +416,43 @@ export interface AdminMissionQueuePageProps extends PageProps {
 export interface PersonnelChecklistItem {
     id: string;
     label: string;
+    source: 'generated' | 'barangay_policy';
+    policy_reference: string | null;
+    created_by_name: string | null;
     done: boolean;
+}
+
+export type ExternalAgencyReferralStatus =
+    | 'pending'
+    | 'contacted'
+    | 'awaiting_response'
+    | 'resolved'
+    | 'unable_to_reach';
+
+export type ExternalAgencyReferralReason =
+    | 'outside_assigned_scope'
+    | 'agency_authority'
+    | 'safety_escalation';
+
+export interface ExternalAgencyReferralUpdate {
+    id: string;
+    status: ExternalAgencyReferralStatus;
+    status_label: string;
+    note: string | null;
+    contacted_at: string | null;
+    created_at: string | null;
+    reported_by: string;
+}
+
+export interface ExternalAgencyReferral {
+    id: string;
+    agency_name: string;
+    external_reference: string | null;
+    assessment_reasons: ExternalAgencyReferralReason[];
+    status: ExternalAgencyReferralStatus;
+    status_label: string;
+    created_at: string | null;
+    updates: ExternalAgencyReferralUpdate[];
 }
 
 export interface PersonnelMission {
@@ -436,10 +481,16 @@ export interface PersonnelMission {
     proof_notes?: string | null;
     proof_photos?: string[];
     proof_submitted?: boolean;
+    can_edit_proof?: boolean;
+    proof_work_location?: string | null;
+    proof_location_note?: string | null;
+    proof_submitted_at?: string | null;
     is_assigned?: boolean;
     can_turnover?: boolean;
+    turnover_on_duty?: boolean;
     next_shift_label?: string | null;
     turnover_candidates?: { id: string; name: string }[];
+    external_referrals?: ExternalAgencyReferral[];
 }
 
 export interface PersonnelMissionsPageProps extends PageProps {

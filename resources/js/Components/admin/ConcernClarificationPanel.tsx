@@ -4,6 +4,7 @@ import { ChevronDown, MessageSquare, Plus, RefreshCw, Send, X } from 'lucide-rea
 import { Button } from '@/Components/ui/button';
 import ConcernClarificationHistory from '@/Components/shared/ConcernClarificationHistory';
 import type { ConcernClarification, ConcernReportQuality } from '@/Types';
+import { translateTemplate } from '@/Lib/i18n';
 
 interface Props {
     concernId: string;
@@ -74,7 +75,7 @@ export default function ConcernClarificationPanel({ concernId, missingDetails, s
                     <p className="text-xs leading-relaxed text-slate-600">Edit the suggested questions before sending. Only ask for details the resident can provide safely.</p>
                     {data.questions.map((question, index) => <div key={index} className="space-y-1.5">
                         <label htmlFor={`clarification-question-${index}`} className="text-xs font-bold text-slate-700">Question {index + 1}</label>
-                        <div className="flex items-start gap-2"><textarea id={`clarification-question-${index}`} value={question} onChange={event => setData('questions', data.questions.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} required maxLength={500} rows={2} className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-blue-500" />{data.questions.length > 1 && <Button type="button" variant="ghost" size="icon" aria-label={`Remove question ${index + 1}`} onClick={() => setData('questions', data.questions.filter((_, itemIndex) => itemIndex !== index))}><X className="h-4 w-4" /></Button>}</div>
+                        <div className="flex items-start gap-2"><textarea id={`clarification-question-${index}`} value={question} onChange={event => setData('questions', data.questions.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} required maxLength={500} rows={2} className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-blue-500" />{data.questions.length > 1 && <Button type="button" variant="ghost" size="icon" aria-label={translateTemplate('Remove question {number}', { number: index + 1 })} onClick={() => setData('questions', data.questions.filter((_, itemIndex) => itemIndex !== index))}><X className="h-4 w-4" /></Button>}</div>
                         {fieldErrors[`questions.${index}`] && <p role="alert" className="text-xs text-red-700">{fieldErrors[`questions.${index}`]}</p>}
                     </div>)}
                     {errors.questions && <p role="alert" className="text-xs text-red-700">{errors.questions}</p>}

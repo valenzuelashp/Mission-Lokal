@@ -4,6 +4,7 @@ import { Button } from '@/Components/ui/button';
 import ConcernCameraCapture from '@/Components/resident/ConcernCameraCapture';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import { appendConcernPhotos, MAX_CONCERN_PHOTOS, prefersNativeConcernCamera } from '@/Lib/concernPhotos';
+import { translateTemplate } from '@/Lib/i18n';
 
 type Props = {
     files: File[];
@@ -24,8 +25,8 @@ function PhotoPreview({ file, index, disabled, onRemove }: { file: File; index: 
 
     return <li className="min-w-0">
         <div className={`relative overflow-hidden rounded-2xl border ${theme.cardBorder} ${theme.accentSurface}`}>
-            {src && <img src={src} alt={`Selected concern photo ${index + 1}`} className="aspect-square w-full object-cover" />}
-            <button type="button" disabled={disabled} onClick={onRemove} aria-label={`Remove photo ${index + 1}`}
+            {src && <img src={src} alt={translateTemplate('Selected report photo {number}', { number: index + 1 })} className="aspect-square w-full object-cover" />}
+            <button type="button" disabled={disabled} onClick={onRemove} aria-label={translateTemplate('Remove photo {number}', { number: index + 1 })}
                 className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900/75 text-white hover:bg-red-700 disabled:opacity-50">
                 <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -59,7 +60,7 @@ export default function ConcernPhotoPicker({ files, onChange, existingCount = 0,
     };
 
     return <fieldset disabled={disabled} aria-describedby={`${id}-help`} className="min-w-0 space-y-3">
-        <legend className={`text-xs font-bold ${theme.textMain}`}>Photographic Evidence (Optional)</legend>
+        <legend className={`text-xs font-bold ${theme.textMain}`}>Add photos (optional)</legend>
         <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" disabled={disabled || full} aria-expanded={webcamOpen} onClick={() => {
                 setSelectionError('');
@@ -73,10 +74,10 @@ export default function ConcernPhotoPicker({ files, onChange, existingCount = 0,
             </Button>
         </div>
         <input ref={camera} type="file" accept="image/*" capture="environment" onChange={select} disabled={disabled || full} hidden aria-label="Take a photo with your camera" />
-        <input ref={gallery} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={select} disabled={disabled || full} hidden aria-label="Upload concern photos" />
+        <input ref={gallery} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={select} disabled={disabled || full} hidden aria-label="Upload report photos" />
         <div id={`${id}-help`} className={`space-y-1 text-xs leading-relaxed ${theme.textMuted}`}>
-            <p>Up to 4 photos, 4 MB each. JPG, PNG, or WebP. Take a photo uses your laptop webcam or your phone's camera.</p>
-            {existingCount > 0 && <p>{existingCount} {existingCount === 1 ? 'photo is' : 'photos are'} already attached to this concern.</p>}
+            <p>Add up to 4 JPG, PNG, or WebP photos (4 MB each).</p>
+            {existingCount > 0 && <p>{existingCount} {existingCount === 1 ? 'photo is' : 'photos are'} already attached to this report.</p>}
             <p aria-live="polite">{files.length + existingCount} of {MAX_CONCERN_PHOTOS} photos attached{full ? '. Photo limit reached.' : '.'}</p>
         </div>
         {webcamOpen && !disabled && !full && <ConcernCameraCapture onCapture={file => addPhotos([file])} onClose={() => setWebcamOpen(false)}

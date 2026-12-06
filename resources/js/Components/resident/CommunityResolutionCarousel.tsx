@@ -43,10 +43,10 @@ export default function CommunityResolutionCarousel({
             <CardHeader className={`flex flex-row items-center justify-between gap-3 pb-4 border-b ${theme.dividerColor}`}>
                 <CardTitle className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider ${theme.textMain}`}>
                     <CheckCircle2 className={`h-4 w-4 shrink-0 ${theme.primaryText}`} />
-                    {compact ? 'Latest Verified Resolution' : 'Community Resolutions'}
+                    {compact ? 'Latest resolution' : 'Community resolutions'}
                 </CardTitle>
                 <Link href="/resolutions" className={`shrink-0 text-xs font-bold ${theme.primaryText} hover:underline`}>
-                    See all →
+                    See all resolution posts →
                 </Link>
             </CardHeader>
             <CardContent className={`space-y-3 ${compact ? 'p-4 sm:p-5' : 'pt-4'}`}>
@@ -69,7 +69,7 @@ export default function CommunityResolutionCarousel({
                         {activeItem.body}
                     </p>
                     {!compact && (
-                        <span className={`inline-block text-xs font-bold ${theme.primaryText}`}>Open resolution archive →</span>
+                        <span className={`inline-block text-xs font-bold ${theme.primaryText}`}>See all resolutions →</span>
                     )}
                 </Link>
 
@@ -78,10 +78,10 @@ export default function CommunityResolutionCarousel({
                         {items.length > 1 ? `${activeIndex + 1} of ${items.length}` : 'Latest update'}
                     </span>
                     <div className="flex gap-2">
-                        <Button type="button" variant="outline" size="icon" aria-label="Previous resolution" onClick={previous} disabled={items.length < 2} className="h-8 w-8 rounded-lg">
+                        <Button type="button" variant="outline" size="icon" aria-label="Previous update" onClick={previous} disabled={items.length < 2} className="h-8 w-8 rounded-lg">
                             <ChevronLeft className="h-4 w-4" />
                         </Button>
-                        <Button type="button" variant="outline" size="icon" aria-label="Next resolution" onClick={next} disabled={items.length < 2} className="h-8 w-8 rounded-lg">
+                        <Button type="button" variant="outline" size="icon" aria-label="Next update" onClick={next} disabled={items.length < 2} className="h-8 w-8 rounded-lg">
                             <ChevronRight className="h-4 w-4" />
                         </Button>
                     </div>

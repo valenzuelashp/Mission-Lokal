@@ -10,11 +10,11 @@ import { cn } from '@/Lib/utils';
 import { ChevronRight, GitMerge, ShieldAlert } from 'lucide-react';
 
 const queueLabel: Record<AdminReport['queue_status'], string> = {
-    ai_pending: 'AI Analysis Pending',
-    ai_processed: 'AI Processed',
-    analysis_missing: 'Analysis Missing',
-    under_review: 'Under Review',
-    active: 'Active',
+    ai_pending: 'AI-assisted triage pending',
+    ai_processed: 'AI-assisted triage complete',
+    analysis_missing: 'Triage unavailable',
+    under_review: 'Staff review',
+    active: 'Work assigned',
     rejected: 'Rejected',
     spam: 'Spam',
 };
@@ -39,7 +39,7 @@ export default function ReportQueueTable({ reports, scoreDisplay, maxUpvotes }: 
     if (reports.length === 0) {
         return (
             <div className="py-20 text-center rounded-3xl border border-dashed border-slate-300 bg-slate-50/50">
-                <p className="text-sm font-semibold text-muted-foreground">No reports found in this operational queue.</p>
+                <p className="text-sm font-semibold text-muted-foreground">No Concerns found.</p>
             </div>
         );
     }
@@ -63,11 +63,11 @@ export default function ReportQueueTable({ reports, scoreDisplay, maxUpvotes }: 
                         <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-black uppercase tracking-wider text-slate-400">
                             <th className="px-6 py-4 w-20">Rank</th>
                             <th className="px-6 py-4 w-28">ID</th>
-                            <th className="px-6 py-4">Incident Concern</th>
+                            <th className="px-6 py-4">Concern</th>
                             <th className="px-6 py-4">Location</th>
-                            <th className="px-6 py-4">AI Category</th>
-                            <th className="px-6 py-4">{scoreDisplay === 'severity' ? 'AI Severity' : 'Upvotes'}</th>
-                            <th className="px-6 py-4">Duplicate / Status</th>
+                            <th className="px-6 py-4">Suggested category</th>
+                            <th className="px-6 py-4">{scoreDisplay === 'severity' ? 'AI-suggested severity' : 'Community support'}</th>
+                            <th className="px-6 py-4">Possible match / status</th>
                             <th className="px-6 py-4 text-right w-36">Action</th>
                         </tr>
                     </thead>
@@ -137,7 +137,7 @@ export default function ReportQueueTable({ reports, scoreDisplay, maxUpvotes }: 
                                         <div className="space-y-1.5">
                                             {scoreDisplay === 'severity' ? (
                                                 row.ai_severity === null ? (
-                                                    <span className="text-xs font-semibold text-slate-500">Awaiting AI assessment</span>
+                                                    <span className="text-xs font-semibold text-slate-500">AI-assisted triage pending</span>
                                                 ) : <SeverityBar score={row.ai_severity} />
                                             ) : (
                                                 <PriorityBar score={row.upvotes_count ?? 0} maxScore={maxUpvotes} />
@@ -155,7 +155,7 @@ export default function ReportQueueTable({ reports, scoreDisplay, maxUpvotes }: 
                                             {row.has_duplicate_candidate && !row.is_duplicate && (
                                                 <Badge className="bg-amber-100 text-amber-950 border-amber-300 font-extrabold text-[10px] gap-1 px-2 py-0.5">
                                                     <ShieldAlert className="h-3 w-3 text-amber-600" />
-                                                    Candidate: {row.duplicate_similarity ? `${Math.round(row.duplicate_similarity * 100)}%` : 'Match'}
+                                                    Possible match: {row.duplicate_similarity ? `${Math.round(row.duplicate_similarity * 100)}%` : 'Review'}
                                                 </Badge>
                                             )}
 
@@ -169,14 +169,14 @@ export default function ReportQueueTable({ reports, scoreDisplay, maxUpvotes }: 
                                             {row.is_duplicate && (
                                                 <Badge className="bg-purple-100 text-purple-950 border-purple-300 font-extrabold text-[10px] gap-1 px-2 py-0.5">
                                                     <GitMerge className="h-3 w-3 text-purple-600" />
-                                                    Merged Child
+                                                    Duplicate Concern
                                                 </Badge>
                                             )}
 
                                             {row.is_merged_master && (
                                                 <Badge className="bg-blue-100 text-blue-950 border-blue-300 font-extrabold text-[10px] gap-1 px-2 py-0.5">
                                                     <GitMerge className="h-3 w-3 text-blue-600" />
-                                                    Master ({row.merged_duplicates_count} linked)
+                                                    Main Concern ({row.merged_duplicates_count} related)
                                                 </Badge>
                                             )}
                                         </div>

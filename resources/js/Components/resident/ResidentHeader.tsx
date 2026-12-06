@@ -5,9 +5,11 @@ import ResidentLogoutButton from '@/Components/resident/ResidentLogoutButton';
 import UserAvatar from '@/Components/shared/UserAvatar';
 import ThemePickerModal from '@/Components/resident/ThemePickerModal';
 import { Input } from '@/Components/ui/input';
+import LanguageSwitcher from '@/Components/shared/LanguageSwitcher';
 import { Badge } from '@/Components/ui/badge';
 import { useAuth } from '@/Hooks/usePageProps';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
+import { translate } from '@/Lib/i18n';
 import type { PageProps } from '@/Types';
 
 type Props = {
@@ -53,8 +55,8 @@ export default function ResidentHeader({ unreadCount, onNotificationsClick }: Pr
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         className={`h-11 rounded-2xl pl-11 pr-12 text-xs font-bold ${theme.inputBg} ${theme.cardBorder} ${theme.textMain} shadow-2xs`}
-                        placeholder="Search community concerns…"
-                        aria-label="Search community concerns"
+                        placeholder={translate('Search Concerns…')}
+                        aria-label={translate('Search Concerns')}
                     />
                     <button
                         type="submit"
@@ -67,13 +69,16 @@ export default function ResidentHeader({ unreadCount, onNotificationsClick }: Pr
                 </form>
 
                 <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
+                    <div className="hidden xl:block">
+                        <LanguageSwitcher compact />
+                    </div>
                     <ThemePickerModal />
 
                     <button
                         type="button"
                         onClick={() => setMobileSearchOpen((open) => !open)}
                         className={`flex h-10 w-10 items-center justify-center rounded-2xl md:hidden sm:h-11 sm:w-11 ${theme.textMuted} ${theme.hoverBg}`}
-                        aria-label={mobileSearchOpen ? 'Close search' : 'Open search'}
+                        aria-label={translate(mobileSearchOpen ? 'Close search' : 'Open search')}
                         aria-expanded={mobileSearchOpen}
                     >
                         {mobileSearchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
@@ -82,7 +87,7 @@ export default function ResidentHeader({ unreadCount, onNotificationsClick }: Pr
                     <Link
                         href="/calendar"
                         className={`hidden h-10 w-10 items-center justify-center rounded-2xl lg:flex xl:h-11 xl:w-11 ${theme.textMuted} ${theme.hoverBg} hover:opacity-100 transition-colors`}
-                        aria-label="Calendar"
+                        aria-label={translate('Calendar')}
                     >
                         <CalendarDays className="h-5 w-5" />
                     </Link>
@@ -90,10 +95,10 @@ export default function ResidentHeader({ unreadCount, onNotificationsClick }: Pr
                     <Link
                         href="/blotters"
                         className={`relative hidden lg:flex items-center gap-2 text-xs font-black ${theme.textMuted} ${theme.hoverBg} hover:opacity-100 transition-colors px-3 py-2 rounded-2xl`}
-                        aria-label={recordsUnread > 0 ? `My Records, ${recordsUnread} unread updates` : 'My Records'}
+                        aria-label={translate(recordsUnread > 0 ? `My Concerns, ${recordsUnread} unread updates` : 'My Concerns')}
                     >
                         <ShieldCheck className="h-4 w-4" />
-                        <span className="hidden xl:inline">My Records</span>
+                        <span className="hidden xl:inline">{translate('My Concerns')}</span>
                         {recordsUnread > 0 && (
                             <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white ring-2 ring-white">
                                 {recordsUnread > 99 ? '99+' : recordsUnread}
@@ -104,10 +109,10 @@ export default function ResidentHeader({ unreadCount, onNotificationsClick }: Pr
                     <Link 
                         href="/help" 
                         className={`hidden lg:flex items-center gap-2 text-xs font-black ${theme.textMuted} ${theme.hoverBg} transition-colors px-3 py-2 rounded-2xl`}
-                        aria-label="Help"
+                        aria-label={translate('Help')}
                     >
                         <CircleHelp className="h-4 w-4" />
-                        <span className="hidden xl:inline">Help</span>
+                        <span className="hidden xl:inline">{translate('Help')}</span>
                     </Link>
 
                     <button
@@ -150,8 +155,8 @@ export default function ResidentHeader({ unreadCount, onNotificationsClick }: Pr
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                             className={`h-11 rounded-xl pl-10 pr-12 text-xs font-bold ${theme.inputBg} ${theme.cardBorder} ${theme.textMain}`}
-                            placeholder="Search community concerns…"
-                            aria-label="Search community concerns"
+                            placeholder={translate('Search Concerns…')}
+                            aria-label={translate('Search Concerns')}
                             autoFocus
                         />
                         <button

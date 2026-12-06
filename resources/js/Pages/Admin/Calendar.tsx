@@ -23,7 +23,7 @@ export default function Calendar(props: CalendarPageProps) {
                             <CalendarIcon className="h-7 w-7 text-blue-600" /> Municipal Operations Calendar
                         </h1>
                         <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-                            Synchronized schedule tracking advisories, events, volunteer operations, and mission deadlines.
+                            Calendar of notices, events, volunteer work, and mission due dates.
                         </p>
                     </div>
                 </div>

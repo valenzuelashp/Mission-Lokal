@@ -5,20 +5,22 @@ import { useActivePath } from '@/Hooks/useActivePath';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import { cn } from '@/Lib/utils';
 import type { PageProps } from '@/Types';
+import { translate } from '@/Lib/i18n';
+import LanguageSwitcher from '@/Components/shared/LanguageSwitcher';
 
 const items = [
-    { href: '/feed', label: 'Feed', icon: Home },
+    { href: '/feed', label: 'Community', icon: Home },
     { href: '/announcements', label: 'News', icon: Megaphone },
-    { href: '/calendar', label: 'Calendar', icon: CalendarDays },
-    { href: '/blotter/new', label: 'File', ariaLabel: 'File a blotter case', icon: FileText },
+    { href: '/calendar', label: 'Events', icon: CalendarDays },
+    { href: '/blotter/new', label: 'Blotter', ariaLabel: 'File a blotter case', icon: FileText },
 ];
 
 const moreItems = [
-    { href: '/blotters', label: 'My Records', icon: ShieldCheck },
+    { href: '/blotters', label: 'My Concerns', icon: ShieldCheck },
     { href: '/library', label: 'Resource Library', icon: BookOpen },
-    { href: '/documents', label: 'Barangay Documents', icon: ScrollText },
+    { href: '/documents', label: 'Certificates', icon: ScrollText },
     { href: '/help', label: 'Help', icon: CircleHelp },
-    { href: '/profile', label: 'Resident Profile', icon: User },
+    { href: '/profile', label: 'Profile', icon: User },
 ];
 
 export default function MobileBottomNav() {
@@ -55,7 +57,7 @@ export default function MobileBottomNav() {
                         className={`glass-panel fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[51] mx-auto max-h-[min(65vh,28rem)] max-w-xl overflow-y-auto rounded-3xl border p-4 shadow-2xl ${theme.cardBorder} ${theme.cardBg}`}
                     >
                         <div className={`mb-2 flex items-center justify-between border-b pb-3 ${theme.dividerColor}`}>
-                            <h2 id="resident-mobile-more-title" className={`text-xs font-black uppercase tracking-wider ${theme.textMain}`}>More</h2>
+                            <h2 id="resident-mobile-more-title" className={`text-xs font-black uppercase tracking-wider ${theme.textMain}`}>{translate('More')}</h2>
                             <button
                                 type="button"
                                 onClick={() => setMoreOpen(false)}
@@ -66,6 +68,9 @@ export default function MobileBottomNav() {
                             </button>
                         </div>
                         <div className="space-y-1">
+                            <div className="mb-2 rounded-2xl border border-slate-200 bg-slate-50/80 px-3 py-2.5">
+                                <LanguageSwitcher />
+                            </div>
                             {moreItems.map(({ href, label, icon: Icon }) => (
                                 <Link
                                     key={href}
@@ -74,7 +79,7 @@ export default function MobileBottomNav() {
                                     className={`flex min-h-12 items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-bold ${theme.textMain} ${theme.hoverBg}`}
                                 >
                                     <Icon className={`h-4 w-4 shrink-0 ${isActive(href) ? theme.primaryText : theme.textMuted}`} />
-                                    <span>{label}</span>
+                                    <span>{translate(label)}</span>
                                     {href === '/blotters' && recordsUnread > 0 && (
                                         <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white">
                                             {recordsUnread > 99 ? '99+' : recordsUnread}
@@ -95,7 +100,7 @@ export default function MobileBottomNav() {
                         <Link
                             key={href}
                             href={href}
-                            aria-label={ariaLabel ?? label}
+                            aria-label={translate(ariaLabel ?? label)}
                             className={cn(
                                 'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1.5 py-1 text-[10px] font-black uppercase tracking-wider transition-colors sm:text-[11px]',
                                 active
@@ -104,14 +109,14 @@ export default function MobileBottomNav() {
                             )}
                         >
                             <Icon className={cn('h-5 w-5 shrink-0', active ? theme.primaryText : 'opacity-60')} />
-                            <span className="truncate">{label}</span>
+                            <span className="truncate">{translate(label)}</span>
                         </Link>
                     );
                 })}
                 <button
                     type="button"
                     onClick={() => setMoreOpen((open) => !open)}
-                    aria-label={recordsUnread > 0 ? `More navigation, ${recordsUnread} unread record updates` : 'More navigation'}
+                    aria-label={translate(recordsUnread > 0 ? `More navigation, ${recordsUnread} unread record updates` : 'More navigation')}
                     aria-expanded={moreOpen}
                     className={cn(
                         'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1.5 py-1 text-[10px] font-black uppercase tracking-wider transition-colors sm:text-[11px]',
@@ -126,7 +131,7 @@ export default function MobileBottomNav() {
                             </span>
                         )}
                     </span>
-                    <span>More</span>
+                    <span>{translate('More')}</span>
                 </button>
             </div>
             </nav>

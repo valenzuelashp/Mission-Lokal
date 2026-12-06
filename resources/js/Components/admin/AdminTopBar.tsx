@@ -27,7 +27,7 @@ export default function AdminTopBar({ title, unreadCount, onMenuClick, onNotific
                         <span className="sm:hidden">{shortTitle}</span>
                         <span className="hidden sm:inline">{title}</span>
                     </h1>
-                    <p className="text-[11px] font-semibold text-slate-400 hidden sm:block">Barangay Operations & Triage Dashboard</p>
+                    <p className="text-[11px] font-semibold text-slate-400 hidden sm:block">Barangay dashboard</p>
                 </div>
             </div>
 
@@ -35,7 +35,7 @@ export default function AdminTopBar({ title, unreadCount, onMenuClick, onNotific
                 <ThemeToggle />
                 <div className="relative hidden w-full max-w-xs md:block">
                     <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <Input className="pl-10 bg-slate-50/70 border-slate-200 text-xs h-10 rounded-2xl shadow-none" placeholder="Search mission ID or record…" readOnly />
+                    <Input className="pl-10 bg-slate-50/70 border-slate-200 text-xs h-10 rounded-2xl shadow-none" placeholder="Search mission ID or Concern…" readOnly />
                 </div>
                 
                 <Button

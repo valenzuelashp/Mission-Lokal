@@ -4,6 +4,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
 import { ShieldCheck, ArrowLeft, AlertCircle } from 'lucide-react';
+import { translateTemplate } from '@/Lib/i18n';
 
 declare function route(name: string, params?: any): string;
 
@@ -99,8 +100,8 @@ export default function Show({
         .join('')} ID Document`;
 
     return (
-        <AdminLayout title={`Reviewing Registration: ${resident.first_name} ${resident.last_name}`}>
-            <Head title={`Verify: ${resident.first_name} ${resident.last_name}`} />
+        <AdminLayout title={translateTemplate('Reviewing Registration: {name}', { name: `${resident.first_name} ${resident.last_name}` })}>
+            <Head title={translateTemplate('Verify: {name}', { name: `${resident.first_name} ${resident.last_name}` })} />
 
             <div className="mx-auto max-w-7xl space-y-8 pb-16">
                 

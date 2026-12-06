@@ -53,6 +53,9 @@ class ConcernResponsePlanTest extends TestCase
             $table->uuid('mission_id');
             $table->unsignedSmallInteger('step_order');
             $table->text('description');
+            $table->string('source')->default('generated');
+            $table->string('policy_reference')->nullable();
+            $table->uuid('created_by')->nullable();
             $table->boolean('is_completed')->default(false);
         });
         DB::table('concern_subcategories')->insert(['id' => 4, 'code' => 'DRAINAGE']);
@@ -143,6 +146,32 @@ class ConcernResponsePlanTest extends TestCase
         $this->assertSame(1, $mission->checklistItems()->count());
         $this->assertTrue($mission->checklistItems()->first()->is_completed);
         $this->assertSame('An existing approved task.', $mission->checklistItems()->first()->description);
+    }
+
+    public function test_barangay_policy_actions_do_not_suppress_the_generated_procedure(): void
+    {
+        $concern = $this->concern();
+        ConcernAiAnalysis::create([
+            'concern_id' => $concern->id,
+            'suggested_subcategory_id' => 4,
+            'prescriptive_steps' => ['Inspect the affected drainage inlet.'],
+            'raw_model_output' => ['response_plan' => ['source' => 'gemini']],
+        ]);
+        $mission = Mission::create(['concern_id' => $concern->id]);
+        $mission->checklistItems()->create([
+            'step_order' => 1,
+            'description' => 'Notify the barangay duty officer per local policy.',
+            'source' => 'barangay_policy',
+            'policy_reference' => 'Operations Memo 12',
+        ]);
+
+        app(MissionLifecycleService::class)->ensureChecklist($mission, $concern);
+
+        $items = $mission->checklistItems()->orderBy('step_order')->get();
+        $this->assertCount(2, $items);
+        $this->assertSame('barangay_policy', $items[0]->source);
+        $this->assertSame('generated', $items[1]->source);
+        $this->assertSame('Inspect the affected drainage inlet.', $items[1]->description);
     }
 
     public function test_a_missing_playbook_does_not_remove_the_saved_plan(): void

@@ -1,10 +1,13 @@
+import { translate } from '@/Lib/i18n';
+
 export default function FormProgress({ current, total, labels }: { current: number; total: number; labels?: string[] }) {
     const percent = Math.max(0, Math.min(100, (current / total) * 100));
+    const stepLabel = `${translate('Step ')}${current}${translate(' of ')}${total}`;
 
     return (
-        <div aria-label={`Step ${current} of ${total}`} className="space-y-2">
+        <div aria-label={stepLabel} className="space-y-2">
             <div className="flex justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                <span>Step {current} of {total}</span>
+                <span>{stepLabel}</span>
                 <span>{Math.round(percent)}% complete</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuenow={current} aria-valuemin={1} aria-valuemax={total}>

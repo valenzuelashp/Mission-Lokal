@@ -5,6 +5,7 @@ import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
 import AdminLayout from '@/Layouts/AdminLayout';
 import type { PageProps } from '@/Types';
+import { confirmTranslated } from '@/Lib/i18n';
 
 type BlotterDetail = {
     id: string;
@@ -25,7 +26,7 @@ export default function Show({ blotter }: { blotter: BlotterDetail }) {
     const canModify = auth.user?.can_modify_system ?? true;
 
     const handleApprove = () => {
-        if (confirm("Are you sure you want to officially file this blotter and issue a sequential ticket number?")) {
+        if (confirmTranslated("Are you sure you want to officially file this blotter and issue a sequential ticket number?")) {
             router.post(`/admin/blotters/${blotter.id}/approve`);
         }
     };

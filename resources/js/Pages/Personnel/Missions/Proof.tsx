@@ -2,11 +2,11 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, MapPin, Upload, ShieldAlert, AlertCircle } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '@/Components/ui/button';
+import { confirmTranslated, translate, translateTemplate } from '@/Lib/i18n';
 import { Card, CardContent } from '@/Components/ui/card';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import PersonnelLayout from '@/Layouts/PersonnelLayout';
-import { demoPersonnelMissions } from '@/Lib/personnelDemo';
 import {
     deletePersonnelProofDraft,
     loadPersonnelProofDraft,
@@ -25,8 +25,7 @@ function createSubmissionId(): string {
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export default function Proof(props: Partial<PersonnelMissionPageProps>) {
-    const mission = props.mission ?? demoPersonnelMissions[0];
+export default function Proof({ mission }: PersonnelMissionPageProps) {
     const { flash, errors: sharedErrors } = usePage<PageProps & { errors?: Record<string, string> }>().props;
     const [initialSubmissionId] = useState(createSubmissionId);
     const [locationStatus, setLocationStatus] = useState('Work-site GPS is optional');
@@ -312,7 +311,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
     };
 
     const discardDraft = async () => {
-        if (!window.confirm('Delete this proof draft and its photos from this device?')) return;
+        if (!confirmTranslated('Delete this proof draft and its photos from this device?')) return;
         if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
         try {
             await deletePersonnelProofDraft(mission.id);
@@ -342,8 +341,8 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
     const serverErrors = alreadyCompleted ? [] : proofValidationMessages({ ...sharedErrors, ...errors });
 
     return (
-        <PersonnelLayout title={`Mission-Lokal Personnel: Proof — ${mission.display_id ?? mission.id}`}>
-            <Head title={`Proof — ${mission.display_id ?? mission.id}`} />
+        <PersonnelLayout title={translateTemplate('Mission-Lokal Personnel: Proof — {id}', { id: mission.display_id ?? mission.id })}>
+            <Head title={translateTemplate('Proof — {id}', { id: mission.display_id ?? mission.id })} />
 
             {flash.success && (
                 <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-6 py-4 text-xs font-bold text-emerald-900 shadow-2xs">
@@ -356,10 +355,10 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                 <Button variant="ghost" className="text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer p-0 h-auto mb-3" asChild>
                     <Link href={`/personnel/missions/${mission.id}`}>
                         <ArrowLeft className="mr-2 h-4 w-4" />
-                        Back to Mission Details
+                        Back to mission
                     </Link>
                 </Button>
-                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Submit Execution Proof</h2>
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Submit completion report</h2>
                 <p className="mt-1 break-words text-xs sm:text-sm font-medium text-slate-500">
                     {mission.display_id ?? mission.id} · {mission.title}
                 </p>
@@ -370,11 +369,11 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                     <CardContent className="space-y-5 p-6 sm:p-8">
                         <div className="grid gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-5 text-xs sm:grid-cols-2">
                             <div>
-                                <span className="text-slate-400 font-bold uppercase tracking-wider block">Operational Location</span>
+                                <span className="text-slate-400 font-bold uppercase tracking-wider block">Work location</span>
                                 <span className="font-black text-slate-900 mt-1 block text-sm">{mission.location}</span>
                             </div>
                             <div>
-                                <span className="text-slate-400 font-bold uppercase tracking-wider block">Target Deadline</span>
+                                <span className="text-slate-400 font-bold uppercase tracking-wider block">Due date</span>
                                 <span className="font-black text-slate-900 mt-1 block text-sm">{mission.due_date}</span>
                             </div>
                         </div>
@@ -388,7 +387,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
 
                 <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl overflow-hidden">
                     <CardContent className="space-y-5 p-6 sm:p-8">
-                        <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">Photographic Evidence</h3>
+                        <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">Work photos</h3>
                         <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 px-6 py-10 text-center transition-all hover:border-blue-300 hover:bg-slate-50">
                             <Upload className="mb-3 h-10 w-10 text-blue-600" />
                             <span className="text-xs sm:text-sm font-black text-slate-900">Tap to upload work photos</span>
@@ -410,7 +409,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
 
                         {data.photos.length > 0 && (
                             <div className="space-y-2">
-                                <p className="text-xs font-semibold text-slate-600">{data.photos.length} photo{data.photos.length === 1 ? '' : 's'} selected for proof.</p>
+                                <p className="text-xs font-semibold text-slate-600">{data.photos.length} {translate(data.photos.length === 1 ? 'photo selected.' : 'photos selected.')}</p>
                                 {data.photos.map((file, index) => (
                                     <p key={`${file.name}-${index}`} className="flex justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                                         <span className="min-w-0 truncate">{file.name}</span>
@@ -428,18 +427,18 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                             <div className="flex flex-wrap gap-2">
                                 {data.work_location_source === 'onsite_gps' && (
                                     <Button type="button" variant="outline" onClick={useMissionLocation} disabled={processing || checkingServer || alreadyCompleted || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
-                                        Use Mission Location
+                                        Use assigned location
                                     </Button>
                                 )}
                                 <Button type="button" variant="outline" onClick={captureLocation} disabled={!draftLoaded || processing || checkingServer || alreadyCompleted || capturingLocation} className="font-black text-xs rounded-xl h-11 px-5 cursor-pointer">
-                                    <MapPin className="mr-2 h-4 w-4" />{capturingLocation ? 'Capturing GPS...' : 'Capture Work-Site GPS'}
+                                    <MapPin className="mr-2 h-4 w-4" />{capturingLocation ? 'Getting location...' : 'Use current location'}
                                 </Button>
                             </div>
                         </div>
                         <p className="text-xs text-slate-500">
                             {data.work_location_source === 'onsite_gps'
-                                ? 'Work-site GPS captured. The assigned mission location is also recorded.'
-                                : `Work location: ${data.work_location}. This assigned location is used unless you capture GPS at the work site.`}
+                                ? 'Current location saved. The assigned work location is also recorded.'
+                                : `Work location: ${data.work_location}. This location is used unless you save your current location.`}
                             {' '}If you are reporting work done earlier, include when in the summary below.
                         </p>
 
@@ -452,7 +451,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
 
                 <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl overflow-hidden">
                     <CardContent className="space-y-4 p-6 sm:p-8">
-                        <Label htmlFor="notes" className="text-sm font-black uppercase tracking-wider text-slate-800">Field Execution Summary & Notes</Label>
+                        <Label htmlFor="notes" className="text-sm font-black uppercase tracking-wider text-slate-800">Work summary and notes</Label>
                         <Textarea
                             id="notes"
                             value={data.notes}
@@ -472,7 +471,7 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
 
                 <div className="space-y-2" aria-live="polite">
                     <p className={`rounded-xl px-4 py-3 text-xs font-semibold ${isOnline ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
-                        {isOnline ? 'Submit to upload your proof. The server connection and mission status are checked first.' : 'Your browser reports limited connectivity. Tap Submit or Retry Upload to check the server; an unreachable server will queue the proof on this device.'}
+                        {isOnline ? 'Submit to send your completion report. We will check the connection and mission status first.' : 'Connection may be limited. Submit or retry to check the server; if it is unreachable, your completion report will wait on this device.'}
                     </p>
                     {(draftMessage || draftError || serverErrors.length > 0) && (
                         <div
@@ -482,8 +481,8 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                             {draftError || serverErrors.join(' ') || draftMessage}
                         </div>
                     )}
-                    {alreadyCompleted && <Link href={`/personnel/missions/${mission.id}`} className="inline-block text-sm font-bold text-blue-700 underline">View submitted proof</Link>}
-                    <p className="text-xs leading-relaxed text-slate-500">Offline photos and notes stay in this browser on this device until successfully uploaded. Avoid saving proof on a shared device.</p>
+                    {alreadyCompleted && <Link href={`/personnel/missions/${mission.id}`} className="inline-block text-sm font-bold text-blue-700 underline">View submitted report</Link>}
+                    <p className="text-xs leading-relaxed text-slate-500">Photos and notes stay in this browser on this device until sent. Avoid saving reports on a shared device.</p>
                 </div>
 
                 <div className="flex flex-col gap-3.5 pt-2 sm:flex-row">
@@ -492,14 +491,14 @@ export default function Proof(props: Partial<PersonnelMissionPageProps>) {
                         className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3.5 sm:w-auto shadow-sm cursor-pointer rounded-2xl px-8 h-12"
                         disabled={!draftLoaded || processing || checkingServer || alreadyCompleted || capturingLocation || !notesValid || data.photos.length === 0 || !locationValid}
                     >
-                        {checkingServer ? 'Checking Server...' : processing ? 'Uploading Proof...' : alreadyCompleted ? 'Proof Already Submitted' : queuedForUpload ? 'Retry Upload' : 'Submit Proof & Complete Task'}
+                        {checkingServer ? 'Checking connection...' : processing ? 'Sending report...' : alreadyCompleted ? 'Report already sent' : queuedForUpload ? 'Retry sending' : 'Send report and finish'}
                     </Button>
                     <Button type="button" variant="outline" className="w-full sm:w-auto font-black text-xs py-3.5 cursor-pointer rounded-2xl px-8 h-12" asChild>
                         <Link href={`/personnel/missions/${mission.id}`}>Cancel</Link>
                     </Button>
                     {hasDraftContent && (
                         <Button type="button" variant="outline" onClick={discardDraft} disabled={processing || checkingServer || capturingLocation} className="w-full sm:w-auto font-black text-xs py-3.5 rounded-2xl px-8 h-12">
-                            Delete Device Draft
+                            Delete saved draft
                         </Button>
                     )}
                 </div>

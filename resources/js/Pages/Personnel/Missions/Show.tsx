@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { AlertCircle, ArrowLeft, Camera, CircleAlert, Flag, Phone, Shield } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Camera, ChevronRight, CircleAlert, Flag, Phone, Shield } from 'lucide-react';
 import CompactMissionStatus from '@/Components/personnel/CompactMissionStatus';
+import ExternalAgencyReferrals from '@/Components/personnel/ExternalAgencyReferrals';
 import MissionChecklist from '@/Components/personnel/MissionChecklist';
 import MissionStatusBadge from '@/Components/personnel/MissionStatusBadge';
 import MapView from '@/Components/maps/MapView';
@@ -8,7 +9,6 @@ import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import PersonnelLayout from '@/Layouts/PersonnelLayout';
-import { demoPersonnelMissions } from '@/Lib/personnelDemo';
 import type { MissionStatus, PageProps, PersonnelMissionPageProps } from '@/Types';
 
 type TimelineState = 'done' | 'current' | 'upcoming';
@@ -20,12 +20,11 @@ function stepState(done: boolean, current = false): TimelineState {
 }
 
 const nextStatus: Partial<Record<MissionStatus, { label: string; status: MissionStatus }>> = {
-    assigned: { label: 'Acknowledge Assignment', status: 'acknowledged' },
+    assigned: { label: 'Acknowledge mission', status: 'acknowledged' },
     acknowledged: { label: 'Start Field Work', status: 'in_progress' },
 };
 
-export default function Show(props: Partial<PersonnelMissionPageProps>) {
-    const mission = props.mission ?? demoPersonnelMissions[0];
+export default function Show({ mission }: PersonnelMissionPageProps) {
     const { flash } = usePage<PageProps>().props;
     const {
         data: turnoverData,
@@ -46,7 +45,7 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
     const assignmentAcknowledged = mission.assignment_acknowledged
         ?? ['acknowledged', 'in_progress', 'completed', 'verified'].includes(mission.status);
     const action = ['assigned', 'acknowledged', 'in_progress'].includes(mission.status) && !assignmentAcknowledged
-        ? { label: 'Acknowledge Assignment', status: 'acknowledged' as MissionStatus }
+        ? { label: 'Acknowledge mission', status: 'acknowledged' as MissionStatus }
         : nextStatus[mission.status];
     const readonly = ['completed', 'verified', 'cancelled'].includes(mission.status) || Boolean(mission.review_hold_at);
     const needsProof = isAssigned && mission.status === 'in_progress' && !mission.proof_submitted;
@@ -85,7 +84,7 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
     };
 
     return (
-        <PersonnelLayout title={`Department Mission: ${mission.display_id ?? mission.id}`}>
+        <PersonnelLayout title={`Mission: ${mission.display_id ?? mission.id}`}>
             <Head title={`Mission ${mission.display_id ?? mission.id}`} />
 
             {flash.success && (
@@ -102,12 +101,18 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <Button variant="ghost" className="text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer p-0 h-auto" asChild>
-                    <Link href="/personnel/missions">
-                        <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-                        Back to Department Queue
-                    </Link>
-                </Button>
+                <nav aria-label="Breadcrumb">
+                    <ol className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                        <li>
+                            <Link href="/personnel/missions" className="inline-flex items-center gap-1.5 rounded-lg py-1 text-slate-600 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
+                                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                                Department missions
+                            </Link>
+                        </li>
+                        <li aria-hidden="true"><ChevronRight className="h-3.5 w-3.5 text-slate-400" /></li>
+                        <li aria-current="page" className="font-mono text-slate-900">{mission.display_id ?? mission.id}</li>
+                    </ol>
+                </nav>
                 <MissionStatusBadge status={mission.status} />
             </div>
 
@@ -115,30 +120,97 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                 <h2 className="break-words text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{mission.display_id ?? mission.id} · {mission.title}</h2>
             </div>
 
+            {isAssigned && (action || needsProof || mission.proof_submitted || (!readonly && mission.status !== 'in_progress')) && (
+                <section aria-label="Mission actions" className="rounded-3xl border border-blue-200 bg-gradient-to-br from-white to-blue-50/70 p-4 shadow-sm sm:flex sm:items-center sm:justify-between sm:gap-5 sm:p-6">
+                    <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-blue-700">Next action</p>
+                        <h3 className="mt-1 text-base font-black text-slate-900">
+                            {action?.label ?? (needsProof ? checklistComplete ? 'Submit completion report' : 'Complete the mission checklist' : mission.proof_submitted ? 'Proof submitted' : 'Mission actions')}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                            {action
+                                ? action.status === 'acknowledged' ? 'Acknowledge this mission to confirm you have received it.' : 'Start field work when you are ready.'
+                                : needsProof ? checklistComplete ? 'Your checklist is complete. Add photos and work notes to submit your report.' : 'Complete each checklist step before submitting your report.'
+                                    : mission.proof_submitted ? 'Your proof of completion is waiting for administrator verification.' : 'Open the completion report form for this mission.'}
+                        </p>
+                    </div>
+                    <div className="mt-4 flex shrink-0 flex-col gap-2 sm:mt-0 sm:min-w-56">
+                        {action && (
+                            <Button
+                                className="min-h-11 w-full rounded-xl bg-blue-700 px-5 text-xs font-black text-white shadow-sm hover:bg-blue-800"
+                                onClick={() => updateStatus(action.status)}
+                            >
+                                {action.label}
+                            </Button>
+                        )}
+                        {needsProof && checklistComplete && (
+                            <Button className="min-h-11 w-full rounded-xl bg-emerald-600 px-5 text-xs font-black text-white shadow-sm hover:bg-emerald-700" asChild>
+                                <Link href={`/personnel/missions/${mission.id}/proof`}>
+                                    <Camera className="mr-2 h-4 w-4" />
+                                    Submit completion report
+                                </Link>
+                            </Button>
+                        )}
+                        {needsProof && !checklistComplete && (
+                            <Button disabled className="min-h-11 w-full whitespace-normal rounded-xl px-5 text-xs font-bold">
+                                Complete checklist to continue
+                            </Button>
+                        )}
+                        {!readonly && mission.status !== 'in_progress' && !mission.proof_submitted && (
+                            <Button variant="outline" className="min-h-10 w-full rounded-xl border-blue-200 bg-white px-4 text-xs font-black text-blue-800 hover:bg-blue-50" asChild>
+                                <Link href={`/personnel/missions/${mission.id}/proof`}>
+                                    <Camera className="mr-2 h-4 w-4" />
+                                    Open proof form
+                                </Link>
+                            </Button>
+                        )}
+                        {mission.proof_submitted && (
+                            <Badge variant="success" className="justify-center whitespace-normal px-4 py-2 text-center text-[10px] font-black uppercase tracking-wide">
+                                Report submitted · waiting for review
+                            </Badge>
+                        )}
+                        {mission.can_edit_proof && (
+                            <Button variant="outline" className="min-h-10 w-full rounded-xl border-blue-200 bg-white px-4 text-xs font-black text-blue-800 hover:bg-blue-50" asChild>
+                                <Link href={`/personnel/missions/${mission.id}/proof/edit`}>
+                                    Edit completion report
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
+                </section>
+            )}
+
+            <ExternalAgencyReferrals
+                missionId={mission.id}
+                referrals={mission.external_referrals}
+                basePath="personnel"
+                canManage={isAssigned}
+            />
+
             {!isAssigned && (
                 <div className="rounded-2xl border border-sky-200 bg-sky-50 px-5 py-3.5 text-xs font-bold text-sky-900">
-                    Department view only. You can review this case, but mission actions are available to assigned personnel.
+                    Department view only. You can review this completion report, but only assigned personnel can update the mission.
                 </div>
             )}
 
             {mission.review_hold_at && (
                 <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950">
-                    <p className="font-black">Mission paused for admin review</p>
-                    <p className="mt-1 text-xs">Do not continue field work or submit proof until the administrator responds.</p>
+                    <p className="font-black">Work paused for admin review</p>
+                    <p className="mt-1 text-xs">Wait for the admin’s response before continuing work or sending your report.</p>
                 </div>
             )}
 
             {mission.visibility === 'private' && (
                 <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-xs font-bold text-amber-900">
                     <Shield className="h-5 w-5 shrink-0 text-amber-600" />
-                    <p className="leading-relaxed">🔒 Private confidential case — do not publish or share details externally.</p>
+                    <p className="leading-relaxed">🔒 Private report — do not publish or share details outside the team.</p>
                 </div>
             )}
 
             {needsProof && (
                 <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-xs font-bold text-amber-900 shadow-2xs">
                     <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-                    <p className="leading-relaxed">{checklistComplete ? 'Mandatory: submit photo proof, GPS location, and execution notes to complete this mission.' : 'Complete every prescribed checklist step before submitting photo proof and GPS location.'}</p>
+                    <p className="leading-relaxed">{checklistComplete ? 'Required: send a work photo, location, and notes before this mission can be completed. GPS is optional.' : 'Complete every mission checklist step before sending your work photo and notes. GPS is optional.'}</p>
                 </div>
             )}
 
@@ -152,10 +224,10 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                     <CardContent>
                         <form onSubmit={submitReviewRequest} className="space-y-3">
                             <p className="text-xs leading-relaxed text-slate-600">
-                                Use this if you cannot verify the concern or have specific evidence it may be false. Do not treat uncertainty alone as proof of deliberate deception. Submitting pauses the mission.
+                                Request a review if you cannot confirm the report or have specific evidence it may be false. Uncertainty alone does not prove that a report was deliberately misleading. This request pauses the mission.
                             </p>
                             <select
-                                aria-label="Review concern"
+                                aria-label="Review report"
                                 value={reviewData.kind}
                                 onChange={(event) => setReviewData('kind', event.target.value)}
                                 className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
@@ -178,7 +250,7 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                             {reviewErrors.evidence && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.evidence}</p>}
                             {reviewErrors.review && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.review}</p>}
                             <Button type="submit" disabled={reviewProcessing || !reviewData.evidence.trim()} className="w-full bg-amber-700 font-bold text-white hover:bg-amber-800">
-                                {reviewProcessing ? 'Sending request…' : 'Pause mission and request review'}
+                                {reviewProcessing ? 'Sending request…' : 'Pause work and request review'}
                             </Button>
                         </form>
                     </CardContent>
@@ -187,7 +259,7 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
 
             {isAssigned && mission.review_request_pending && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs font-semibold text-amber-900">
-                    Your review request is pending. The mission remains paused until an administrator records a decision.
+                    Your review request is pending. Work will stay paused until an admin responds.
                 </div>
             )}
 
@@ -196,7 +268,7 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                     <Card className="border-slate-200/80 shadow-2xs bg-white rounded-3xl overflow-hidden">
                         <CardContent className="p-6 sm:p-8 space-y-6">
                             <div>
-                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">Mission Operational Brief</h3>
+                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">Work details</h3>
                                 <p className="text-sm leading-relaxed text-slate-800 font-medium">{mission.brief}</p>
                             </div>
 
@@ -241,6 +313,9 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                         <Card className="border-emerald-200 bg-emerald-50/60 shadow-2xs rounded-3xl overflow-hidden">
                             <CardContent className="p-6 sm:p-8 space-y-4">
                                 <h3 className="text-xs font-black uppercase tracking-wider text-emerald-950">Submitted Proof of Work</h3>
+                                {mission.proof_submitted_at && <p className="text-[11px] text-emerald-800">Submitted {mission.proof_submitted_at}</p>}
+                                {mission.proof_work_location && <p className="text-xs text-emerald-900"><strong>Work location:</strong> {mission.proof_work_location}</p>}
+                                {mission.proof_location_note && <p className="text-xs text-emerald-900"><strong>Location details:</strong> {mission.proof_location_note}</p>}
                                 <p className="text-xs text-emerald-900 leading-relaxed font-medium">{mission.proof_notes}</p>
                                 
                                 {mission.proof_photos && mission.proof_photos.length > 0 && (
@@ -294,6 +369,14 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                                 status={mission.status}
                                 assignmentAcknowledged={assignmentAcknowledged}
                                 readonly={readonly || !isAssigned}
+                                basePath="personnel"
+                                canAddPolicyStep={
+                                    isAssigned
+                                    && !readonly
+                                    && !mission.review_hold_at
+                                    && !mission.proof_submitted
+                                    && ['assigned', 'acknowledged', 'in_progress'].includes(mission.status)
+                                }
                             />
                         </CardContent>
                     </Card>
@@ -304,9 +387,13 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                             </CardHeader>
                             <CardContent className="space-y-3 p-6">
                                 <p className="text-xs leading-relaxed text-slate-700">
-                                    Hand this mission to a Peace &amp; Order Tanod on the next shift ({mission.next_shift_label}).
+                                    Pass this mission to a checked-in Peace &amp; Order Tanod on the next shift ({mission.next_shift_label}).
                                 </p>
-                                {mission.turnover_candidates?.length ? (
+                                {!mission.turnover_on_duty ? (
+                                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                        Check in during your assigned shift before handing over this mission.
+                                    </p>
+                                ) : mission.turnover_candidates?.length ? (
                                     <>
                                         <select
                                             aria-label="Next-shift Tanod"
@@ -328,12 +415,12 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                                             onClick={() => postTurnover(`/personnel/missions/${mission.id}/turnover`, { preserveScroll: true })}
                                             className="w-full rounded-xl bg-sky-700 font-bold text-white hover:bg-sky-800"
                                         >
-                                            {turnoverProcessing ? 'Turning over mission...' : 'Turn over mission'}
+                                            {turnoverProcessing ? 'Handing over mission...' : 'Hand over mission'}
                                         </Button>
                                     </>
                                 ) : (
                                     <p className="rounded-xl border border-sky-100 bg-white px-3 py-2 text-xs text-slate-600">
-                                        No active Tanods are assigned to the next shift yet.
+                                        No checked-in Tanods from the next shift are available right now.
                                     </p>
                                 )}
                             </CardContent>
@@ -342,42 +429,6 @@ export default function Show(props: Partial<PersonnelMissionPageProps>) {
                 </div>
             </div>
 
-            <div className="flex flex-col gap-3.5 pt-4 sm:flex-row sm:flex-wrap">
-                {isAssigned && action && (
-                    <Button
-                        className="w-full bg-blue-700 hover:bg-blue-800 text-white font-black text-xs py-3.5 sm:w-auto shadow-sm cursor-pointer rounded-2xl px-8 h-12"
-                        onClick={() => updateStatus(action.status)}
-                    >
-                        {action.label}
-                    </Button>
-                )}
-                {isAssigned && needsProof && checklistComplete && (
-                    <Button className="w-full whitespace-normal text-center bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3.5 sm:w-auto shadow-sm cursor-pointer rounded-2xl px-4 sm:px-8 h-auto min-h-12" asChild>
-                        <Link href={`/personnel/missions/${mission.id}/proof`}>
-                            <Camera className="mr-2 h-4 w-4" />
-                            Submit Execution Proof to Complete
-                        </Link>
-                    </Button>
-                )}
-                {isAssigned && needsProof && !checklistComplete && (
-                    <Button disabled className="w-full whitespace-normal text-center sm:w-auto font-bold text-xs py-3.5 rounded-2xl px-4 sm:px-6 h-auto min-h-12">
-                        Complete checklist to unlock proof submission
-                    </Button>
-                )}
-                {isAssigned && !readonly && mission.status !== 'in_progress' && !mission.proof_submitted && (
-                    <Button variant="outline" className="w-full sm:w-auto font-black text-xs py-3.5 cursor-pointer rounded-2xl px-8 h-12 shadow-2xs" asChild>
-                        <Link href={`/personnel/missions/${mission.id}/proof`}>
-                            <Camera className="mr-2 h-4 w-4" />
-                            Upload Proof Graphics
-                        </Link>
-                    </Button>
-                )}
-                {mission.proof_submitted && (
-                    <Badge variant="success" className="w-fit whitespace-normal px-5 py-2.5 text-xs font-black rounded-xl shadow-2xs uppercase tracking-wider">
-                        ✓ Proof Submitted — Awaiting Administrative Verification
-                    </Badge>
-                )}
-            </div>
         </PersonnelLayout>
     );
 }

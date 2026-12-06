@@ -38,9 +38,9 @@ export default function Resolutions({ resolutionPosts }: { resolutionPosts: Reso
                     <div className="flex items-center gap-3">
                         <CheckCircle2 className={`h-7 w-7 ${theme.primaryText}`} />
                         <div>
-                            <h1 className={`text-2xl font-black tracking-tight ${theme.textMain}`}>Verified Community Resolutions</h1>
+                            <h1 className={`text-2xl font-black tracking-tight ${theme.textMain}`}>Community resolutions</h1>
                             <p className={`mt-1 text-sm font-medium ${theme.textMuted}`}>
-                                Completed community work, shared with residents.
+                                Work updates shared by the barangay after review.
                             </p>
                         </div>
                     </div>
@@ -48,7 +48,7 @@ export default function Resolutions({ resolutionPosts }: { resolutionPosts: Reso
                     {posts.length === 0 ? (
                         <EmptyState
                             title="No community resolutions published yet"
-                            description="Verified resolutions will appear here once they are shared."
+                            description="Updates will appear here when the barangay shares them."
                         />
                     ) : (
                         <>
@@ -78,7 +78,7 @@ export default function Resolutions({ resolutionPosts }: { resolutionPosts: Reso
                     )}
 
                     <Link href="/feed" className={`inline-block text-xs font-bold ${theme.primaryText} hover:underline`}>
-                        ← Back to community feed
+                        ← Back to community
                     </Link>
                 </div>
             </ResidentSocialShell>

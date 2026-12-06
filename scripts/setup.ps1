@@ -35,6 +35,10 @@ if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
 }
 
+if ($env:APP_ENV -eq "production" -or (Select-String -Path ".env" -Pattern '^\s*APP_ENV\s*=\s*"?production"?\s*$' -Quiet)) {
+    throw "This development setup script must not be used in production."
+}
+
 if (-not (Select-String -Path ".env" -Pattern "^APP_KEY=base64:" -Quiet)) {
     Write-Host "Generating application key..." -ForegroundColor Yellow
     php artisan key:generate
@@ -54,25 +58,26 @@ if (Test-Path ".env") {
 
 Write-Host "Running migrations and seeders..." -ForegroundColor Yellow
 php artisan migrate --force
-php artisan db:seed --force
+php artisan db:seed
 
 if (-not (Test-Path "public\storage")) {
-    php artisan storage:link 2>$null
+    php artisan storage:link
 }
 
 Write-Host ""
 Write-Host "=== Setup complete ===" -ForegroundColor Green
 Write-Host ""
-Write-Host "Start the app (three terminals):" -ForegroundColor Cyan
+Write-Host "Start the app (four terminals):" -ForegroundColor Cyan
 Write-Host "  php artisan serve"
 Write-Host "  npm run dev"
 Write-Host "  php artisan queue:work database"
+Write-Host "  php artisan schedule:work"
 Write-Host ""
 Write-Host "Open http://localhost:8000" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "Demo logins (password: password):" -ForegroundColor Cyan
-Write-Host "  Admin     ADMIN001  -> /login"
-Write-Host "  Personnel PER001    -> /personnel/login"
-Write-Host "  Resident  RES001    -> /login"
+Write-Host "Local development demo logins only (password: password):" -ForegroundColor Cyan
+Write-Host "  Admin     TAMBO_ADM_0001  -> /admin-personnel/login"
+Write-Host "  Personnel TAMBO_PER_0001  -> /admin-personnel/login"
+Write-Host "  Resident  TAMBO_RES_0001  -> /login"
 Write-Host ""
 Write-Host "Full guide: docs/TEAM_GUIDE.md" -ForegroundColor Gray

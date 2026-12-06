@@ -35,9 +35,10 @@ resident
 personnel
 - Field responder assigned by an admin.
 - Uses personnel missions and calendar.
-- Sees department context, shift context, and mission notifications.
+- Sees department context, assigned schedule, attendance state, and mission notifications.
+- Checks in/out during assigned work hours and can request a future schedule change for admin approval.
 - Can acknowledge, update status, turn over an eligible mission, toggle checklist items, and upload proof.
-- Peace & Order Tanods may have morning, evening, or overnight shifts; turnover goes to an eligible Tanod in the next shift.
+- Peace & Order Tanods use morning, evening, or overnight shifts; turnover requires the outgoing Tanod to remain checked in and the next-shift Tanod to be checked in.
 
 admin
 - Full barangay operations for assigned barangay.
@@ -228,11 +229,14 @@ Missions:
 Personnel/departments:
 - /admin/departments lists/creates barangay departments.
 - /admin/personnel lists personnel.
+- /admin/attendance shows personnel availability, schedule assignments, and pending schedule-change requests.
+- Admin assigns effective-dated workdays and hours for all personnel; Peace & Order Tanods use the fixed three-shift rotation.
+- Admin approves or rejects personnel schedule-change requests; schedule history is retained.
 - Admin creates personnel accounts and assigns department, role, shift, zone/location, contact, and credentials.
 - Admin updates role, information, and archives a personnel account.
 - Departments include Traffic Management, Environmental, Peace & Order, Utility & Infrastructure, Animal Response Team, and Maintenance, plus configurable barangay departments.
 - Eligible roles: Tanod, Lupon, Public Works, Sanitation, VAW Desk, Traffic Control, Animal Response, Maintenance.
-- Tanod shifts are restricted to Peace & Order; the other roles do not use shift scheduling.
+- Tanod shift codes are restricted to Peace & Order; all personnel can have role-appropriate work schedules.
 
 Verifications:
 - Lists pending/in-progress residents.
@@ -314,7 +318,15 @@ Checklist:
 
 Turnover:
 - A Tanod can turnover an active mission to an eligible Peace & Order Tanod in the next shift.
-- The outgoing and incoming users receive notifications.
+- The outgoing Tanod must remain checked in, and the incoming Tanod must be checked in for the next shift.
+- If no checked-in next-shift Tanod is available, the existing mission assignment remains in place.
+- The outgoing and incoming users and barangay admins receive notifications.
+
+Attendance and schedule:
+- /personnel/attendance shows the assigned schedule, check-in/out controls, and schedule request history.
+- Check-in is accepted only during the assigned work window. On-duty status requires an active personnel/account, an active scheduled window, and an open attendance record.
+- Schedule changes requested by personnel require admin approval and use an effective date; historical assignments remain available for audit.
+- Active missions must be reassigned or turned over before a schedule change can be applied.
 
 Proof:
 - /personnel/missions/{mission}/proof renders proof upload.
@@ -360,10 +372,11 @@ Security clearances:
 Layouts:
 - ResidentLayout supplies resident navigation, notification drawer, theme context, bottom navigation, profile photo, and logout.
 - AdminLayout supplies admin navigation, badges for pending queue counts, notifications, profile photo, theme, and logout.
-- PersonnelLayout supplies personnel department/shift state, missions, calendar, notifications, profile photo, and logout.
+- PersonnelLayout supplies personnel department, assigned schedule/attendance state, missions, calendar, notifications, profile photo, and logout.
 - SuperAdminLayout supplies overview, barangays, appeals, profile requests, clearances, profile photo, theme toggle, and logout.
 
 Common controls:
+- LanguageSwitcher offers English and Filipino across guest/auth pages and signed-in role layouts; the resident mobile navigation also exposes it in the More menu. The preference is saved through POST /language.
 - ThemeToggle changes interface theme.
 - ProfilePhotoPicker uploads/deletes or shows a photo.
 - FlashToasts displays success/error validation and workflow messages.
@@ -383,7 +396,7 @@ Primary tables are represented in migrations:
 - announcements, announcement_volunteers
 - library_items
 - resident_profiles, resident_badges, civic_xp_monthly_rankings, resident_registrations, preloaded residents/import data
-- personnel, mission_personnel, departments
+- personnel, personnel_schedules, personnel_attendances, personnel_schedule_change_requests, mission_personnel, departments
 - profile_edit_requests
 - notifications
 - audit_logs
@@ -569,6 +582,7 @@ Some blueprint recommendations mention badges, WebSockets, refresh tokens, Elast
 ----------------------------
 Public/shared:
 GET /
+POST /language
 GET account-status; GET/POST account-status/resubmit-form/{id}
 GET /login; POST /login
 GET /admin-personnel/login; POST /admin-personnel/login
@@ -622,6 +636,8 @@ POST /admin/missions/{mission}/verify; POST /admin/missions/{mission}/resolution
 GET/POST /admin/departments
 GET/POST /admin/personnel
 PATCH /admin/personnel/{id}/role; information; archive
+GET /admin/attendance; POST /admin/attendance/schedules
+POST /admin/attendance/requests/{id}/resolve
 GET /admin/view-id/{path}
 GET /admin/verifications; GET /admin/verifications/{user}; POST approve/reject
 GET /admin/profile-edits; POST approve/reject
@@ -640,6 +656,9 @@ GET /admin/settings; PUT profile/security; POST security request OTP/clearance
 
 Personnel:
 GET /personnel/calendar
+GET /personnel/attendance
+POST /personnel/attendance/check-in; /personnel/attendance/check-out
+POST /personnel/attendance/schedule-requests
 GET /personnel/missions; GET /personnel/missions/{mission}
 POST /personnel/missions/{mission}/turnover
 PATCH /personnel/missions/{mission}/status
@@ -658,16 +677,16 @@ GET /super-admin/clearances; POST approve/reject
 
 22. IMPLEMENTED INERTIA PAGE INVENTORY
 --------------------------------------
-Public/auth/legal: Home, Login, AdminPersonnelLogin, Register, ForgotPassword, ResetPassword, VerifyOtp, AccountStatus, ResubmitRegistration, VerificationWaiting, PasswordPromptModal, NodeSuspended, Privacy.
+Public/auth/legal: Home, Login, AdminPersonnelLogin, Register, ForgotPassword, ResetPassword, AccountStatus, ResubmitRegistration, VerificationWaiting, PasswordPromptModal, NodeSuspended, Privacy.
 
 Resident:
 Feed, Resolutions, Concerns/New and Show, Blotter/TypeSelect/Form/Index, Documents/Index/Show, Library, BarangayHelp, Announcements and Announcement Show, Calendar, Profile/Index/Edit, Security/Security/SecurityVerify. Profile includes monthly XP, earned badge tiers, and a resident-accessible certificate download.
 
 Admin:
-Dashboard, Notifications, Map, Reports Index/Intake/Show, DILG quarterly report preview, CivicRecognition ranking, Missions Index/Show, Departments, Personnel/Index, Verifications Index/Show, ProfileEdits, Residents Index/Show, Blotters Index/Show, Calendar, Announcements Create/Edit/Index, Documents Form/Index/Show, Library Index/Edit, AuditLog, Settings.
+Dashboard, Notifications, Map, Reports Index/Intake/Show, DILG quarterly report preview, CivicRecognition ranking, Missions Index/Show, Departments, Personnel/Index, Attendance/Index, Verifications Index/Show, ProfileEdits, Residents Index/Show, Blotters Index/Show, Calendar, Announcements Create/Edit/Index, Documents Form/Index/Show, Library Index/Edit, AuditLog, Settings.
 
 Personnel:
-Missions Index/Show/Proof, Calendar, Notifications.
+Attendance, Missions Index/Show/Proof, Calendar, Notifications.
 
 Super admin:
 Dashboard, Barangays Index/Appeals, ProfileEdits Index, ClearanceRequests Index.

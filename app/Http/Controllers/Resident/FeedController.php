@@ -28,12 +28,7 @@ class FeedController extends Controller
                 'votes as downvotes' => fn ($query) => $query->where('vote', -1),
             ])
             ->when($user->barangay_id, fn($q) => $q->where('barangay_id', $user->barangay_id))
-            ->where('visibility', 'public')
-            ->where(function ($privacy) {
-                $privacy->whereNull('is_blotter_candidate')
-                    ->orWhere('is_blotter_candidate', false);
-            })
-            ->whereNotVawc()
+            ->publiclyDiscoverable()
             ->latest()
             ->get()
             ->map(function ($concern) use ($user) {

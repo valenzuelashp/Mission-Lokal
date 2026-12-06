@@ -5,13 +5,12 @@ import ResidentSocialShell from '@/Components/resident/ResidentSocialShell';
 import EmptyState from '@/Components/shared/EmptyState';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import ResidentLayout from '@/Layouts/ResidentLayout';
-import { publishedAnnouncements } from '@/Lib/residentDemo';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import type { AnnouncementsPageProps } from '@/Types';
 
 export default function Announcements(props: Partial<AnnouncementsPageProps>) {
     const theme = useResidentTheme();
-    const announcements = props.announcements ?? publishedAnnouncements;
+    const announcements = props.announcements ?? [];
 
     const rightAside = (
         <div className="space-y-6">
@@ -32,11 +31,11 @@ export default function Announcements(props: Partial<AnnouncementsPageProps>) {
 
             <Card className={`shadow-2xs ${theme.cardBorder} ${theme.cardBg} rounded-3xl overflow-hidden`}>
                 <CardHeader className={`pb-4 border-b ${theme.dividerColor}`}>
-                    <CardTitle className="text-xs font-black uppercase tracking-wider">Community Feed</CardTitle>
+                    <CardTitle className="text-xs font-black uppercase tracking-wider">Community</CardTitle>
                 </CardHeader>
                 <CardContent className="pt-4">
                     <Link href="/feed" className={`text-xs font-bold ${theme.primaryText} hover:underline`}>
-                        View public community concern feed →
+                        View Concerns →
                     </Link>
                 </CardContent>
             </Card>

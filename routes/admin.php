@@ -15,12 +15,15 @@ use App\Http\Controllers\Admin\MapController;
 use App\Http\Controllers\Admin\MissionController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PersonnelController as AdminPersonnelController;
+use App\Http\Controllers\Admin\PersonnelAttendanceController;
 use App\Http\Controllers\Admin\ProfileEditController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ResidentController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\VerificationController;
 use App\Http\Controllers\ConcernClarificationController;
+use App\Http\Controllers\ExternalAgencyReferralController;
+use App\Http\Controllers\MissionChecklistController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->group(function () {
@@ -59,6 +62,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::get('/mission-board', [MissionController::class, 'index'])->name('missions.board');
     Route::post('/missions', [MissionController::class, 'store'])->name('missions.store');
     Route::get('/missions/{mission}', [MissionController::class, 'show'])->name('missions.show');
+    Route::post('/missions/{mission}/checklist-items', [MissionChecklistController::class, 'storePolicyItem'])->name('missions.checklist-items.store');
+    Route::post('/missions/{mission}/external-referrals', [ExternalAgencyReferralController::class, 'store'])->name('missions.external-referrals.store');
+    Route::post('/missions/{mission}/external-referrals/{referral}/updates', [ExternalAgencyReferralController::class, 'addUpdate'])->name('missions.external-referrals.updates.store');
     Route::post('/missions/{mission}/personnel', [MissionController::class, 'addPersonnel'])->name('missions.personnel.add');
     Route::post('/missions/{mission}/personnel/{personnel}/resend-sms', [MissionController::class, 'resendAssignmentSms'])->name('missions.personnel.resend-sms');
     Route::post('/missions/{mission}/verify', [MissionController::class, 'verifyMission'])->name('missions.verify');
@@ -69,6 +75,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::post('/departments', [AdminPersonnelController::class, 'storeDepartment'])->name('departments.store');
 
     Route::get('/personnel', [AdminPersonnelController::class, 'index'])->name('personnel.index');
+    Route::get('/attendance', [PersonnelAttendanceController::class, 'index'])->name('attendance.index');
+    Route::post('/attendance/schedules', [PersonnelAttendanceController::class, 'assignSchedule'])->name('attendance.schedules.assign');
+    Route::post('/attendance/requests/{id}/resolve', [PersonnelAttendanceController::class, 'resolveRequest'])->name('attendance.requests.resolve');
     Route::post('/personnel', [AdminPersonnelController::class, 'store'])->name('personnel.store');
     Route::patch('/personnel/{id}/role', [AdminPersonnelController::class, 'updateRole'])->name('personnel.role.update');
     Route::patch('/personnel/{id}/information', [AdminPersonnelController::class, 'updateInformation'])->name('personnel.information.update');

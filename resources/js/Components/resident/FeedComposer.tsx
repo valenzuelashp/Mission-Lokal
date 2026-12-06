@@ -23,7 +23,7 @@ export default function FeedComposer({ onClick }: Props) {
                         className="h-8 w-8 shrink-0 rounded-full bg-white/25 text-xs font-black"
                     />
                     <Plus className="h-4 w-4 shrink-0" />
-                    <span className="truncate">Post a Community Concern</span>
+                    <span className="truncate">Report a community issue</span>
                 </Button>
             </CardContent>
         </Card>

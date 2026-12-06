@@ -15,9 +15,21 @@ class MapController extends Controller
     public function index(Request $request): Response
     {
         $barangayId = $request->user()->barangay_id;
+        $activeMissions = DB::table('missions')
+            ->select('concern_id', DB::raw('MIN(id) as id'))
+            ->where('barangay_id', $barangayId)
+            ->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])
+            ->groupBy('concern_id');
 
         $pins = Concern::with(['media'])
-            ->select('concerns.*', DB::raw('ST_X(location) as raw_x, ST_Y(location) as raw_y'))
+            ->leftJoinSub($activeMissions, 'active_missions', function ($join) {
+                $join->on('active_missions.concern_id', '=', 'concerns.id');
+            })
+            ->select(
+                'concerns.*',
+                'active_missions.id as active_mission_id',
+                DB::raw('ST_X(location) as raw_x, ST_Y(location) as raw_y'),
+            )
             ->where('barangay_id', $barangayId)
             ->whereNotNull('location')
             ->get()
@@ -29,11 +41,6 @@ class MapController extends Controller
                 $status = $concern->status instanceof \App\Enums\ConcernStatus
                     ? $concern->status->value
                     : $concern->status;
-
-                $activeMission = DB::table('missions')
-                    ->where('concern_id', $concern->id)
-                    ->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])
-                    ->first();
 
                 // Robust coordinate orientation check
                 $x = (float) $concern->raw_x;
@@ -57,8 +64,8 @@ class MapController extends Controller
                     'severity' => $severity,
                     'status' => $status,
                     'type_icon' => MapHelpers::typeIconFromText($concern->title, $concern->address_text),
-                    'has_mission' => (bool) $activeMission,
-                    'mission_id' => $activeMission ? (string) $activeMission->id : null,
+                    'has_mission' => $concern->active_mission_id !== null,
+                    'mission_id' => $concern->active_mission_id ? (string) $concern->active_mission_id : null,
                     'ai_severity' => MapHelpers::scoreFromSeverity($severity),
                     'time_ago' => $concern->created_at ? $concern->created_at->diffForHumans() : 'Just now',
                 ];

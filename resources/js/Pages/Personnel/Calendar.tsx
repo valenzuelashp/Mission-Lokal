@@ -12,7 +12,7 @@ export default function Calendar(props: CalendarPageProps) {
                     {...props}
                     basePath="/personnel/calendar"
                     heading="Assigned Field Calendar"
-                    description="Synchronized schedule tracking mission deadlines, municipal events, and community alerts."
+                    description="Calendar of mission due dates, municipal events, and community alerts."
                     legend={['announcement', 'mission']}
                     split
                 />

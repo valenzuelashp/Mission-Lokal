@@ -16,6 +16,7 @@ Barangay concern and response management platform for residents, field personnel
 ### Personnel
 - Work from a department-wide mission queue, including missions assigned to teammates
 - Acknowledge, update, and submit proof for missions assigned directly to the member
+- Optionally record external-agency referrals with a required reason checklist and follow-up history
 - Use department-specific portal branding for Traffic Management / Clearing, Environmental, Peace & Order, Utility & Infrastructure, Tambo Animal Response, or Maintenance
 - Keep VAWC case details restricted to authorized Peace & Order VAW Desk and Lupon personnel and barangay admins
 - In-app notifications
@@ -51,6 +52,12 @@ Route access is enforced by the `role` middleware (`EnsureUserHasRole`).
 
 Personnel accounts have a department and a role within that department. Admin dispatch assigns each mission to the department and eligible roles determined by its final category. Eligible department members can review the shared queue, while only directly assigned members can change status, checklist, or proof. VAWC cases remain private and are visible only to their reporter, barangay admins, and authorized Peace & Order VAW Desk or Lupon personnel.
 
+After a private or sensitive concern is resolved and its mission is verified, the original reporter can see the personnel completion notes and verification date on the concern detail page. This private resolution update is not published to the resident community feed; authorized barangay staff retain access for case handling.
+
+Mission checklists keep the saved AI/playbook-generated procedure and can also include additional actions entered by assigned personnel or an authorized administrator when barangay policy requires them. Added actions are labeled separately, may cite a policy or memo, and remain part of the checklist that must be completed before proof submission. They cannot be added while a mission is on review hold or after proof is submitted. The app records the author but does not validate the policy text; users should enter only approved, safe actions.
+
+External-agency referrals are optional and are not triggered by a concern category alone. Recording one requires an authorized user to select at least one reason: the work is outside the assigned personnel's approved scope, agency authority or specialist equipment is required, or a safety escalation is needed. If none apply, the local mission continues without an agency referral. This checklist records a human decision; it does not verify individual certifications, make agency calls, or authorize specialized work. When capability or safety is uncertain, seek supervisor or qualified-responder guidance.
+
 ## Session security and concern triage
 
 Apply migrations with `php artisan migrate` before serving the updated application. The November 28 security migration invalidates existing sessions and remember-me cookies; users sign in again and enroll a separate six-digit PIN using their current password. PINs are hashed, hidden from page props, and verified on the server with account-based attempt limits. A tab or window can be left for up to **two minutes** before a PIN is required; quick switches preserve the current form without locking. Returning within the grace period cancels the timer, including when another portal tab is active. Longer absences are checked on the server and on return even if the browser suspended background timers. The default is configured with `SESSION_PIN_LOCK_GRACE_SECONDS=120`. Manual locking remains immediate. Refresh open portal tabs after changing the lock behavior. A forgotten PIN can be reset using the account password from the lock screen.
@@ -78,6 +85,10 @@ The category catalog in [ConcernCategoryCode](app/Enums/ConcernCategoryCode.php)
 Every submitted concern, including reports flagged as possible spam or an emergency, is recorded for admin review. AI provides analysis and recommendations only; it does not reject, dismiss, merge, or dispatch a concern. For an active emergency, residents are advised to contact **911, BFP, or PNP** immediately; this website is not an emergency-response service. Keep `php artisan queue:work database` running for AI analysis and login-location enrichment.
 
 Mission proof requires photos and execution notes; work-site GPS is optional and the assigned mission location is used otherwise. Personnel can mention delayed work details in their notes. Uploads check the server directly, even if the browser reports limited connectivity. Unreachable uploads are saved on the device and retried while the proof page is open, on reconnection or return to the tab, and every 30 seconds. Photo validation and HTTP errors show the actual rejection reason instead of being treated as offline. Each mission accepts one completion proof: another device sees the existing completion, and its unsent draft is retained rather than uploaded again. Draft photos remain in that browser until its upload succeeds or the personnel deletes the draft.
+
+The personnel member who submitted completion proof may correct its notes and textual work-location details while the mission is completed but not yet admin-verified. Submitted photos and GPS evidence stay unchanged. Every correction stores the previous and new text values, editor, and timestamp for administrator review. Verified reports are locked; personnel cannot alter checklist steps or mission status through report editing.
+
+Mission assignments, concern submissions/edits, and other record changes require a live connection to the server; they are not queued or replayed offline. If connectivity drops or the server fails during a change, the app warns that the outcome may be unknown. Reconnect and check the current record before retrying, to avoid duplicate or stale actions. Personnel proof is the exception: its device draft is retained and can be retried from the proof page.
 
 ## Project Structure
 
@@ -121,22 +132,24 @@ routes/
 chmod +x scripts/setup.sh && ./scripts/setup.sh
 ```
 
-Then run three terminals: `php artisan serve`, `npm run dev`, and `php artisan queue:work database` → [http://localhost:8000](http://localhost:8000)
+Then run four terminals: `php artisan serve`, `npm run dev`, `php artisan queue:work database`, and `php artisan schedule:work` → [http://localhost:8000](http://localhost:8000)
 
-**Demo logins** (password: `password`):
+**Local development demo logins only** (password: `password`; sample seeders are blocked in production):
 
 | Role | Account ID | URL |
 |------|------------|-----|
-| Admin | `ADMIN001` | `/login` |
-| Personnel | `PER001` | `/personnel/login` |
-| Resident | `RES001` | `/login` |
+| Admin | `TAMBO_ADM_0001` | `/admin-personnel/login` |
+| Personnel | `TAMBO_PER_0001` | `/admin-personnel/login` |
+| Resident | `TAMBO_RES_0001` | `/login` |
 
 Department portal demos (all use password `password`):
 
 | Department | Account ID |
 |------------|------------|
 | Peace & Order | `TAMBO_PER_0001` |
-| Utility & Infrastructure | `TAMBO_PER_0999` |
+| Public Works | `TAMBO_PER_0999` |
+| Lupon | `TAMBO_PER_1001` |
+| VAW Desk | `TAMBO_PER_1002` |
 | Environmental | `TAMBO_PER_1003` |
 | Traffic Management / Clearing | `TAMBO_PER_1004` |
 | Tambo Animal Response Team | `TAMBO_PER_1005` |
@@ -177,7 +190,7 @@ Department portal demos (all use password `password`):
 
    ```bash
    php artisan migrate
-   php artisan db:seed   # if seeders are available
+   php artisan db:seed   # local development sample data only
    ```
 
 5. **Run the development servers**
@@ -237,7 +250,9 @@ Focused checks:
 
 ```shell
 php vendor/bin/phpunit --filter "BarangayHelp|DocumentCatalogTest"
-npm run test:help
+npm test
+npm run typecheck
+npm run build
 ```
 
 ## Domain Model (overview)

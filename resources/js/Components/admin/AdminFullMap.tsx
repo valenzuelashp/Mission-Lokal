@@ -115,7 +115,7 @@ export default function AdminFullMap({
                                         {pin.status}
                                     </Badge>
                                     {pin.has_mission && (
-                                        <Badge className="bg-blue-600 text-[10px] text-white font-black">Mission Active</Badge>
+                                        <Badge className="bg-blue-600 text-[10px] text-white font-black">Mission active</Badge>
                                     )}
                                 </div>
                                 <div className="flex gap-2 pt-2 border-t border-slate-100">

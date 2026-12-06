@@ -6,11 +6,16 @@ use Illuminate\Database\Seeder;
 use App\Models\User;
 use App\Enums\UserRole;
 use Illuminate\Support\Facades\Hash;
+use LogicException;
 
 class SuperAdminSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new LogicException('The local super-admin sample account cannot be seeded in production.');
+        }
+
         User::updateOrCreate(
             ['email' => 'superadmin@missionlokal.com'],
             [

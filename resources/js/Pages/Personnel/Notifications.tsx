@@ -29,7 +29,7 @@ export default function Notifications({ notifications = [] }: Partial<PersonnelN
             <div className="w-full space-y-6 pb-16 max-w-4xl mx-auto">
                 <PageHeader 
                     title="Field Notifications Inbox" 
-                    description="Mission assignments, review outcomes, shift handovers, and account updates."
+                    description="Missions, review outcomes, shift handovers, and account updates."
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
@@ -65,7 +65,7 @@ export default function Notifications({ notifications = [] }: Partial<PersonnelN
                         <EmptyState 
                             title={notifications.length === 0 ? 'No alerts' : 'No unread alerts'}
                             description={notifications.length === 0
-                                ? 'Mission assignments, status changes, and account notices will appear here.'
+                                ? 'Missions, status changes, and account notices will appear here.'
                                 : 'You have reviewed every notification in your inbox.'}
                         >
                             <Bell className="mx-auto mt-4 h-12 w-12 text-slate-300 animate-pulse" />

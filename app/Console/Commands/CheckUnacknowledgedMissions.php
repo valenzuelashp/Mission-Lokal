@@ -30,70 +30,70 @@ class CheckUnacknowledgedMissions extends Command
      */
     public function handle()
     {
-        // 1. Fetch all custom timeout settings per barangay (default is 4 hours)
-        $settings = BarangaySetting::all()->keyBy('barangay_id');
-
-        // 2. Get all missions that are still 'assigned' and haven't been escalated yet
-        $missions = Mission::with('assignments')
-            ->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])
-            ->where('is_escalated', false)
-            ->get();
-
         $escalatedCount = 0;
 
-        foreach ($missions as $mission) {
-            // Get the specific barangay's timeout, or default to 4
-            $timeoutHours = $settings->get($mission->barangay_id)?->ack_timeout_hours ?? 4;
+        Mission::with('assignments')
+            ->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])
+            ->where('is_escalated', false)
+            ->chunkById(500, function ($missions) use (&$escalatedCount) {
+                $settings = BarangaySetting::query()
+                    ->whereIn('barangay_id', $missions->pluck('barangay_id')->unique())
+                    ->get()
+                    ->keyBy('barangay_id');
 
-            $expiredAssignment = $mission->assignments
-                ->whereNull('unassigned_at')
-                ->first(function ($assignment) use ($timeoutHours) {
-                    return !$assignment->acknowledged_at
-                        && $assignment->assigned_at->copy()->addHours($timeoutHours)->isPast();
-                });
+                foreach ($missions as $mission) {
+                    $timeoutHours = $settings->get($mission->barangay_id)?->ack_timeout_hours ?? 4;
 
-            $hasAssignmentHistory = $mission->assignments->isNotEmpty();
-            $legacyTimeoutExpired = !$hasAssignmentHistory
-                && !$mission->acknowledged_at
-                && $mission->created_at->copy()->addHours($timeoutHours)->isPast();
+                    $expiredAssignment = $mission->assignments
+                        ->whereNull('unassigned_at')
+                        ->first(function ($assignment) use ($timeoutHours) {
+                            return ! $assignment->acknowledged_at
+                                && $assignment->assigned_at->copy()->addHours($timeoutHours)->isPast();
+                        });
 
-            if ($expiredAssignment || $legacyTimeoutExpired) {
-                $status = $mission->status->value ?? $mission->status;
-                $escalated = DB::transaction(function () use ($mission, $status, $timeoutHours) {
-                    $updated = Mission::whereKey($mission->id)
-                        ->where('is_escalated', false)
-                        ->update(['is_escalated' => true]);
+                    $hasAssignmentHistory = $mission->assignments->isNotEmpty();
+                    $legacyTimeoutExpired = ! $hasAssignmentHistory
+                        && ! $mission->acknowledged_at
+                        && $mission->created_at->copy()->addHours($timeoutHours)->isPast();
 
-                    if (!$updated) {
-                        return false;
+                    if (! $expiredAssignment && ! $legacyTimeoutExpired) {
+                        continue;
                     }
 
-                    app(MissionLifecycleService::class)->recordStatusChange(
-                        $mission,
-                        $status,
-                        $status,
-                        null,
-                        'Escalated after an active personnel assignment exceeded its acknowledgment timeout.',
-                    );
+                    $status = $mission->status->value ?? $mission->status;
+                    $escalated = DB::transaction(function () use ($mission, $status, $timeoutHours) {
+                        $updated = Mission::whereKey($mission->id)
+                            ->where('is_escalated', false)
+                            ->update(['is_escalated' => true]);
 
-                    Notification::notifyBarangayAdmins(
-                        $mission->barangay_id,
-                        'mission_escalated',
-                        'Mission Unacknowledged',
-                        'Mission ' . substr($mission->id, 0, 8) . ' exceeded its ' . $timeoutHours . '-hour acknowledgment window.',
-                        ['mission_id' => $mission->id],
-                    );
+                        if (! $updated) {
+                            return false;
+                        }
 
-                    return true;
-                });
+                        app(MissionLifecycleService::class)->recordStatusChange(
+                            $mission,
+                            $status,
+                            $status,
+                            null,
+                            'Escalated after an active personnel assignment exceeded its acknowledgment timeout.',
+                        );
 
-                if (!$escalated) {
-                    continue;
+                        Notification::notifyBarangayAdmins(
+                            $mission->barangay_id,
+                            'mission_escalated',
+                            'Mission Unacknowledged',
+                            'Mission '.substr($mission->id, 0, 8).' exceeded its '.$timeoutHours.'-hour acknowledgment window.',
+                            ['mission_id' => $mission->id],
+                        );
+
+                        return true;
+                    });
+
+                    if ($escalated) {
+                        $escalatedCount++;
+                    }
                 }
-
-                $escalatedCount++;
-            }
-        }
+            });
 
         $this->info("Checked missions. Escalated: {$escalatedCount}");
     }

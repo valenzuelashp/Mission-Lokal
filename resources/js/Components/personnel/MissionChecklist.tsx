@@ -1,7 +1,11 @@
 import { useState } from 'react';
-import { router } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { AlertCircle, Check } from 'lucide-react';
 import { cn } from '@/Lib/utils';
+import { Badge } from '@/Components/ui/badge';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Textarea } from '@/Components/ui/textarea';
 import type { MissionStatus, PersonnelChecklistItem } from '@/Types';
 
 type Props = {
@@ -9,6 +13,8 @@ type Props = {
     items: PersonnelChecklistItem[];
     status: MissionStatus;
     assignmentAcknowledged: boolean;
+    basePath: 'admin' | 'personnel';
+    canAddPolicyStep?: boolean;
     readonly?: boolean;
 };
 
@@ -17,18 +23,28 @@ export default function MissionChecklist({
     items,
     status,
     assignmentAcknowledged,
+    basePath,
+    canAddPolicyStep = false,
     readonly = false,
 }: Props) {
     const [prerequisiteNotice, setPrerequisiteNotice] = useState<string | null>(null);
+    const {
+        data,
+        setData,
+        post,
+        processing,
+        errors,
+        reset,
+    } = useForm({ description: '', policy_reference: '' });
 
     const toggle = (itemId: string) => {
         if (readonly) return;
         if (!assignmentAcknowledged) {
-            setPrerequisiteNotice('Please acknowledge the assignment before updating the checklist.');
+            setPrerequisiteNotice('Acknowledge the mission before updating this checklist.');
             return;
         }
         if (status !== 'in_progress') {
-            setPrerequisiteNotice('Please click Start Field Work before updating the checklist.');
+            setPrerequisiteNotice('Select Start work before updating this checklist.');
             return;
         }
 
@@ -40,6 +56,14 @@ export default function MissionChecklist({
         );
     };
 
+    const addPolicyStep = (event: React.FormEvent) => {
+        event.preventDefault();
+        post(`/${basePath}/missions/${missionId}/checklist-items`, {
+            preserveScroll: true,
+            onSuccess: () => reset(),
+        });
+    };
+
     return (
         <div className="min-w-0 space-y-3">
             {prerequisiteNotice && (
@@ -48,7 +72,7 @@ export default function MissionChecklist({
                     {prerequisiteNotice}
                 </div>
             )}
-            <ul aria-label="Field checklist steps" className="space-y-3">
+            <ul aria-label="Work checklist steps" className="space-y-3">
                 {items.map((item) => (
                     <li key={item.id}>
                         <button
@@ -73,12 +97,68 @@ export default function MissionChecklist({
                                 {item.done && <Check className="h-3 w-3 stroke-[3]" />}
                             </span>
                             <span className={cn('min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere] leading-relaxed', item.done && 'text-emerald-950/60 line-through font-bold')}>
-                                {item.label}
+                                <span>{item.label}</span>
+                                <span className="mt-2 flex flex-wrap items-center gap-2">
+                                    <Badge variant="outline" className={item.source === 'barangay_policy'
+                                        ? 'border-violet-200 bg-violet-50 text-violet-800'
+                                        : 'border-blue-200 bg-blue-50 text-blue-800'}>
+                                        {item.source === 'barangay_policy' ? 'Barangay policy step' : 'Suggested step'}
+                                    </Badge>
+                                    {item.policy_reference && (
+                                        <span className="text-[10px] font-semibold text-slate-500">
+                                            Policy reference: {item.policy_reference}
+                                        </span>
+                                    )}
+                                    {item.created_by_name && (
+                                        <span className="text-[10px] font-semibold text-slate-500">
+                                            Added by {item.created_by_name}
+                                        </span>
+                                    )}
+                                </span>
                             </span>
                         </button>
                     </li>
                 ))}
             </ul>
+
+            {canAddPolicyStep && (
+                <form onSubmit={addPolicyStep} className="space-y-3 rounded-2xl border border-violet-200 bg-violet-50/50 p-4">
+                    <div>
+                        <h4 className="text-xs font-black text-violet-950">Add a barangay policy action</h4>
+                        <p className="mt-1 text-[11px] leading-relaxed text-violet-900/80">
+                            These steps add to the suggested checklist. Add only actions approved for this mission.
+                        </p>
+                    </div>
+                    <label className="block space-y-1.5 text-xs font-bold text-slate-700">
+                        Action
+                        <Textarea
+                            value={data.description}
+                            onChange={(event) => setData('description', event.target.value)}
+                            required
+                            minLength={3}
+                            maxLength={500}
+                            rows={2}
+                            placeholder="Describe the additional action to complete."
+                            className="resize-y rounded-xl bg-white text-xs"
+                        />
+                        {errors.description && <span role="alert" className="block text-red-600">{errors.description}</span>}
+                    </label>
+                    <label className="block space-y-1.5 text-xs font-bold text-slate-700">
+                        Barangay policy reference (optional)
+                        <Input
+                            value={data.policy_reference}
+                            onChange={(event) => setData('policy_reference', event.target.value)}
+                            maxLength={160}
+                            placeholder="Policy, memo, or procedure title"
+                            className="h-10 rounded-xl bg-white text-xs"
+                        />
+                        {errors.policy_reference && <span role="alert" className="block text-red-600">{errors.policy_reference}</span>}
+                    </label>
+                    <Button type="submit" disabled={processing || data.description.trim().length < 3} className="h-9 rounded-xl bg-violet-700 px-4 text-xs font-black text-white hover:bg-violet-800">
+                        {processing ? 'Adding action…' : 'Add policy action'}
+                    </Button>
+                </form>
+            )}
         </div>
     );
 }

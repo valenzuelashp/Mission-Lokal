@@ -8,6 +8,7 @@ import ConcernVoteButtons from '@/Components/resident/ConcernVoteButtons';
 import { Badge } from '@/Components/ui/badge';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import type { PublicConcern, Severity } from '@/Types';
+import { translateTemplate } from '@/Lib/i18n';
 
 const MapView = lazy(() => import('@/Components/maps/MapView'));
 
@@ -78,7 +79,7 @@ export default function ConcernCard({ concern }: Props) {
                     <div className="min-w-0 flex-1 pr-12 sm:pr-0">
                         <p className={`break-words text-sm font-black ${theme.textMain}`}>{concern.reporter_name ?? 'Verified Resident'}</p>
                         {concern.reporter_badge && (
-                            <span title="Earned Civic XP badge" className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[10px] font-bold text-emerald-700">
+                            <span title="Earned a Civic XP badge" className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[10px] font-bold text-emerald-700">
                                 <Award className="h-3 w-3 shrink-0" />{concern.reporter_badge}
                             </span>
                         )}
@@ -86,13 +87,13 @@ export default function ConcernCard({ concern }: Props) {
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
-                    <Badge variant={severityVariant[concern.severity]} className="font-black px-3 py-1 rounded-xl">{severityLabel[concern.severity]}</Badge>
+                    <Badge variant={severityVariant[concern.severity]} className="font-black px-3 py-1 rounded-xl">{severityLabel[concern.severity]} severity</Badge>
                     <span className={`text-xs font-bold px-3.5 py-1 rounded-xl border ${
                         concern.visibility === 'private'
                             ? 'border-purple-200 bg-purple-50 text-purple-700'
                             : `${theme.textMuted} bg-slate-100/70 ${theme.cardBorder}`
                     }`}>
-                        {concern.visibility === 'private' ? 'Private View' : 'Public View'}
+                        {concern.visibility === 'private'                         ? 'Private Concern' : 'Public Concern'}
                     </span>
                     {concern.is_owner && (concern.can_edit || concern.can_withdraw || concern.withdrawal_pending) ? (
                         <div className="absolute right-4 top-4 z-10 sm:static">
@@ -100,8 +101,8 @@ export default function ConcernCard({ concern }: Props) {
                                 <button
                                     type="button"
                                     onClick={() => setMenuOpen((open) => !open)}
-                                    title="Post options"
-                                    aria-label="Post options"
+                                    title="Report options"
+                                    aria-label="Report options"
                                     aria-expanded={menuOpen}
                                     className={`rounded-2xl p-2.5 ${theme.textMuted} ${theme.hoverBg} hover:opacity-100 cursor-pointer transition-colors`}
                                 >
@@ -120,7 +121,7 @@ export default function ConcernCard({ concern }: Props) {
                                         )}
                                         {concern.withdrawal_pending ? (
                                             <p className={`px-3 pb-2 text-[10px] leading-relaxed ${theme.textMuted}`}>
-                                                Your withdrawal request is awaiting staff review. You can still view the report in your feed.
+                                                Your request to remove this report is waiting for staff review. You can still see the report in your community feed.
                                             </p>
                                         ) : concern.can_withdraw && (
                                             <button
@@ -132,7 +133,7 @@ export default function ConcernCard({ concern }: Props) {
                                                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-amber-800 transition-colors hover:bg-amber-50"
                                             >
                                                 <Archive className="h-4 w-4" />
-                                                {concern.withdrawal_requires_review ? 'Request Withdrawal' : 'Archive Report'}
+                                                {concern.withdrawal_requires_review ? 'Ask to remove report' : 'Archive report'}
                                             </button>
                                         )}
                                     </div>
@@ -177,7 +178,7 @@ export default function ConcernCard({ concern }: Props) {
                     <div
                         role="dialog"
                         aria-modal="true"
-                        aria-label={`Map for ${concern.title}`}
+                        aria-label={translateTemplate('Map for {title}', { title: concern.title })}
                         className={`w-full max-w-lg space-y-3 rounded-3xl border p-4 shadow-2xl ${theme.cardBorder} ${theme.cardBg}`}
                         onClick={(event) => event.stopPropagation()}
                     >

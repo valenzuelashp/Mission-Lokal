@@ -10,6 +10,8 @@ use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
+use LogicException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -18,16 +20,29 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(SmsGatewayInterface::class, function () {
             $driver = config('services.sms.driver', 'log');
 
-            if ($driver === 'iprog') {
-                return new IprogSmsGateway;
-            }
-
-            return new LogSmsGateway;
+            return match ($driver) {
+                'iprog' => new IprogSmsGateway,
+                'log' => new LogSmsGateway,
+                default => throw new InvalidArgumentException("Unsupported SMS driver [{$driver}]."),
+            };
         });
     }
 
     public function boot(): void
     {
+        if (app()->environment('production') && config('app.debug')) {
+            config(['app.debug' => false]);
+            throw new LogicException('APP_DEBUG must be false in production.');
+        }
+
+        if (app()->environment('production') && config('services.sms.driver', 'log') !== 'iprog') {
+            throw new LogicException('A real SMS provider must be configured in production.');
+        }
+
+        if (app()->environment('production') && blank(config('services.sms.iprog.api_token'))) {
+            throw new LogicException('IPROG_API_TOKEN must be configured in production.');
+        }
+
         // Proxy settings require the configuration repository to be loaded first.
         TrustProxies::at(config('app.trusted_proxies') ?? []);
 

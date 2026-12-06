@@ -3,17 +3,18 @@ import { KeyRound, ShieldCheck, CheckCircle, XCircle, Mail, Building2, Clock } f
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
 import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
+import { confirmTranslated } from '@/Lib/i18n';
 
 export default function ClearanceRequestsIndex({ requests, flash }: any) {
     
     const handleApprove = (id: string) => {
-        if (confirm('Generate and email a clearance key to this Admin?')) {
+        if (confirmTranslated('Generate and email a clearance key to this Admin?')) {
             router.post(`/super-admin/clearances/${id}/approve`);
         }
     };
 
     const handleReject = (id: string) => {
-        if (confirm('Reject this request?')) {
+        if (confirmTranslated('Reject this request?')) {
             router.post(`/super-admin/clearances/${id}/reject`);
         }
     };

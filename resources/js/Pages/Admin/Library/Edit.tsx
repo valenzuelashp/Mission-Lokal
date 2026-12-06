@@ -34,7 +34,7 @@ export default function Edit({ item }: { item: ItemProp }) {
     };
 
     return (
-        <AdminLayout title="Edit Library Asset">
+        <AdminLayout title="Edit Resource Library Item">
             <Head title={`Edit: ${item.title}`} />
 
             <div className="w-full space-y-8 pb-16">
@@ -53,14 +53,14 @@ export default function Edit({ item }: { item: ItemProp }) {
                     <div>
                         <div className="flex items-center gap-2 mb-1">
                             <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                                <Sparkles className="h-3 w-3" /> Asset Management
+                                <Sparkles className="h-3 w-3" /> Resource Library
                             </span>
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
-                            <BookOpen className="h-7 w-7 text-blue-600" /> Modify Resource Asset
+                            <BookOpen className="h-7 w-7 text-blue-600" /> Edit library item
                         </h1>
                         <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-                            Update classification types, content text, hotlines, or evacuation facilities.
+                            Update its type, details, contact numbers, or shelter information.
                         </p>
                     </div>
                 </div>
@@ -69,7 +69,7 @@ export default function Edit({ item }: { item: ItemProp }) {
                 <div className="max-w-3xl rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-2xs">
                     <form onSubmit={handleSubmit} className="space-y-5">
                         <div className="space-y-1.5">
-                            <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">Asset Classification Type</label>
+                            <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">Item type</label>
                             <select 
                                 className="w-full text-xs font-bold rounded-2xl border border-slate-200 bg-white px-3.5 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 cursor-pointer shadow-2xs"
                                 value={data.type}

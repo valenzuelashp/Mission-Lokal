@@ -800,6 +800,30 @@ class ProcessConcernWithAiTest extends TestCase
         $this->assertStringNotContainsString('Domestic violence report', json_encode($analysis->raw_model_output));
     }
 
+    public function test_abuse_text_is_private_and_routed_even_when_drainage_was_selected(): void
+    {
+        DB::table('concern_categories')->insert([
+            ['id' => 1, 'code' => 'DRAINAGE', 'name' => 'Flooding & Drainage', 'is_active' => true],
+            ['id' => 9, 'code' => 'VAWC', 'name' => 'Domestic abuse and family safety', 'is_active' => true],
+        ]);
+        Http::fake();
+
+        $concern = Concern::create([
+            'category_id' => 1,
+            'title' => 'Request for help',
+            'description' => 'My partner abuses me at home and I need help.',
+            'visibility' => 'public',
+        ]);
+
+        (new ProcessConcernWithAi($concern))->handle();
+
+        Http::assertNothingSent();
+        $fresh = $concern->fresh();
+        $this->assertSame(9, $fresh->category_id);
+        $this->assertSame('private', $fresh->visibility);
+        $this->assertSame(['vaw_desk', 'lupon'], $fresh->routed_roles);
+    }
+
     public function test_concerns_containing_contact_details_are_kept_private_and_not_sent_to_gemini(): void
     {
         Http::fake();

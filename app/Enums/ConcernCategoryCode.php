@@ -17,30 +17,30 @@ enum ConcernCategoryCode: string
     public function label(): string
     {
         return match ($this) {
-            self::Traffic => 'Traffic & Vehicle Violations',
-            self::Waste => 'Solid Waste & Illegal Dumping',
-            self::Noise => 'Noise & Public Disturbance',
-            self::Vawc => 'VAWC & Domestic Disputes',
-            self::Infrastructure => 'Road, Utility & Infrastructure',
-            self::Drainage => 'Flooding & Drainage',
-            self::Animals => 'Stray Animals & Bites',
-            self::Property => 'Barangay Property & Maintenance',
-            self::Other => 'Other (Non-Emergency)',
+            self::Traffic => 'Traffic and parking',
+            self::Waste => 'Garbage and illegal dumping',
+            self::Noise => 'Noise or neighborhood disturbance',
+            self::Vawc => 'Domestic abuse and family safety',
+            self::Infrastructure => 'Road, streetlight, and utility problems',
+            self::Drainage => 'Flooding and blocked drains',
+            self::Animals => 'Stray animals and animal bites',
+            self::Property => 'Barangay buildings and equipment',
+            self::Other => 'Other community concern',
         };
     }
 
     public function description(): string
     {
         return match ($this) {
-            self::Traffic => 'Illegal parking, stalled vehicles, traffic congestion, reckless driving',
-            self::Waste => 'Uncollected garbage, illegal dumping, sanitation hazards',
-            self::Noise => 'Loud karaoke/parties, public intoxication, neighborhood disputes',
-            self::Vawc => 'Domestic abuse, violence against women/children, family altercations',
-            self::Infrastructure => 'Potholes, damaged roads/sidewalks, broken streetlights, exposed wires, water/power issues',
-            self::Drainage => 'Clogged canals/drainage, street flooding, overflowing manholes',
-            self::Animals => 'Stray dogs/cats, non-life-threatening animal bites, injured/abandoned animals',
-            self::Property => 'Repairs or upkeep of barangay-owned buildings, halls, parks, and equipment',
-            self::Other => 'General non-emergency concerns that do not fit the categories above',
+            self::Traffic => 'Illegal parking, blocked roads, unsafe driving, or traffic problems',
+            self::Waste => 'Missed garbage collection, illegal dumping, or sanitation problems',
+            self::Noise => 'Loud noise, karaoke, public disturbance, or neighborhood disputes',
+            self::Vawc => 'Domestic abuse, violence against women and children, or family altercations',
+            self::Infrastructure => 'Potholes, damaged sidewalks or streetlights, exposed wires, or water and power problems',
+            self::Drainage => 'Street flooding, blocked canals or drains, or overflowing manholes',
+            self::Animals => 'Stray or injured animals, aggressive animals, or animal bites',
+            self::Property => 'Repairs needed at barangay buildings, parks, halls, or equipment',
+            self::Other => 'A community concern that does not fit another category',
         };
     }
 

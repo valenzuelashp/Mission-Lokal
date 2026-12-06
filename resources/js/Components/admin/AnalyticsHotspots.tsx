@@ -37,14 +37,14 @@ export default function AnalyticsHotspots({ data }: { data: DashboardAnalyticsDa
                 {metrics.map(([label, value]) => <div key={label} className="rounded-2xl bg-slate-50 p-3"><p className="text-[11px] font-bold text-slate-500">{label}</p><p className="mt-1 text-xl font-black text-slate-900">{value}</p></div>)}
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-                <label className="space-y-1 text-xs font-bold text-slate-700">Concern category
+                <label className="space-y-1 text-xs font-bold text-slate-700">Report category
                     <select value={category} onChange={event => { setCategory(event.target.value); setTopic('all'); }} className="block min-h-10 w-full rounded-xl border border-slate-300 bg-white text-sm">
                         <option value="all">All categories</option>{categories.map(name => <option key={name}>{name}</option>)}
                     </select>
                 </label>
-                <label className="space-y-1 text-xs font-bold text-slate-700">Concern type
+                <label className="space-y-1 text-xs font-bold text-slate-700">Report type
                     <select value={topic} onChange={event => setTopic(event.target.value)} className="block min-h-10 w-full rounded-xl border border-slate-300 bg-white text-sm">
-                        <option value="all">All concern types</option>{topics.map(key => <option key={key} value={key}>{topicLabels[key] ?? key}</option>)}
+                        <option value="all">All report types</option>{topics.map(key => <option key={key} value={key}>{topicLabels[key] ?? key}</option>)}
                     </select>
                 </label>
                 <label className="space-y-1 text-xs font-bold text-slate-700">Street or landmark
@@ -66,7 +66,7 @@ export default function AnalyticsHotspots({ data }: { data: DashboardAnalyticsDa
             </>}
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full min-w-[640px] text-left text-xs">
-                    <caption className="sr-only">Reports by place, category and concern type</caption>
+                    <caption className="sr-only">Reports by place, category, and type</caption>
                     <thead className="bg-slate-50 text-slate-600"><tr>{['Place', 'Category / type', 'Reports', 'Incidents', 'Unique reporters', 'Open incidents'].map(label => <th key={label} scope="col" className="px-4 py-3 font-bold">{label}</th>)}</tr></thead>
                     <tbody className="divide-y divide-slate-100">
                         {rows.map(row => <tr key={row.key}><th scope="row" className="px-4 py-3 font-semibold text-slate-900">{row.area}</th><td className="px-4 py-3 text-slate-600">{row.category}<span className="block text-[11px]">{topicLabels[row.topic] ?? row.topic}</span></td><td className="px-4 py-3">{row.reports}</td><td className="px-4 py-3">{row.incidents}</td><td className="px-4 py-3">{row.unique_reporters}</td><td className="px-4 py-3">{row.open_incidents}</td></tr>)}

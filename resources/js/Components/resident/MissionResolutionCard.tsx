@@ -1,6 +1,7 @@
 import { CheckCircle2 } from 'lucide-react';
 import { Card, CardContent } from '@/Components/ui/card';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
+import { translateTemplate } from '@/Lib/i18n';
 
 type MissionResolution = {
     id: string;
@@ -31,7 +32,7 @@ export default function MissionResolutionCard({ update }: { update: MissionResol
                             <img
                                 key={`${update.id}-${index}`}
                                 src={photo}
-                                alt={`Verified completion evidence ${index + 1}`}
+                                alt={translateTemplate('Verified completion evidence {number}', { number: index + 1 })}
                                 className={`aspect-[4/3] w-full rounded-2xl border ${theme.cardBorder} object-cover shadow-2xs`}
                                 loading="lazy"
                             />

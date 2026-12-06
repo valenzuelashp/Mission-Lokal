@@ -5,6 +5,7 @@ import BufferedImage from '@/Components/shared/BufferedImage';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
+import { confirmTranslated, translate } from '@/Lib/i18n';
 import type { AdminAnnouncement } from '@/Types';
 
 type Props = {
@@ -15,7 +16,7 @@ export default function AnnouncementCard({ announcement }: Props) {
     const remove = (e: MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        if (window.confirm(`Delete "${announcement.title}"? This action cannot be undone.`)) {
+        if (confirmTranslated(`${translate('Delete')} "${announcement.title}"? ${translate('This action cannot be undone.')}`)) {
             router.delete(`/admin/announcements/${announcement.id}`);
         }
     };

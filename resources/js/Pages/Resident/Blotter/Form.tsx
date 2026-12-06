@@ -8,7 +8,6 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import ResidentLayout from '@/Layouts/ResidentLayout';
-import { demoResidentProfile } from '@/Lib/residentDemo';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import type { BlotterFormPageProps, BlotterType } from '@/Types';
 
@@ -29,7 +28,7 @@ export default function Form({ blotterType = 'two-party' }: Props) {
 
     const { data, setData, post, processing, errors, transform } = useForm({
         type: blotterType,
-        complainant_name: demoResidentProfile.full_name,
+        complainant_name: '',
         respondent_name: '',
         incident_date: '',
         incident_time: '',

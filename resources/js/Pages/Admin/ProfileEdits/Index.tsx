@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { UserCheck, UserX, UserCog, CalendarDays, ShieldCheck } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Button } from '@/Components/ui/button';
+import { confirmTranslated } from '@/Lib/i18n';
 
 interface EditRequest {
     id: string;
@@ -21,13 +22,13 @@ export default function Index({ pendingEdits = [] }: Props) {
     const { post, processing } = useForm();
 
     const handleApprove = (id: string) => {
-        if (confirm('Approve these changes and update the official resident profile registry?')) {
+        if (confirmTranslated('Approve these changes and update the official resident profile registry?')) {
             post(`/admin/profile-edits/${id}/approve`);
         }
     };
 
     const handleReject = (id: string) => {
-        if (confirm('Reject this profile update request?')) {
+        if (confirmTranslated('Reject this profile update request?')) {
             post(`/admin/profile-edits/${id}/reject`);
         }
     };

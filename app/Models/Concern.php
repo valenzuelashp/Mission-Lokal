@@ -18,16 +18,44 @@ class Concern extends Model
 {
     use HasFactory, HasUuids;
 
+    private const SENSITIVE_PUBLICATION_PATTERNS = [
+        '%@%', '%09_________%', '%+639_________%',
+        '%violence%', '%violent%', '%abuse%', '%assault%', '%molest%', '%rape%',
+        '%harass%', '%stalk%', '%threat%', '%blackmail%', '%coerc%',
+        '%self-harm%', '%self harm%', '%suicid%',
+        '%government id%', '%national id%', '%passport%', '%driver license%', "%driver's license%",
+        '%philhealth%', '%sss number%', '%sss no%', '%tin number%', '%tin no%',
+        '%bank account%', '%credit card%', '%account number%',
+        '%home address%', '%residential address%', '%my address%', '%his address%', '%her address%',
+        '%i live at%', '%i reside at%',
+        '%medical record%', '%medical condition%', '%medical diagnosis%', '%diagnosed with%',
+        '%pregnant%', '%pregnancy%', 'hiv', 'hiv %', '% hiv %', '% hiv', '%hiv-%',
+        '%tirahan ko%', '%address ko%', '%numero ng id%', '%numero ng account%', '%buntis%', '%may sakit%',
+    ];
+
     protected $table = 'concerns';
 
     protected static function booted(): void
     {
         static::saving(function (Concern $concern) {
-            $code = $concern->category_id ? ConcernCategory::whereKey($concern->category_id)->value('code') : null;
-            if ($code === 'VAWC' || $concern->is_vawc) {
+            $category = $concern->category_id ? ConcernCategory::find($concern->category_id) : null;
+            $code = $category?->code;
+            $isVawcReport = self::isVawcReport(null, $concern->title ?? '', $concern->description ?? '');
+            $subcategoryForcesPrivate = $concern->subcategory_id !== null
+                && ConcernSubcategory::query()->whereKey($concern->subcategory_id)->where('force_private', true)->exists();
+
+            if ($code === 'VAWC' || $concern->is_vawc || $isVawcReport) {
                 $concern->visibility = 'private';
                 $concern->is_vawc = true;
                 $concern->is_blotter_candidate = true;
+            }
+
+            if (
+                $category?->default_visibility === 'private'
+                || $subcategoryForcesPrivate
+                || self::containsSensitiveDetails($concern->title ?? '', $concern->description ?? '')
+            ) {
+                $concern->visibility = 'private';
             }
         });
     }
@@ -132,8 +160,10 @@ class Concern extends Model
     public function isSensitiveConcern(): bool
     {
         return (bool) $this->is_blotter_candidate
+            || $this->category?->default_visibility === 'private'
             || (bool) $this->subcategory?->force_private
             || (bool) $this->aiSuggestedSubcategory()?->force_private
+            || self::containsSensitiveDetails($this->title ?? '', $this->description ?? '')
             || $this->isVawcConcern();
     }
 
@@ -150,13 +180,26 @@ class Concern extends Model
             })
             ->whereDoesntHave('subcategory', fn (Builder $subcategory) => $subcategory->where('force_private', true))
             ->whereDoesntHave('currentAiAnalysis.suggestedSubcategory', fn (Builder $subcategory) => $subcategory->where('force_private', true))
-            ->whereNotVawc();
+            ->whereNotVawc()
+            ->whereTextIsNotSensitive();
+    }
+
+    public function scopeWhereTextIsNotSensitive(Builder $query): Builder
+    {
+        foreach (self::SENSITIVE_PUBLICATION_PATTERNS as $pattern) {
+            $query->where(function (Builder $text) use ($pattern) {
+                $text->whereRaw('LOWER(title) NOT LIKE ?', [$pattern])
+                    ->whereRaw('LOWER(description) NOT LIKE ?', [$pattern]);
+            });
+        }
+
+        return $query;
     }
 
     public static function isVawcReport(?string $categoryKey, string $title = '', string $description = ''): bool
     {
         return strtolower((string) $categoryKey) === 'vawc' || preg_match(
-            '/\b(vawc|violence\s+against\s+women|domestic\s+(?:violence|dispute|conflict|abuse)|family\s+violence|spousal\s+abuse|sexual\s+(?:abuse|violence|assault)|child\s+abuse|rape|ra\s*9262|pang[-\s]?aabuso|inaabuso|binubugbog|bugbog|sinaktan|pananakit)\b/i',
+            '/\b(vawc|violence\s+against\s+women|domestic\s+(?:violence|dispute|conflict|abuse)|family\s+violence|spousal\s+abuse|sexual\s+(?:abuse|violence|assault)|child\s+abuse|abuse(?:d|s|ing|ive)?|assault(?:ed|ing)?|molest(?:ed|ation|ing)?|rape(?:d)?|ra\s*9262|pang[-\s]?aabuso|inaabuso|binubugbog|bugbog|sinaktan|pananakit)\b/i',
             $title.' '.$description
         ) === 1;
     }
@@ -343,8 +386,9 @@ class Concern extends Model
     {
         $text = mb_strtolower($title.' '.$description);
 
-        return preg_match('/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i', $text) === 1
+        return self::isVawcReport(null, $title, $description)
+            || preg_match('/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i', $text) === 1
             || preg_match('/(?<!\d)(?:\+?63|0)9\d{9}(?!\d)/', $text) === 1
-            || preg_match('/\b(?:harass(?:ment|ed|ing)?|stalk(?:ing|ed)?|threaten(?:ed|ing)?|blackmail|sexual\s+harassment|self[- ]harm|suicid(?:e|al))\b/u', $text) === 1;
+            || preg_match('/\b(?:violence|violent|abuse(?:d|s|ing|ive)?|assault(?:ed|ing)?|molest(?:ed|ation|ing)?|harass(?:ment|ed|ing)?|stalk(?:ing|ed)?|threat(?:en(?:ed|ing)?|s)?|blackmail|coerc(?:ion|ive)|sexual\s+harassment|self[- ]harm|suicid(?:e|al)|government\s+id|national\s+id|passport|driver[\'’]?s?\s+licen[cs]e|philhealth|sss\s+(?:number|no\.?)|tin\s+(?:number|no\.?)|bank\s+account|credit\s+card|account\s+number|home\s+address|residential\s+address|(?:my|his|her)\s+address|i\s+(?:live|reside)\s+at|medical\s+(?:record|condition|diagnosis)|diagnosed\s+with|pregnan(?:t|cy)|hiv|tirahan\s+ko|address\s+ko|numero\s+ng\s+(?:id|account)|buntis|may\s+sakit)\b/u', $text) === 1;
     }
 }

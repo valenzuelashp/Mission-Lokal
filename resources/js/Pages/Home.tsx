@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { Building2, ChevronDown, ChevronUp, Compass, Facebook, FileText, Github, HardHat, Instagram, MapPin, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
+import { translateTemplate } from '@/Lib/i18n';
 
 const steps = [
     {
@@ -17,7 +18,7 @@ const steps = [
     {
         icon: FileText,
         title: 'The response is recorded',
-        text: 'Personnel update the assignment. Residents can also request everyday barangay certificates from the same site.',
+        text: 'Personnel update the Mission. Residents can also request everyday barangay certificates from the same site.',
     },
 ];
 
@@ -151,18 +152,18 @@ export default function Home() {
         <>
             <Head title="Mission-Lokal" />
             <div className="min-h-screen bg-[#f4f7fb] text-slate-900">
-                <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-5 sm:py-5">
+                <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3 sm:px-5 sm:py-5">
                     <div className="flex items-center gap-2.5">
                         <img src="/images/mission-lokal-logo.png" alt="" className="h-9 w-9 object-contain sm:h-11 sm:w-11" />
                         <p className="text-base font-black tracking-tight">Mission-Lokal</p>
                     </div>
-                    <Button asChild variant="outline" className="h-11 rounded-xl bg-white px-4 text-base font-bold">
+                    <Button asChild variant="outline" className="h-11 rounded-xl bg-white px-4 text-sm font-bold sm:text-base">
                         <Link href="/login">Sign in</Link>
                     </Button>
                 </header>
 
                 <main className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-5">
-                    <section className="relative overflow-hidden rounded-3xl bg-slate-950 px-5 py-7 text-white shadow-xl sm:rounded-[2rem] sm:px-10 sm:py-14">
+                    <section className="relative overflow-hidden rounded-[1.75rem] bg-slate-950 px-5 py-7 text-white shadow-xl sm:rounded-[2rem] sm:px-10 sm:py-14">
                         <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-blue-500/30 blur-3xl" />
                         <div className="pointer-events-none absolute -bottom-24 left-10 h-64 w-64 rounded-full bg-sky-400/20 blur-3xl" />
                         <div className="relative grid items-center gap-5 sm:gap-10 lg:grid-cols-[auto_1fr]">
@@ -171,19 +172,19 @@ export default function Home() {
                                 alt="Mission-Lokal seal"
                                 className="mx-auto h-24 w-24 object-contain drop-shadow-2xl sm:h-48 sm:w-48"
                             />
-                            <div>
+                            <div className="min-w-0">
                                 <p className="text-sm font-bold uppercase tracking-[0.12em] text-sky-300 text-balance sm:font-black sm:tracking-[0.22em]">Barangay concern and response</p>
-                                <h1 className="mt-2 max-w-xl text-balance text-[1.75rem] font-black leading-snug tracking-tight sm:mt-3 sm:text-5xl sm:leading-tight">
+                                <h1 className="mt-2 max-w-xl text-balance text-[1.75rem] font-black leading-[1.15] tracking-tight sm:mt-3 sm:text-5xl sm:leading-tight">
                                     A reported concern should become a mission, not a forgotten note.
                                 </h1>
                                 <p className="mt-3 max-w-xl text-base font-medium leading-6 text-slate-300 sm:mt-4">
                                     Mission-Lokal is the website a barangay shares with its residents. People report problems in the community, follow what happens next, and request everyday certificates.
                                 </p>
                                 <div className="mt-5 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap">
-                                    <Button asChild className="h-11 w-full rounded-2xl bg-blue-500 text-base font-bold text-white hover:bg-blue-400 sm:w-auto">
+                                    <Button asChild className="h-auto min-h-11 w-full whitespace-normal rounded-2xl bg-blue-500 px-4 py-2 text-base font-bold leading-5 text-white hover:bg-blue-400 sm:w-auto">
                                         <Link href="/register">Register as a resident</Link>
                                     </Button>
-                                    <Button asChild variant="outline" className="h-11 w-full rounded-2xl border-white/20 bg-white/10 text-base font-bold text-white hover:bg-white/20 hover:text-white sm:w-auto">
+                                    <Button asChild variant="outline" className="h-auto min-h-11 w-full whitespace-normal rounded-2xl border-white/20 bg-white/10 px-4 py-2 text-base font-bold leading-5 text-white hover:bg-white/20 hover:text-white sm:w-auto">
                                         <Link href="/login">I already have an account</Link>
                                     </Button>
                                 </div>
@@ -191,10 +192,10 @@ export default function Home() {
                         </div>
                     </section>
 
-                    <section className="mt-8 grid gap-3 md:grid-cols-3">
+                    <section className="mt-6 grid gap-4 md:mt-8 md:grid-cols-3">
                         {steps.map((step, index) => (
                             <article key={step.title} className="relative overflow-hidden rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:rounded-[1.75rem] sm:p-6">
-                                <span className="pointer-events-none absolute -right-1 -top-4 text-6xl font-black tracking-tighter text-slate-100 sm:-top-5 sm:text-7xl">0{index + 1}</span>
+                                <span aria-hidden="true" className="pointer-events-none absolute right-5 top-5 flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-base font-black tracking-tight text-blue-700 ring-1 ring-blue-100 sm:right-6 sm:top-6 sm:h-12 sm:w-12">0{index + 1}</span>
                                 <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/25">
                                     <step.icon className="h-5 w-5" />
                                 </div>
@@ -209,7 +210,7 @@ export default function Home() {
                         <h2 className="mx-auto mt-2 max-w-xl text-balance text-center text-2xl font-black leading-snug tracking-tight sm:mt-3 sm:text-4xl">
                             The pages a resident opens
                         </h2>
-                        <div className="relative mx-auto mt-8 hidden h-[390px] max-w-5xl md:block">
+                        <div className="relative mx-auto mt-8 hidden h-[390px] max-w-5xl lg:block">
                             {residentPages.map((page) => (
                                 <div
                                     key={page.file}
@@ -223,16 +224,18 @@ export default function Home() {
                                 </div>
                             ))}
                         </div>
-                        <div className="mt-6 flex gap-3 overflow-x-auto pb-2 md:hidden">
+                        <p className="mt-5 text-center text-sm font-medium text-blue-100 lg:hidden">Swipe to explore each page</p>
+                        <div aria-label="Resident pages" className="-mx-4 mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 pb-3 sm:mx-0 sm:px-0 lg:hidden">
                             {residentPages.map((page) => (
-                                <div key={page.file} className="shrink-0">
+                                <div key={page.file} className="shrink-0 snap-center text-center">
                                     <ResidentPageShot title={page.title} file={page.file} />
+                                    <p className="mt-2 text-sm font-bold text-white">{page.title}</p>
                                 </div>
                             ))}
                         </div>
                     </section>
 
-                    <section className="mt-6 grid gap-3 lg:grid-cols-5 sm:mt-8">
+                    <section className="mt-6 grid gap-4 sm:mt-8 lg:grid-cols-5">
                         <article className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-600 via-blue-700 to-blue-950 p-5 text-white shadow-xl sm:rounded-[2rem] sm:p-10 lg:col-span-3">
                             <Compass className="pointer-events-none absolute -right-10 -top-12 h-64 w-64 text-white/10" />
                             <div className="pointer-events-none absolute -bottom-20 left-8 h-48 w-48 rounded-full bg-sky-300/25 blur-3xl" />
@@ -248,7 +251,7 @@ export default function Home() {
                             <div>
                                 <Users className="h-6 w-6 text-sky-300" />
                                 <p className="mt-4 text-sm font-bold uppercase tracking-[0.12em] text-sky-300 sm:mt-5 sm:font-black sm:tracking-[0.22em]">Mission</p>
-                                <h2 className="mt-2 text-balance text-2xl font-black leading-snug tracking-tight sm:mt-3">Turn community reports into work the barangay can assign and follow.</h2>
+                                <h2 className="mt-2 text-balance text-2xl font-black leading-snug tracking-tight sm:mt-3">Turn resident Concerns into Missions the barangay can assign and follow.</h2>
                             </div>
                             <p className="mt-4 text-base font-medium leading-6 text-slate-300 sm:mt-6">
                                 Mission-Lokal gives residents a place to file a concern with a location, and gives barangay staff and personnel a shared place to review it, send someone out, and keep the resident informed.
@@ -256,9 +259,9 @@ export default function Home() {
                         </article>
                     </section>
 
-                    <section className="mt-8">
+                    <section className="mt-6 sm:mt-8">
                         <h2 className="text-2xl font-black leading-snug tracking-tight">Who uses it</h2>
-                        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                        <div className="mt-4 grid gap-4 sm:grid-cols-3">
                             <article className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:rounded-[1.75rem] sm:p-6">
                                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
                                     <Users className="h-5 w-5" />
@@ -278,7 +281,7 @@ export default function Home() {
                                     <HardHat className="h-5 w-5" />
                                 </div>
                                 <h3 className="mt-4 text-lg font-black">Personnel</h3>
-                                <p className="mt-1.5 text-base font-medium leading-6 text-blue-100">Receive an assignment and record the response in the field.</p>
+                                <p className="mt-1.5 text-base font-medium leading-6 text-blue-100">Receive a Mission and record the response in the field.</p>
                             </article>
                         </div>
                         <div className="mt-3 flex flex-col items-stretch gap-3 rounded-3xl bg-white px-5 py-4 shadow-sm ring-1 ring-slate-200 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:rounded-[1.75rem]">
@@ -303,9 +306,10 @@ export default function Home() {
                                             <p className="mt-1 text-sm font-bold uppercase tracking-[0.12em] text-sky-300">Developer · Founder</p>
                                             <p className="mx-auto mt-3 max-w-md text-base font-medium leading-6 text-slate-300">{selected.detail}</p>
                                             <div className="mt-4 flex justify-center gap-2">
-                                                <SocialIcon href={selected.github} label={`${selected.name} on GitHub`} icon={Github} />
-                                                <SocialIcon href={selected.facebook} label={`${selected.name} on Facebook`} icon={Facebook} />
-                                                <SocialIcon href={selected.instagram} label={`${selected.name} on Instagram`} icon={Instagram} />                                            </div>
+                                                <SocialIcon href={selected.github} label={translateTemplate('{name} on GitHub', { name: selected.name })} icon={Github} />
+                                                <SocialIcon href={selected.facebook} label={translateTemplate('{name} on Facebook', { name: selected.name })} icon={Facebook} />
+                                                <SocialIcon href={selected.instagram} label={translateTemplate('{name} on Instagram', { name: selected.name })} icon={Instagram} />
+                                            </div>
                                         </div>
                                     </div>
                                 ) : (
@@ -363,7 +367,7 @@ export default function Home() {
                                     TUP Manila
                                 </button>
 
-                                <div className="mt-4 grid flex-1 grid-cols-2 content-start gap-3">
+                                <div className="mt-4 grid flex-1 grid-cols-2 content-start gap-3 sm:gap-4">
                                     {developers.map((person) => (
                                         <button
                                             key={person.id}

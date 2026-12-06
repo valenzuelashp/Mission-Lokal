@@ -5,7 +5,7 @@ import MissionQueueTable from '@/Components/admin/MissionQueueTable';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { demoMissions, missionCounts } from '@/Lib/adminDemo';
+import { missionCounts } from '@/Lib/adminCounts';
 import { cn } from '@/Lib/utils';
 import { personnelDepartments, personnelDepartmentOptions, type PersonnelDepartmentKey } from '@/Lib/personnelDepartments';
 import type { AdminMission as BaseAdminMission, AdminMissionQueuePageProps, PageProps } from '@/Types';
@@ -26,18 +26,18 @@ type AdminMission = BaseAdminMission & {
 type FilterKey = 'all' | 'assigned' | 'in_progress' | 'completed' | 'verified' | 'overdue' | 'past_due' | 'merged';
 
 const tabs: { key: FilterKey; label: string }[] = [
-    { key: 'all', label: 'All Missions' },
+    { key: 'all', label: 'All missions' },
     { key: 'assigned', label: 'Assigned' },
     { key: 'in_progress', label: 'In Progress' },
-    { key: 'completed', label: 'Work Submitted' },
-    { key: 'verified', label: 'Closed' },
+    { key: 'completed', label: 'Proof submitted' },
+    { key: 'verified', label: 'Verified' },
     { key: 'overdue', label: 'Needs Attention' },
     { key: 'past_due', label: 'Past Due' },
-    { key: 'merged', label: 'Merged Concerns' },
+    { key: 'merged', label: 'Related reports' },
 ];
 
 export default function Index(props: Partial<AdminMissionQueuePageProps & { personnel: { id: string, name: string, role: string, role_value?: string, department?: PersonnelDepartmentKey, department_label?: string, shift_label?: string | null }[], counts?: Record<string, number> }>) {
-    const rawMissions = (props.missions ?? demoMissions) as AdminMission[];
+    const rawMissions = (props.missions ?? []) as AdminMission[];
     const personnel = props.personnel ?? [];
     const archivedView = Boolean(props.archived_view);
     const { auth } = usePage<PageProps & { auth: { user: any } }>().props;
@@ -204,23 +204,23 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
     };
 
     return (
-        <AdminLayout title={`Mission-Lokal Admin: ${archivedView ? 'Archived Missions' : 'Mission Queue'}`}>
-            <Head title={archivedView ? 'Archived Missions' : 'Mission Queue'} />
+        <AdminLayout title={`Mission-Lokal Admin: ${archivedView ? 'Archived missions' : 'Missions'}`}>
+            <Head title={archivedView ? 'Archived missions' : 'Missions'} />
 
             <div className="w-full space-y-6 pb-12">
                 {/* Header Section */}
                 <div className="flex flex-col gap-3 border-b border-slate-200/60 pb-5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{archivedView ? 'Archived Missions' : 'Mission Queue'}</h2>
+                        <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{archivedView ? 'Archived missions' : 'Missions'}</h2>
                         <p className="mt-1 max-w-3xl text-sm font-medium text-slate-500">
                             {archivedView
-                                ? 'Archived missions are retained for history and removed from active mission work queues.'
-                                : canModify ? 'Review assigned personnel, manage mission teams, and track field work through completion.' : 'Review assigned field missions and inspect submitted completion evidence.'}
+                                ? 'Archived missions stay available for history and are removed from the current mission list.'
+                                : canModify ? 'Assign missions to personnel and follow progress through completion.' : 'Review missions and verify proof of completion.'}
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <Button type="button" variant="outline" className="h-10 shrink-0 rounded-xl" onClick={() => router.visit(archivedView ? '/admin/missions' : '/admin/missions?archived=1')}>
-                            <Archive className="mr-2 h-4 w-4" />{archivedView ? 'Active missions' : 'Archived missions'}
+                            <Archive className="mr-2 h-4 w-4" />{archivedView ? 'Current missions' : 'Archived missions'}
                         </Button>
                         {!archivedView && <Button type="button" className="h-10 shrink-0 rounded-xl bg-cyan-800 px-4 text-xs font-bold text-white hover:bg-cyan-900" onClick={() => router.reload({ only: ['missions', 'counts'] })}>
                             <RefreshCw className="mr-2 h-4 w-4" />Refresh queue
@@ -231,7 +231,7 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                 {/* Filters and search */}
                 {!archivedView && <div className="space-y-4 pt-1">
                     <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:overflow-visible sm:px-0">
-                        <div role="group" aria-label="Filter mission queue by status" className="flex w-max gap-2 pb-1 sm:w-auto sm:flex-wrap">
+                        <div role="group"                         aria-label="Filter missions by status" className="flex w-max gap-2 pb-1 sm:w-auto sm:flex-wrap">
                             {tabs.map((tab) => (
                                 <button
                                     key={tab.key}
@@ -259,9 +259,9 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                         <div className="relative min-w-0 flex-1">
                             <Search aria-hidden="true" className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                             <Input
-                                aria-label="Search mission queue"
+                                aria-label="Search missions"
                                 className="h-11 rounded-xl border-slate-200 bg-white pl-10 pr-10 text-xs shadow-none transition-colors focus:bg-white focus-visible:ring-1 focus-visible:ring-blue-500"
-                                placeholder="Search by reference, concern, location, or assigned personnel"
+                                placeholder="Search by mission ID, concern, location, or personnel"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />
@@ -271,10 +271,10 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                     </div>
                 </div>}
 
-                <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6" aria-label="Mission queue results">
+                <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6" aria-label="Mission results">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
                         <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{missions.length}</strong> {archivedView ? 'archived missions' : 'missions'}</span>
-                        <span className="text-[11px] font-normal normal-case text-slate-400">{filter === 'all' ? 'Assigned response missions' : tabs.find(tab => tab.key === filter)?.label}</span>
+                        <span className="text-[11px] font-normal normal-case text-slate-400">{filter === 'all' ? 'Assigned work' : tabs.find(tab => tab.key === filter)?.label}</span>
                     </div>
                     <MissionQueueTable
                         missions={filtered}
@@ -296,7 +296,7 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                                 <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50/70 px-2.5 py-1 text-xs font-medium text-blue-800">
                                     <Users className="h-3.5 w-3.5" />Mission assignment
                                 </span>
-                                <h3 id="assignment-dialog-title" className="mt-2 text-lg font-semibold text-slate-900">{selectedMission.assignee ? 'Update assigned team' : 'Assign a response team'}</h3>
+                                <h3 id="assignment-dialog-title" className="mt-2 text-lg font-semibold text-slate-900">{selectedMission.assignee ? 'Update assigned personnel' : 'Assign personnel to this mission'}</h3>
                                 <p id="assignment-dialog-description" className="mt-1 line-clamp-2 text-sm text-slate-600">{selectedMission.concern_title}</p>
                                 <p className="mt-1 font-mono text-xs text-slate-500">{selectedMission.display_id ?? selectedMission.id} <span className="font-sans">·</span> {selectedMission.location}</p>
                             </div>
@@ -332,7 +332,7 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                                             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                                             <Input id="mission-due-date" type="date" value={data.due_date} max={selectedMission.max_due_date} onChange={(event) => setData('due_date', event.target.value)} required className="h-11 rounded-xl border-slate-200/80 bg-white pl-10 text-sm shadow-2xs focus-visible:ring-blue-500" />
                                         </div>
-                                        <p className="text-xs leading-relaxed text-slate-500">Latest permitted date: {selectedMission.max_due_date || 'See concern deadline'}</p>
+                                        <p className="text-xs leading-relaxed text-slate-500">Latest permitted date: {selectedMission.max_due_date || 'See report deadline'}</p>
                                         {errors.due_date && <p role="alert" className="text-xs font-medium text-rose-700">{errors.due_date}</p>}
                                     </div>
                                 </div>
@@ -389,16 +389,16 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                                 </section>
                                 <p className="flex gap-2 rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3 text-sm leading-relaxed text-slate-600">
                                     <Users className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-                                    {selectedMission.assignee ? 'Saving will update this mission’s assigned personnel.' : 'The selected personnel will be notified after assignment.'}
+                                    {selectedMission.assignee ? 'Saving will update the assigned personnel.' : 'The selected personnel will be notified.'}
                                 </p>
                             </div>
 
                             <footer className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                                <p className="text-sm text-slate-500">{!data.department ? 'Select a department to continue.' : data.personnel_ids.length === 0 ? 'Select at least one person to enable assignment.' : 'Check the team and due date before confirming.'}</p>
+                                <p className="text-sm text-slate-500">{!data.department ? 'Select a department to continue.' : data.personnel_ids.length === 0 ? 'Select at least one person to enable assignment.' : 'Check the personnel and due date before confirming.'}</p>
                                 <div className="flex gap-2">
                                     <Button type="button" variant="outline" disabled={processing} onClick={closeModal} className="min-h-10 rounded-xl border-slate-200/80 px-4 text-sm shadow-2xs">Cancel</Button>
                                     <Button type="submit" disabled={processing || !data.department || data.personnel_ids.length === 0 || !data.due_date} className="min-h-10 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-2xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300">
-                                        {processing ? 'Saving assignment…' : selectedMission.assignee ? 'Save team' : 'Assign mission'}
+                                        {processing ? 'Saving mission…' : selectedMission.assignee ? 'Save changes' : 'Assign personnel'}
                                     </Button>
                                 </div>
                             </footer>

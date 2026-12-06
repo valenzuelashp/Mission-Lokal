@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { PasswordInput } from '@/Components/ui/password-input';
 import OtpInput from '@/Components/shared/OtpInput';
 import FormProgress from '@/Components/shared/FormProgress';
+import { translate } from '@/Lib/i18n';
 
 // Tell TypeScript about Ziggy's route function
 declare function route(name: string): string;
@@ -174,7 +175,7 @@ export default function ForgotPassword() {
                 
                 <div className="mt-6 text-center text-sm">
                     <Link href={route('login')} className="font-medium text-blue-600 hover:text-blue-500">
-                        &larr; Back to login
+                        &larr; {translate('Back to login')}
                     </Link>
                 </div>
             </div>

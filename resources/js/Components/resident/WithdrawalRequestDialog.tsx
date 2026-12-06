@@ -56,7 +56,7 @@ export default function WithdrawalRequestDialog({ open, requiresReview, onClose,
                     </h2>
                     <p className={`mt-2 text-sm font-medium leading-6 ${theme.textMuted}`}>
                         {requiresReview
-                            ? 'Barangay staff will review this request. The report and any active mission stay in place until they decide.'
+                            ? 'Barangay staff will review this request. The Concern and any active mission stay in place until they decide.'
                             : 'This report will be hidden from the community feed. You can still find it in Archived Reports.'}
                     </p>
                 </div>
@@ -72,7 +72,7 @@ export default function WithdrawalRequestDialog({ open, requiresReview, onClose,
                     }}
                     rows={4}
                     className={`w-full rounded-2xl border px-3 py-2 text-sm ${theme.inputBorder} ${theme.inputBg} ${theme.inputText}`}
-                    placeholder="Explain why you want to withdraw or archive this concern."
+                    placeholder="Explain why you want to remove or archive this report."
                 />
                 {error && <p className="text-sm font-semibold text-rose-600">{error}</p>}
                 <div className="flex justify-end gap-2">

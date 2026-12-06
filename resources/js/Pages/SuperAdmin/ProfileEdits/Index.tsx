@@ -4,6 +4,7 @@ import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import SuperAdminLayout from '@/Layouts/SuperAdminLayout'; // Fixed import
 import { PageProps } from '@/Types';
+import { confirmTranslated } from '@/Lib/i18n';
 
 interface PendingEdit {
     id: string;
@@ -22,13 +23,13 @@ interface Props extends PageProps {
 export default function ProfileEditsIndex({ pendingEdits, flash }: Props) {
     
     const handleApprove = (id: string) => {
-        if (confirm('Are you sure you want to approve this request? The Admin and Barangay details will be updated immediately.')) {
+        if (confirmTranslated('Are you sure you want to approve this request? The Admin and Barangay details will be updated immediately.')) {
             router.post(`/super-admin/profile-edits/${id}/approve`);
         }
     };
 
     const handleReject = (id: string) => {
-        if (confirm('Are you sure you want to reject this request? The Admin will be notified.')) {
+        if (confirmTranslated('Are you sure you want to reject this request? The Admin will be notified.')) {
             router.post(`/super-admin/profile-edits/${id}/reject`);
         }
     };

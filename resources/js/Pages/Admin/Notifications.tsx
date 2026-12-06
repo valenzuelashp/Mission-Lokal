@@ -45,7 +45,7 @@ export default function Notifications({ notifications }: Props) {
             <div className="w-full space-y-8 pb-16">
                 <PageHeader 
                     title="Command Center Alerts" 
-                    description="Resident reports and account changes, concern reviews, mission activity, announcements, and volunteer sign-ups."
+                    description="Resident Concerns and account changes, Concern reviews, Missions, announcements, and volunteer sign-ups."
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
@@ -81,7 +81,7 @@ export default function Notifications({ notifications }: Props) {
                         <EmptyState 
                             title={notifications.length === 0 ? 'No alerts' : 'No unread alerts'}
                             description={notifications.length === 0
-                                ? 'New resident, concern, and mission activity will appear here.'
+                                ? 'New resident, Concern, and Mission activity will appear here.'
                                 : 'You have reviewed every notification in your inbox.'}
                         >
                             <Bell className="mx-auto mt-4 h-10 w-10 text-slate-300 animate-pulse" />

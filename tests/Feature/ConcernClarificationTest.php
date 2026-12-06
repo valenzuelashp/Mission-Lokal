@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\ConcernSchema;
+use Tests\Support\PersonnelRosterSchema;
 use Tests\TestCase;
 
 class ConcernClarificationTest extends TestCase
@@ -162,6 +163,15 @@ class ConcernClarificationTest extends TestCase
         Schema::create('missions', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->uuid('concern_id');
+            $table->string('status')->default('assigned');
+            $table->timestamp('verified_at')->nullable();
+        });
+        Schema::create('mission_proof', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('mission_id');
+            $table->uuid('submitted_by')->nullable();
+            $table->text('notes')->nullable();
+            $table->timestamp('submitted_at')->nullable();
         });
         Schema::create('resident_report_appeals', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -179,6 +189,7 @@ class ConcernClarificationTest extends TestCase
             $table->string('shift')->nullable();
             $table->boolean('is_active')->default(true);
         });
+        PersonnelRosterSchema::create();
         Schema::create('concern_duplicate_links', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->uuid('primary_concern_id');
@@ -207,6 +218,7 @@ class ConcernClarificationTest extends TestCase
         Schema::dropIfExists('concern_reanalyses');
         foreach (['concern_clarifications', 'notifications', 'concern_duplicate_links', 'personnel', 'missions',
             'concern_status_history', 'concern_media', 'concern_votes', 'concern_ai_analysis', 'blotters', 'resident_report_appeals',
+            'mission_proof',
             'concern_subcategories', 'concern_categories', 'resident_badges', 'resident_profiles', 'audit_logs',
             'concern_withdrawal_requests', 'concerns', 'users'] as $table) {
             Schema::dropIfExists($table);
@@ -349,6 +361,37 @@ class ConcernClarificationTest extends TestCase
         $this->actingAs($this->resident)->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])
             ->assertOk()->assertJsonPath('props.concern.clarifications.0.response', 'Private reply for staff only.')
             ->assertJsonPath('props.concern.has_pending_clarification', false);
+    }
+
+    public function test_only_reporter_sees_private_verified_completion_notes(): void
+    {
+        $this->concern->update(['status' => 'resolved', 'visibility' => 'private']);
+        $missionId = (string) Str::uuid();
+        $verifiedAt = now();
+
+        DB::table('missions')->insert([
+            'id' => $missionId,
+            'concern_id' => $this->concern->id,
+            'status' => 'verified',
+            'verified_at' => $verifiedAt,
+        ]);
+        DB::table('mission_proof')->insert([
+            'id' => (string) Str::uuid(),
+            'mission_id' => $missionId,
+            'submitted_by' => $this->admin->id,
+            'notes' => 'Personnel cleared the blocked drain and verified water flow.',
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($this->resident)
+            ->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concern.private_resolution.notes', 'Personnel cleared the blocked drain and verified water flow.')
+            ->assertJsonPath('props.concern.private_resolution.verified_at', $verifiedAt->timezone('Asia/Manila')->format('M d, Y g:i A'));
+
+        $this->actingAs($this->actor('resident'))
+            ->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])
+            ->assertForbidden();
     }
 
     public function test_owner_sees_a_pending_clarification_indicator_in_the_report_detail(): void

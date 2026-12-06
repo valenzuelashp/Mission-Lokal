@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/Components/ui/card';
 import ResidentLayout from '@/Layouts/ResidentLayout';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import type { CalendarPageProps } from '@/Types';
+import { translateTemplate } from '@/Lib/i18n';
 
 export default function Calendar(props: CalendarPageProps) {
     const theme = useResidentTheme();
@@ -14,8 +15,8 @@ export default function Calendar(props: CalendarPageProps) {
         <div className="space-y-6">
             <Card className={`overflow-hidden border ${theme.cardBorder} shadow-2xs rounded-3xl ${theme.cardBg}`}>
                 <div className={`bg-gradient-to-br ${theme.primaryBg} px-6 py-5 text-white`}>
-                    <p className="text-xs font-black uppercase tracking-widest opacity-85">Schedule Overview</p>
-                    <h3 className="text-sm font-bold mt-1">Municipal Calendar Grid</h3>
+                    <p className="text-xs font-black uppercase tracking-widest opacity-85">What’s coming up</p>
+                    <h3 className="text-sm font-bold mt-1">Event schedule</h3>
                 </div>
                 <CardContent className="space-y-4 p-6 text-xs font-medium">
                     <div className="flex gap-3.5 items-center">
@@ -37,14 +38,14 @@ export default function Calendar(props: CalendarPageProps) {
 
     return (
         <ResidentLayout wide>
-            <Head title="Calendar" />
+            <Head title="Events" />
             <ResidentSocialShell right={rightAside}>
                 <div className="w-full">
                     <CalendarMonthView
                         {...props}
                         basePath="/calendar"
-                        heading="Municipal Community Calendar"
-                        description={`Schedule of events, assemblies, and deadlines for ${props.month_label}.`}
+                        heading="Community events"
+                        description={translateTemplate('Events, meetings, and deadlines for {month}.', { month: props.month_label })}
                         legend={['announcement']}
                         split
                     />

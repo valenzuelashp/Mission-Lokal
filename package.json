@@ -4,8 +4,10 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "vite build",
+        "build": "tsc --noEmit && vite build",
         "preview": "vite preview",
+        "test": "npm run test:verdict && npm run test:help",
+        "typecheck": "tsc --noEmit",
         "test:verdict": "node --test tests/Frontend/reportVerdict.test.mjs",
         "test:help": "node --test tests/Frontend/barangayHelp.test.mjs"
     },

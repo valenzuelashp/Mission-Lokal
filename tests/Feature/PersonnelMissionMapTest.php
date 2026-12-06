@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\ConcernSchema;
+use Tests\Support\PersonnelRosterSchema;
 use Tests\TestCase;
 
 class PersonnelMissionMapTest extends TestCase
@@ -41,6 +42,7 @@ class PersonnelMissionMapTest extends TestCase
             $table->string('shift')->nullable();
             $table->boolean('is_active')->default(true);
         });
+        PersonnelRosterSchema::create();
         Schema::create('concerns', function (Blueprint $table) {
             ConcernSchema::classification($table, true);
             $table->uuid('id')->primary();
@@ -107,6 +109,20 @@ class PersonnelMissionMapTest extends TestCase
         Schema::create('mission_checklist_items', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->uuid('mission_id');
+            $table->unsignedSmallInteger('step_order')->default(1);
+            $table->text('description')->nullable();
+            $table->string('source')->default('generated');
+            $table->string('policy_reference')->nullable();
+            $table->uuid('created_by')->nullable();
+            $table->boolean('is_completed')->default(false);
+        });
+        Schema::create('mission_external_referrals', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('mission_id');
+        });
+        Schema::create('mission_external_referral_updates', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('referral_id');
         });
 
         // Match the spatial database's POINT(longitude latitude) coordinate order.
@@ -154,7 +170,8 @@ class PersonnelMissionMapTest extends TestCase
     protected function tearDown(): void
     {
         foreach ([
-            'mission_checklist_items', 'mission_proof_media', 'mission_proof', 'mission_assignments',
+            'mission_external_referral_updates', 'mission_external_referrals', 'mission_checklist_items',
+            'mission_proof_media', 'mission_proof', 'mission_assignments',
             'mission_personnel', 'missions', 'concern_media', 'concern_ai_analysis',
             'concern_subcategories', 'concerns', 'personnel', 'users',
         ] as $table) {

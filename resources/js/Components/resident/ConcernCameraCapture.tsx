@@ -121,6 +121,6 @@ export default function ConcernCameraCapture({ onCapture, onClose, onUpload }: P
                 : <Button type="button" disabled={!ready || capturing} onClick={capture}><Camera className="h-4 w-4" aria-hidden="true" />{capturing ? 'Capturing...' : 'Capture photo'}</Button>}
             <Button type="button" variant="ghost" onClick={onUpload}>Upload photos instead</Button>
         </div>
-        <p className={`text-xs leading-relaxed ${theme.textMuted}`}>{photo ? 'Use this photo to attach it to your concern, or retake it.' : 'Position the concern in the frame, then capture a photo. Audio is off.'}</p>
+        <p className={`text-xs leading-relaxed ${theme.textMuted}`}>{photo ? 'Attach this photo to your report, or take another.' : 'Frame the issue, then take a photo. Audio is off.'}</p>
     </section>;
 }

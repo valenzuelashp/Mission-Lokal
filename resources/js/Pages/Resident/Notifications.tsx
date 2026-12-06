@@ -45,7 +45,7 @@ export default function Notifications({ notifications }: Props) {
             <div className="w-full space-y-4">
                 <PageHeader
                     title="Notifications"
-                    description="Concern and blotter updates, account notices, volunteer calls, and announcements."
+                    description="Report and blotter updates, account notices, volunteer calls, and announcements."
                 />
 
                 <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3 ${theme.cardBorder} ${theme.cardBg}`}>
@@ -83,7 +83,7 @@ export default function Notifications({ notifications }: Props) {
                         <EmptyState
                             title={notifications.length === 0 ? 'No alerts' : 'No unread alerts'}
                             description={notifications.length === 0
-                                ? 'Concern updates, direct messages, account notices, and announcements will appear here.'
+                                ? 'Report updates, direct messages, account notices, and announcements will appear here.'
                                 : 'You have reviewed every notification in your inbox.'}
                         >
                             <Bell className={`mx-auto mt-4 h-8 w-8 ${theme.primaryText}`} />

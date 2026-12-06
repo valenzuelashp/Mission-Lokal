@@ -68,7 +68,7 @@ The script will:
 4. Copy `.env.example` → `.env` (if missing)
 5. Generate `APP_KEY`
 6. Create the MySQL database (if possible)
-7. Run migrations + seed demo data
+7. Run migrations + local development sample data
 8. Create the storage symlink
 
 ### Manual setup (if the script fails)
@@ -98,7 +98,7 @@ php artisan storage:link
 
 ## Running the app
 
-You need **three terminals** from the project root:
+For local development, open **four terminals** from the project root:
 
 **Terminal 1 — Laravel:**
 
@@ -118,26 +118,44 @@ npm run dev
 php artisan queue:work database
 ```
 
+**Terminal 4 — Scheduled jobs:**
+
+```bash
+php artisan schedule:work
+```
+
 Open [http://localhost:8000](http://localhost:8000).
+
+### Production scheduler
+
+Configure the host scheduler to run Laravel's scheduler every minute:
+
+```cron
+* * * * * cd /path/to/mission-lokal && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Run the queue worker as a supervised long-lived process. The local `schedule:work` command is for development only.
 
 ---
 
-## Demo accounts
+## Local development demo accounts
 
-After seeding, use these credentials (password for all: **`password`**):
+After seeding, use these credentials (password for all: **`password`**). These accounts and sample records are for local development only; sample seeders are blocked in production.
 
 | Role | Account ID | Login URL |
 |------|------------|-----------|
-| Admin | `ADMIN001` | [/login](http://localhost:8000/login) |
-| Personnel | `PER001` | [/personnel/login](http://localhost:8000/personnel/login) |
-| Resident | `RES001` | [/login](http://localhost:8000/login) |
+| Admin | `TAMBO_ADM_0001` | [/admin-personnel/login](http://localhost:8000/admin-personnel/login) |
+| Personnel | `TAMBO_PER_0001` | [/admin-personnel/login](http://localhost:8000/admin-personnel/login) |
+| Resident | `TAMBO_RES_0001` | [/login](http://localhost:8000/login) |
 
 Department portal demo logins (password for all: **`password`**):
 
 | Department | Account ID |
 |------------|------------|
 | Peace & Order | `TAMBO_PER_0001` |
-| Utility & Infrastructure | `TAMBO_PER_0999` |
+| Public Works | `TAMBO_PER_0999` |
+| Lupon | `TAMBO_PER_1001` |
+| VAW Desk | `TAMBO_PER_1002` |
 | Environmental | `TAMBO_PER_1003` |
 | Traffic Management / Clearing | `TAMBO_PER_1004` |
 | Tambo Animal Response Team | `TAMBO_PER_1005` |
@@ -241,7 +259,7 @@ Share this section with teammates. Follow the steps **in order**.
 - [ ] **1. Open XAMPP Control Panel** (Run as Administrator if MySQL won't start)
 - [ ] **2. Start Apache** (optional — only needed for phpMyAdmin)
 - [ ] **3. Start MySQL** — wait until the row turns **green**
-- [ ] **4. Open three terminals** in the project folder (`mission-lokal`)
+- [ ] **4. Open four terminals** in the project folder (`mission-lokal`)
 
 **Terminal 1:**
 ```bash
@@ -258,9 +276,14 @@ npm run dev
 php artisan queue:work database
 ```
 
+**Terminal 4:**
+```bash
+php artisan schedule:work
+```
+
 - [ ] **5. Open the app:** [http://localhost:8000/login](http://localhost:8000/login)
 
-> Keep all three terminals open while coding. Closing the queue worker pauses AI triage and address geocoding; closing `npm run dev` breaks frontend styles/JS.
+> Keep all four terminals open while coding. Closing the queue worker pauses background jobs, closing `schedule:work` pauses scheduled tasks, and closing `npm run dev` breaks frontend styles/JS.
 
 ---
 
@@ -309,13 +332,13 @@ php artisan config:clear
 
 ---
 
-### Demo logins
+### Local development demo logins
 
 | Role | Account ID | Password | URL |
 |------|------------|----------|-----|
-| Resident | `RES001` | `password` | `/login` → `/feed` |
-| Admin | `ADMIN001` | `password` | `/login` → `/admin` |
-| Personnel | `PER001` | `password` | `/personnel/login` |
+| Resident | `TAMBO_RES_0001` | `password` | `/login` → `/feed` |
+| Admin | `TAMBO_ADM_0001` | `password` | `/admin-personnel/login` → `/admin` |
+| Personnel | `TAMBO_PER_0001` | `password` | `/admin-personnel/login` |
 
 ---
 
@@ -328,8 +351,8 @@ Run all commands from the project root: `S:\college\RESEARCH\mission-lokal`
 | `php artisan serve` | Start the backend — required every session |
 | `php artisan queue:work database` | Process queued AI triage and address geocoding |
 | `php artisan migrate` | Apply new database tables after `git pull` |
-| `php artisan db:seed` | Insert demo users (first setup) |
-| `php artisan migrate:fresh --seed` | **Reset entire database** + demo data (wipes all data) |
+| `php artisan db:seed` | Insert local sample users/data (first setup; never run in production) |
+| `php artisan migrate:fresh --seed` | **Reset entire database** + local sample data (wipes all data; never run in production) |
 | `php artisan key:generate` | First setup only, if `.env` has no `APP_KEY` |
 | `php artisan config:clear` | After changing `.env` |
 | `php artisan cache:clear` | App acting weird / stale config |
@@ -397,13 +420,13 @@ php artisan db:seed
 
 **Cause:** Logged-in user hit a route for another role (e.g. admin on `/feed`).
 
-**Fix:** Log out and sign in again. Admins should use `/login` → `/admin`. Go directly to [http://localhost:8000/admin](http://localhost:8000/admin) if needed.
+**Fix:** Log out and sign in again. Admins and personnel should use `/admin-personnel/login`.
 
 | Role | Login | Home |
 |------|-------|------|
-| Admin | `/login` | `/admin` |
+| Admin | `/admin-personnel/login` | `/admin` |
 | Resident | `/login` | `/feed` |
-| Personnel | `/personnel/login` | `/personnel/missions` |
+| Personnel | `/admin-personnel/login` | `/personnel/missions` |
 
 ### `419 Page Expired` on login
 

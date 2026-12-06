@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, ImageOff, Images, Plus, X } from 'lucide-react';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
+import { translateTemplate } from '@/Lib/i18n';
 
 type Props = {
     images?: string[] | null;
@@ -114,7 +115,7 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
                     <section
                         role="dialog"
                         aria-modal="true"
-                        aria-label={`Photos for ${title}`}
+                        aria-label={translateTemplate('Photos for {title}', { title })}
                         className={`flex h-full max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border shadow-2xl sm:max-h-[calc(100dvh-3rem)] ${theme.cardBorder} ${theme.cardBg}`}
                         onClick={(event) => event.stopPropagation()}
                     >
@@ -158,13 +159,13 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
                                             key={`${image}-${index}`}
                                             type="button"
                                             onClick={() => setZoomedIndex(index)}
-                                            aria-label={`Zoom photo ${index + 1}`}
+                                            aria-label={translateTemplate('Zoom photo {number}', { number: index + 1 })}
                                             className={`group relative aspect-[4/3] overflow-hidden rounded-2xl border ${theme.cardBorder} ${theme.inputBg} focus-visible:outline-none focus-visible:ring-2 ${theme.focusRing}`}
                                         >
                                             {unavailableImages.has(image) ? unavailableImage('absolute inset-0 p-3') : (
                                                 <img
                                                     src={image}
-                                                    alt={`${title}, photo ${index + 1}`}
+                                                    alt={translateTemplate('{title}, photo {number}', { title, number: index + 1 })}
                                                     loading="lazy"
                                                     onError={() => markImageUnavailable(image)}
                                                     className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
@@ -191,7 +192,7 @@ export default function ConcernPhotoGallery({ images, title }: Props) {
                                     {unavailableImages.has(photoUrls[zoomedIndex]) ? unavailableImage('min-h-0 min-w-0 flex-1') : (
                                         <img
                                             src={photoUrls[zoomedIndex]}
-                                            alt={`${title}, photo ${zoomedIndex + 1}`}
+                                            alt={translateTemplate('{title}, photo {number}', { title, number: zoomedIndex + 1 })}
                                             onError={() => markImageUnavailable(photoUrls[zoomedIndex])}
                                             className="h-auto w-auto max-h-full max-w-full object-contain"
                                             style={{

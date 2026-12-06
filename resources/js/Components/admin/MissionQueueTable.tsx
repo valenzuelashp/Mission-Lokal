@@ -12,8 +12,8 @@ const statusLabel: Record<MissionStatus, string> = {
     assigned: 'Assigned',
     acknowledged: 'Acknowledged',
     in_progress: 'In progress',
-    completed: 'Work submitted',
-    verified: 'Verified & closed',
+    completed: 'Proof submitted',
+    verified: 'Verified',
     cancelled: 'Cancelled',
 };
 
@@ -38,7 +38,7 @@ export default function MissionQueueTable({ missions, onOpenAssign, onClearFilte
         return (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50/50 py-20 text-center">
                 <p className="text-sm font-semibold text-muted-foreground">{filtersActive ? 'No missions match these filters.' : 'There are no missions in the queue yet.'}</p>
-                <p className="mt-1 text-xs text-slate-500">{filtersActive ? 'Try another status or clear your search.' : 'Assigned response missions will appear here.'}</p>
+                <p className="mt-1 text-xs text-slate-500">{filtersActive ? 'Try another status or clear your search.' : 'New missions will appear here.'}</p>
                 {filtersActive && onClearFilters && <Button type="button" variant="outline" size="sm" onClick={onClearFilters} className="mt-4">Clear filters</Button>}
             </div>
         );
@@ -55,8 +55,8 @@ export default function MissionQueueTable({ missions, onOpenAssign, onClearFilte
                         <thead>
                             <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-black uppercase tracking-wider text-slate-400">
                                 <th scope="col" className="w-20 px-6 py-4">Rank</th>
-                                <th scope="col" className="w-32 px-6 py-4">ID</th>
-                                <th scope="col" className="px-6 py-4">Mission concern</th>
+                                <th scope="col" className="w-32 px-6 py-4">Mission ID</th>
+                                <th scope="col" className="px-6 py-4">Concern</th>
                                 <th scope="col" className="w-56 px-6 py-4">Assigned personnel</th>
                                 <th scope="col" className="w-36 px-6 py-4">Priority</th>
                                 <th scope="col" className="w-40 px-6 py-4">Status</th>
@@ -117,7 +117,7 @@ export default function MissionQueueTable({ missions, onOpenAssign, onClearFilte
                                                     {statusLabel[mission.status]}
                                                 </Badge>
                                                 {mission.is_overdue && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700"><Clock3 className="h-3 w-3" />Overdue</span>}
-                                                {mission.is_escalated && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-orange-700"><AlertTriangle className="h-3 w-3" />Escalated</span>}
+                                                {mission.is_escalated &&                                                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-orange-700"><AlertTriangle className="h-3 w-3" />Needs extra help</span>}
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 align-top text-slate-600">
@@ -127,7 +127,7 @@ export default function MissionQueueTable({ missions, onOpenAssign, onClearFilte
                                             <div className="flex justify-end gap-2">
                                                 {onOpenAssign && <Button type="button" size="sm" variant="outline" className="h-9 rounded-xl border-slate-200 bg-white px-3 text-xs font-bold text-blue-700 shadow-2xs hover:bg-blue-50" onClick={(event) => { event.stopPropagation(); onOpenAssign(mission); }}>{mission.assignee ? 'Change team' : 'Assign team'}</Button>}
                                                 <Button asChild size="sm" variant="outline" className="h-9 rounded-xl border-slate-200 bg-white px-3 text-xs font-bold text-blue-700 shadow-2xs hover:bg-blue-50">
-                                                    <Link href={href} onClick={stopRowNav}>Open<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Link>
+                                                    <Link href={href} onClick={stopRowNav}>View<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Link>
                                                 </Button>
                                             </div>
                                         </td>

@@ -6,13 +6,8 @@ import { Card, CardContent } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import ResidentSocialShell from '@/Components/resident/ResidentSocialShell';
 import ResidentLayout from '@/Layouts/ResidentLayout';
-import { findPublishedAnnouncement, publishedAnnouncements } from '@/Lib/residentDemo';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import type { AnnouncementKind, AnnouncementShowPageProps } from '@/Types';
-
-type Props = Partial<AnnouncementShowPageProps> & {
-    announcementId?: string;
-};
 
 const kindIcons: Record<AnnouncementKind, typeof Megaphone> = {
     advisory: Bell,
@@ -20,12 +15,8 @@ const kindIcons: Record<AnnouncementKind, typeof Megaphone> = {
     volunteer: HandHelping,
 };
 
-export default function Show({ announcement, announcementId }: Props) {
+export default function Show({ announcement: item }: AnnouncementShowPageProps) {
     const theme = useResidentTheme();
-    const item =
-        announcement ??
-        findPublishedAnnouncement(announcementId ?? '') ??
-        publishedAnnouncements[0];
     const kind = item.kind ?? 'advisory';
     const Icon = kindIcons[kind] ?? Megaphone;
     const kindLabel = item.kind_label ?? 'Advisory';

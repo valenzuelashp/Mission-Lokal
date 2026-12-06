@@ -9,6 +9,9 @@ import { applyStoredTheme } from '@/Components/shared/ThemeToggle';
 import { getResidentTheme } from '@/Lib/residentThemes';
 import { router } from '@inertiajs/react';
 import SessionSecurityBoundary, { type SessionSecurityAuth } from '@/Components/shared/SessionSecurityBoundary';
+import ConnectionStatusBanner from '@/Components/shared/ConnectionStatusBanner';
+import LanguageSwitcher from '@/Components/shared/LanguageSwitcher';
+import { setAppLocale, useAppLocale } from '@/Lib/i18n';
 
 function applyRouteTheme(component?: string) {
     if (!component) return;
@@ -20,7 +23,7 @@ function applyRouteTheme(component?: string) {
         return;
     }
 
-    if (component.startsWith('Auth/') || component === 'Legal/Privacy') {
+    if (component === 'Home' || component.startsWith('Auth/') || component === 'Legal/Privacy') {
         document.documentElement.classList.remove('dark');
         return;
     }
@@ -34,6 +37,7 @@ router.on('start', () => document.documentElement.setAttribute('data-navigation-
 router.on('finish', () => document.documentElement.removeAttribute('data-navigation-loading'));
 router.on('success', (event) => {
     applyRouteTheme(event.detail.page.component);
+    setAppLocale(event.detail.page.props.locale);
 });
 
 // --- CRITICAL FIX: Allow cookies and XSRF tokens to be sent with requests ---
@@ -78,9 +82,22 @@ createInertiaApp({
             import.meta.glob<{ default: ComponentType }>('./Pages/**/*.tsx'),
         );
         const Page = page.default as ComponentType<any>;
-        const SecuredPage = (pageProps: Record<string, unknown>) => name.startsWith('Resident/')
-            ? <ResidentThemeProvider><Page {...pageProps} /></ResidentThemeProvider>
-            : <Page {...pageProps} />;
+        const SecuredPage = (pageProps: Record<string, unknown>) => {
+            useAppLocale();
+
+            return (
+                <>
+                    {(!pageProps.auth || !(pageProps.auth as { user?: unknown }).user || name.startsWith('Auth/')) && (
+                        <div className="fixed right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[100] rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_8px_30px_rgba(15,23,42,0.12)] backdrop-blur-md sm:right-5 sm:top-[calc(env(safe-area-inset-top)+1.25rem)]">
+                            <LanguageSwitcher compact />
+                        </div>
+                    )}
+                    {name.startsWith('Resident/')
+                        ? <ResidentThemeProvider><Page {...pageProps} /></ResidentThemeProvider>
+                        : <Page {...pageProps} />}
+                </>
+            );
+        };
         // Inertia preserves layouts across visits. Keep security state and listeners alive when only the page changes.
         SecuredPage.layout = (pageElement: ReactElement<{ auth?: SessionSecurityAuth }>) => {
             const auth = pageElement.props.auth;
@@ -96,7 +113,13 @@ createInertiaApp({
     },
     setup({ el, App, props }) {
         applyRouteTheme(props.initialPage?.component);
-        createRoot(el).render(<App {...props} />);
+        setAppLocale(props.initialPage?.props?.locale);
+        createRoot(el).render(
+            <>
+                <ConnectionStatusBanner />
+                <App {...props} />
+            </>,
+        );
     },
     progress: {
         color: '#0f766e',

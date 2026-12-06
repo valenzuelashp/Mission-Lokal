@@ -28,7 +28,7 @@ export default function Archived({ concerns }: Props) {
             <div className="mx-auto w-full max-w-4xl space-y-6 py-6">
                 <Link href="/blotters" className={`inline-flex items-center gap-2 text-sm font-bold ${theme.primaryText}`}>
                     <ArrowLeft className="h-4 w-4" />
-                    My Records
+                    My Concerns
                 </Link>
 
                 <header className="space-y-2">

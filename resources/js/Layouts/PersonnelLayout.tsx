@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Bell, CalendarDays, ClipboardList, Clock3, LogOut, Shield, ChevronLeft, ChevronRight, X, Smartphone } from 'lucide-react';
+import { Bell, CalendarDays, ClipboardList, Clock, Clock3, LogOut, Shield, ChevronLeft, ChevronRight, X, Smartphone } from 'lucide-react';
 import { PropsWithChildren, useEffect, useState } from 'react';
 import PersonnelTopBar from '@/Components/personnel/PersonnelTopBar';
 import ProfilePhotoPicker from '@/Components/shared/ProfilePhotoPicker';
@@ -10,9 +10,12 @@ import { cn } from '@/Lib/utils';
 import type { PageProps } from '@/Types';
 import FlashToasts from '@/Components/shared/FlashToasts';
 import { personnelDepartments, type PersonnelDepartmentKey } from '@/Lib/personnelDepartments';
+import { translate } from '@/Lib/i18n';
+import LanguageSwitcher from '@/Components/shared/LanguageSwitcher';
 
 const nav = [
     { href: '/personnel/missions', label: 'Department missions', icon: ClipboardList },
+    { href: '/personnel/attendance', label: 'Attendance & schedule', icon: Clock },
     { href: '/personnel/calendar', label: 'Calendar', icon: CalendarDays },
     { href: '/personnel/notifications', label: 'Notifications', icon: Bell },
 ];
@@ -71,29 +74,12 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
         return () => window.clearInterval(timer);
     }, []);
 
-    const timeParts = currentTime
-        ? new Intl.DateTimeFormat('en-PH', {
-            timeZone: 'Asia/Manila',
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23',
-        }).formatToParts(currentTime)
-        : [];
-    const hour = Number(timeParts.find((part) => part.type === 'hour')?.value);
-    const minute = Number(timeParts.find((part) => part.type === 'minute')?.value);
-    const minutes = currentTime ? hour * 60 + minute : null;
-    const currentShift = minutes === null
-        ? null
-        : minutes >= 8 * 60 && minutes < 16 * 60
-            ? 'morning'
-            : minutes >= 16 * 60
-                ? 'evening'
-                : 'overnight';
-    const isOnShift = Boolean(
-        personnelShift?.is_active &&
-        personnelShift.value &&
-        personnelShift.value === currentShift,
-    );
+    const isOnShift = Boolean(personnelShift?.on_duty);
+    const shiftStatusLabel = isOnShift
+        ? 'On duty'
+        : personnelShift?.scheduled_now
+            ? 'Not checked in'
+            : 'Off shift';
     const timeLabel = currentTime
         ? new Intl.DateTimeFormat('en-PH', {
             timeZone: 'Asia/Manila',
@@ -170,7 +156,7 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                             key={item.href}
                             href={item.href}
                             onClick={() => setMobileOpen(false)}
-                            title={collapsed ? item.label : undefined}
+                            title={collapsed ? translate(item.label) : undefined}
                             className={cn(
                                 'group flex items-center rounded-2xl text-xs font-black transition-all duration-200 relative',
                                 (!isMobile && collapsed) ? 'justify-center p-3.5' : 'gap-3.5 px-4 py-3',
@@ -180,7 +166,7 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                             )}
                         >
                             <item.icon className={cn('h-4 w-4 shrink-0 transition-transform group-hover:scale-110', isActiveLink ? 'text-white' : 'opacity-70')} />
-                            {(isMobile || !collapsed) && <span className="truncate">{item.label}</span>}
+                            {(isMobile || !collapsed) && <span className="truncate">{translate(item.label)}</span>}
                             {item.href.includes('notifications') && unread > 0 && (
                                 <Badge className={cn("h-5 min-w-5 justify-center bg-rose-600 text-white text-[10px] font-black px-1.5 rounded-full shadow-2xs", collapsed ? "absolute -top-1 -right-1" : "ml-auto")}>
                                     {unread}
@@ -193,6 +179,9 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
 
             {/* Pinned Bottom Logout Footer */}
             <div className="shrink-0 border-t border-white/15 p-3 bg-white/10">
+                <div className={cn("mb-2", !isMobile && collapsed ? "flex justify-center" : "")}>
+                    <LanguageSwitcher compact />
+                </div>
                 <Link
                     href="/session/trusted-devices"
                     onClick={() => setMobileOpen(false)}
@@ -203,7 +192,7 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                     )}
                 >
                     <Smartphone className="h-4 w-4 shrink-0 opacity-70" />
-                    {(isMobile || !collapsed) && <span>Trusted phone</span>}
+                    {(isMobile || !collapsed) && <span>{translate('Trusted phone')}</span>}
                 </Link>
                 <button
                     type="button"
@@ -215,7 +204,7 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                     )}
                 >
                     <LogOut className="h-4 w-4 shrink-0 opacity-70" />
-                    {(isMobile || !collapsed) && <span>Logout Session</span>}
+                    {(isMobile || !collapsed) && <span>{translate('Logout')}</span>}
                 </button>
             </div>
         </div>
@@ -266,7 +255,7 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                     title={title}
                     subtitle={[
                         personnelDepartment?.label,
-                        hasShiftSchedule ? `Shift: ${personnelShift?.hours ?? 'Not assigned'}${personnelShift?.value ? ` (${isOnShift ? 'on shift' : 'off shift'})` : ''}` : personnelDepartment?.role,
+                        hasShiftSchedule ? `Shift: ${personnelShift?.hours ?? 'Not assigned'}${personnelShift?.value ? ` (${shiftStatusLabel.toLowerCase()})` : ''}` : personnelDepartment?.role,
                     ].filter(Boolean).join(' · ')}
                     onMenuClick={() => setMobileOpen(true)}
                 />
@@ -294,9 +283,9 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                                             {personnelShift?.value && (
                                                 <p className={cn(
                                                     'mt-1 text-[10px] font-bold sm:text-xs',
-                                                    isOnShift ? 'text-emerald-300' : 'text-white/55',
+                                                    isOnShift ? 'text-emerald-300' : 'text-white/70',
                                                 )}>
-                                                    {isOnShift ? 'On shift' : 'Off shift'}
+                                                    {shiftStatusLabel}
                                                 </p>
                                             )}
                                         </div>

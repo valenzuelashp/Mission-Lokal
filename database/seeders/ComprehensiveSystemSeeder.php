@@ -38,11 +38,16 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use LogicException;
 
 class ComprehensiveSystemSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new LogicException('Comprehensive sample data is disabled in production.');
+        }
+
         // =========================================================================
         // 1. BARANGAYS & SETTINGS
         // =========================================================================
@@ -200,7 +205,7 @@ class ComprehensiveSystemSeeder extends Seeder
         // 3. USERS, PROFILES, & PERSONNEL
         // =========================================================================
         // A. Admins
-        $admin1 = User::updateOrCreate(['email' => 'admin@demo.local'], [
+        $admin1 = User::updateOrCreate(['email' => 'theotalagtag019@gmail.com'], [
             'id' => 'a2e442ee-244d-4477-99ec-78bfd6b1f038',
             'barangay_id' => $tambo->id,
             'account_id' => 'TAMBO_ADM_0001',
@@ -238,7 +243,7 @@ class ComprehensiveSystemSeeder extends Seeder
                 'middle_name' => 'Talon',
                 'last_name' => 'Tanod',
                 'name_extension' => 'Jr.',
-                'email' => 'personnel@demo.local',
+                'email' => 'ziontalagtag019@gmail.com',
                 'mobile' => '09181234567',
                 'role' => 'tanod',
                 'birthday' => '1987-03-12',
@@ -373,7 +378,7 @@ class ComprehensiveSystemSeeder extends Seeder
                 'middle_name' => 'Clara',
                 'last_name' => 'Resident',
                 'name_extension' => null,
-                'email' => 'resident@demo.local',
+                'email' => 'timothytalagtag019@gmail.com',
                 'mobile' => '09191234567',
                 'birthday' => '1985-05-15',
                 'address' => '124 Quirino Avenue, Tambo',
@@ -635,6 +640,26 @@ class ComprehensiveSystemSeeder extends Seeder
             'suggested_visibility' => 'public',
             'suggested_severity' => 'critical',
             'severity_confidence' => 0.950,
+            'raw_model_output' => [
+                'analysis_source' => 'gemini',
+                'report_quality' => 'ready_for_review',
+                'severity_reason' => 'The resident reports a deep pothole at a curve where vehicles swerve into oncoming lanes, indicating a serious road-safety hazard. Staff confirmed the severity; the reported conditions still require field verification.',
+                'evidence_summary' => [
+                    'Resident reports a deep pothole at the Phase 1 curve near the basketball court.',
+                    'Resident reports tricycles and motorbikes swerving into oncoming lanes.',
+                ],
+                'severity_factors' => [
+                    'base_severity' => 'critical',
+                    'community_severity' => null,
+                    'reporter_count' => null,
+                    'final_severity' => 'critical',
+                    'staff_confirmed' => true,
+                ],
+                'image_assessments' => [],
+                'images_analyzed_count' => 0,
+                'images_analyzed_numbers' => [],
+                'uncertainties' => ['No visual findings were stored with this seeded assessment. Staff should compare the attached photo with the report and inspect current site conditions.'],
+            ],
             'prescriptive_steps' => [
                 'Inspect reported pothole dimensions and depth.',
                 'Secure road section with warning cones.',
@@ -659,7 +684,24 @@ class ComprehensiveSystemSeeder extends Seeder
             'severity_confidence' => 0.920,
             'duplicate_candidate_id' => $masterConcern->id,
             'duplicate_similarity' => 0.8950,
-            'raw_model_output' => ['recommended_action' => 'merge', 'action_reason' => 'Spatial overlap <45m and identical incident context.'],
+            'raw_model_output' => [
+                'analysis_source' => 'gemini',
+                'recommended_action' => 'merge',
+                'action_reason' => 'The reports describe a pothole near the covered court and a related road-safety incident nearby. Staff confirmed the merge; similarity alone is not proof that reports concern the same event.',
+                'severity_reason' => 'The resident reports a deep road pothole and a near-fall involving a motorbike. The severity is staff-confirmed; current conditions should be checked in the field.',
+                'evidence_summary' => [
+                    'Resident reports a deep pothole near the covered court.',
+                    'Resident reports that a motorbike rider nearly fell that morning.',
+                ],
+                'severity_factors' => [
+                    'base_severity' => 'high',
+                    'community_severity' => null,
+                    'reporter_count' => null,
+                    'final_severity' => 'high',
+                    'staff_confirmed' => true,
+                ],
+                'uncertainties' => ['The reports do not independently verify the incident time or current road conditions.'],
+            ],
             'processed_at' => now()->subHours(8),
         ]);
 
@@ -675,6 +717,23 @@ class ComprehensiveSystemSeeder extends Seeder
             'suggested_visibility' => 'public',
             'suggested_severity' => 'high',
             'severity_confidence' => 0.900,
+            'raw_model_output' => [
+                'analysis_source' => 'gemini',
+                'report_quality' => 'ready_for_review',
+                'severity_reason' => 'The resident reports waste left for three days and torn bags attracting stray dogs. This supports prompt sanitation review, but the volume and any immediate hazards need staff verification.',
+                'evidence_summary' => [
+                    'Resident reports uncollected kitchen waste for three consecutive days.',
+                    'Resident reports that stray dogs have torn the garbage bags.',
+                ],
+                'severity_factors' => [
+                    'base_severity' => 'high',
+                    'community_severity' => null,
+                    'reporter_count' => null,
+                    'final_severity' => 'high',
+                    'staff_confirmed' => false,
+                ],
+                'uncertainties' => ['The reported waste volume and current conditions have not been independently verified.'],
+            ],
             'prescriptive_steps' => [
                 'Coordinate a collection crew for the reported location.',
                 'Remove bagged waste and safely clear the area.',
@@ -683,6 +742,38 @@ class ComprehensiveSystemSeeder extends Seeder
             'suggested_due_date' => now()->addDays(3)->toDateString(),
             'suggested_duration_hours' => 8,
             'processed_at' => now()->subHours(5),
+        ]);
+
+        ConcernAiAnalysis::updateOrCreate([
+            'concern_id' => $noiseConcern->id,
+            'is_current' => 1,
+        ], [
+            'concern_id' => $noiseConcern->id,
+            'is_current' => 1,
+            'detected_language' => 'en',
+            'suggested_category_id' => $categoryIds['NOISE'],
+            'suggested_subcategory_id' => 3,
+            'suggested_visibility' => 'private',
+            'suggested_severity' => 'low',
+            'severity_confidence' => 0.550,
+            'raw_model_output' => [
+                'analysis_source' => 'local_rules',
+                'report_quality' => 'ready_for_review',
+                'severity_reason' => 'Local rules classify this as a provisional noise-related concern. Staff should verify the reported timing and circumstances before deciding on a response.',
+                'evidence_summary' => ['Resident reports loud singing and amplified sound continuing past 1:00 AM on a weekday.'],
+                'severity_factors' => [
+                    'base_severity' => 'low',
+                    'community_severity' => null,
+                    'reporter_count' => null,
+                    'final_severity' => 'low',
+                    'staff_confirmed' => false,
+                ],
+                'uncertainties' => ['The reported sound level and circumstances have not been independently verified.'],
+                'image_assessments' => [],
+                'images_analyzed_count' => 0,
+                'images_analyzed_numbers' => [],
+            ],
+            'processed_at' => now()->subHours(2),
         ]);
 
         // Media & Votes
@@ -779,7 +870,7 @@ class ComprehensiveSystemSeeder extends Seeder
             'mission_id' => $mission->id,
             'step_order' => 1,
         ], [
-            'description' => 'Inspect reported location and measure dimensions.',
+            'description' => "Check the pothole's size and exact location.",
             'is_completed' => 1,
             'completed_at' => now()->subHours(8),
             'completed_by' => $personnelUsers[1]['id'],
@@ -789,7 +880,7 @@ class ComprehensiveSystemSeeder extends Seeder
             'mission_id' => $mission->id,
             'step_order' => 2,
         ], [
-            'description' => 'Secure area with traffic cones and warning signs.',
+            'description' => 'Block off the area with cones and warning signs.',
             'is_completed' => 1,
             'completed_at' => now()->subHours(7),
             'completed_by' => $personnelUsers[1]['id'],
@@ -799,7 +890,7 @@ class ComprehensiveSystemSeeder extends Seeder
             'mission_id' => $mission->id,
             'step_order' => 3,
         ], [
-            'description' => 'Apply asphalt patch or concrete sealant.',
+            'description' => 'Patch the pothole with asphalt or concrete.',
             'is_completed' => 0,
             'completed_at' => null,
             'completed_by' => null,

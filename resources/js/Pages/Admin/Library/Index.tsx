@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import AdminLayout from '@/Layouts/AdminLayout';
 import type { PageProps } from '@/Types';
+import { confirmTranslated } from '@/Lib/i18n';
 
 interface ItemProp {
     id: string;
@@ -53,14 +54,14 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
     };
 
     const handleDelete = (id: string) => {
-        if (confirm('Are you sure you want to permanently remove this asset from the registry?')) {
+        if (confirmTranslated('Are you sure you want to permanently remove this asset from the registry?')) {
             router.delete(`/admin/library/${id}`);
         }
     };
 
     return (
-        <AdminLayout title="Barangay Resource Library">
-            <Head title="Resource Library" />
+        <AdminLayout title="Resource Library">
+        <Head title="Resource Library" />
 
             <div className="w-full space-y-8 pb-16">
                 
@@ -69,14 +70,14 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
                     <div>
                         <div className="flex items-center gap-2 mb-1">
                             <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                                <Sparkles className="h-3 w-3" /> Barangay Repository
+                                <Sparkles className="h-3 w-3" /> Resource Library
                             </span>
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
-                            <BookOpen className="h-7 w-7 text-blue-600" /> Resource Library Registry
+                            <BookOpen className="h-7 w-7 text-blue-600" /> Manage resource library
                         </h1>
                         <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-                            Deploy emergency handbooks, evacuation shelter locations, and active hotlines visible to citizens.
+                            Add guides, shelter locations, and contact numbers for residents.
                         </p>
                     </div>
 
@@ -102,7 +103,7 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
                                 <Plus className="mr-2 h-4 w-4" /> Add contact
                             </Button>
                             <Button onClick={() => setShowModal(true)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-11 px-5 shadow-sm cursor-pointer rounded-2xl shrink-0">
-                                <Plus className="mr-2 h-4 w-4" /> Add Directory Asset
+                                <Plus className="mr-2 h-4 w-4" /> Add library item
                             </Button>
                         </div>
                     )}
@@ -113,7 +114,7 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
                     <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <Input
                         className="pl-10 bg-white text-xs h-11 border-slate-200 focus:bg-white transition-colors rounded-xl shadow-none focus-visible:ring-1 focus-visible:ring-blue-500"
-                        placeholder="Search library registry by title or classification..."
+                        placeholder="Search library items..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />
@@ -136,7 +137,7 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
                                         <tr>
                                             <th className="px-6 py-4">Resource Element</th>
                                             <th className="px-5 py-4">Classification Tag</th>
-                                            <th className="px-5 py-4">Context / Assignment</th>
+                                            <th className="px-5 py-4">Context / Mission</th>
                                             <th className="px-6 py-4 text-right">Actions</th>
                                         </tr>
                                     </thead>
@@ -214,7 +215,7 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
                             
                             <form onSubmit={handleSubmit} className="space-y-4">
                                 <div className="space-y-1.5">
-                                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">Asset Classification Type</label>
+                                    <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">Item type</label>
                                     <select 
                                         className="w-full text-xs font-bold rounded-2xl border border-slate-200 bg-white px-3.5 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 cursor-pointer shadow-2xs"
                                         value={data.type}

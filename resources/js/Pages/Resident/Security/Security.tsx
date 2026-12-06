@@ -44,7 +44,7 @@ export default function Security() {
 
                 <PageHeader title="Security Settings" description="Update your account password and authentication keys." action={
                     <Button variant="outline" asChild>
-                        <Link href="/profile/login-activity"><History className="h-4 w-4" />Login Activity</Link>
+                        <Link href="/profile/login-activity"><History className="h-4 w-4" />Sign-in history</Link>
                     </Button>
                 } />
                 <Button variant="outline" asChild>

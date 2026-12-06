@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use Closure;
 use App\Enums\PersonnelShift;
 use App\Enums\UserRole;
 use App\Enums\VerificationStatus;
@@ -9,8 +10,10 @@ use App\Models\Notification;
 use App\Models\Personnel;
 use App\Models\ResidentRegistration;
 use App\Services\Missions\DepartmentMissionAccess;
+use App\Services\PersonnelRosterService;
 use App\Services\SessionSecurity;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
@@ -18,6 +21,17 @@ use Inertia\Middleware;
 class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
+
+    public function handle(Request $request, Closure $next)
+    {
+        $locale = $request->user()?->preferred_locale
+            ?? $request->cookie('mission_lokal_locale')
+            ?? config('app.locale', 'fil');
+
+        App::setLocale(in_array($locale, ['en', 'fil'], true) ? $locale : 'fil');
+
+        return parent::handle($request, $next);
+    }
 
     public function version(Request $request): ?string
     {
@@ -77,8 +91,10 @@ class HandleInertiaRequests extends Middleware
             if ($roleValue === UserRole::Personnel->value) {
                 $personnel = Personnel::query()->where('user_id', $user->id)->first();
                 if ($personnel) {
+                    $roster = app(PersonnelRosterService::class);
+                    $schedule = $roster->scheduleFor($personnel, now(config('app.timezone'))->toDateString());
                     $shift = $personnel->hasShiftSchedule()
-                        ? PersonnelShift::tryFrom($personnel->shift ?? '')
+                        ? PersonnelShift::tryFrom($schedule?->shift_code ?? '')
                         : null;
                     $personnelDepartment = [
                         'value' => $personnel->department,
@@ -91,6 +107,8 @@ class HandleInertiaRequests extends Middleware
                         'label' => $shift?->label(),
                         'hours' => $shift?->hours(),
                         'is_active' => (bool) ($user->is_active && $personnel->is_active),
+                        'on_duty' => $roster->isOnDuty($personnel),
+                        'scheduled_now' => $roster->scheduledWindowNow($personnel) !== null,
                     ];
                     $unreadCount = app(DepartmentMissionAccess::class)
                         ->visibleNotifications(
@@ -197,6 +215,11 @@ class HandleInertiaRequests extends Middleware
                 'needs_password_setup' => $user ? $user->needsPasswordSetup() : false,
                 'show_password_prompt' => $showPasswordPrompt,
                 'session_security' => $user && $user->active_session_token ? app(SessionSecurity::class)->state($user) : null,
+            ],
+            'locale' => App::getLocale(),
+            'available_locales' => [
+                'fil' => 'Filipino',
+                'en' => 'English',
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

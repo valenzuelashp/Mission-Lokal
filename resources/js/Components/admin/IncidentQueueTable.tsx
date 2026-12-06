@@ -12,8 +12,8 @@ const statusLabel: Record<MissionStatus, string> = {
     assigned: 'Assigned',
     acknowledged: 'Acknowledged',
     in_progress: 'In Progress',
-    completed: 'Completed Work',
-    verified: 'Verified & Closed',
+    completed: 'Proof submitted',
+    verified: 'Verified',
     cancelled: 'Cancelled',
 };
 
@@ -35,7 +35,7 @@ export default function MissionQueueTable({ missions, onOpenAssign }: Props) {
     if (missions.length === 0) {
         return (
             <div className="py-20 text-center rounded-3xl border border-dashed border-slate-300 bg-slate-50/50">
-                <p className="text-sm font-semibold text-muted-foreground">No missions found in this queue.</p>
+                <p className="text-sm font-semibold text-muted-foreground">No missions found.</p>
             </div>
         );
     }
@@ -54,7 +54,7 @@ export default function MissionQueueTable({ missions, onOpenAssign }: Props) {
                         <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-black uppercase tracking-wider text-slate-400">
                             <th className="px-5 py-4 w-20">Rank</th>
                             <th className="px-5 py-4 w-36">Mission ID</th>
-                            <th className="px-5 py-4">Title & Location</th>
+                            <th className="px-5 py-4">Concern & Location</th>
                             <th className="px-5 py-4">Assigned Personnel</th>
                             <th className="px-5 py-4 w-36">Priority Tier</th>
                             <th className="px-5 py-4 w-44">Status</th>
@@ -133,7 +133,7 @@ export default function MissionQueueTable({ missions, onOpenAssign }: Props) {
                                             )}
                                             <Button size="sm" variant="outline" className="h-9 px-3.5 text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 border-slate-200 shadow-2xs cursor-pointer rounded-xl" asChild>
                                                 <Link href={missionQueueHref(row)}>
-                                                    {row.has_mission === false ? 'View report' : 'Manage'}
+                                                    {row.has_mission === false ? 'View Concern' : 'View mission'}
                                                     <ChevronRight className="ml-1 h-3.5 w-3.5" />
                                                 </Link>
                                             </Button>

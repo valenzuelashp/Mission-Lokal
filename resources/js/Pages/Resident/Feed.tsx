@@ -61,7 +61,7 @@ function FeedContent({
                     <div className="flex items-center justify-between">
                         <span className={`flex items-center gap-2.5 ${theme.textMuted} font-medium`}>
                             <TrendingUp className={`h-4 w-4 ${theme.primaryText}`} />
-                            Civic XP Score
+                            Civic XP
                         </span>
                         <span className={`font-black ${theme.primaryText} text-sm`}>{user?.civic_xp ?? 0} XP</span>
                     </div>
@@ -104,7 +104,7 @@ function FeedContent({
 
     return (
         <>
-            <Head title="Community Feed" />
+            <Head title="Community" />
             
             <div className={`w-full space-y-6 pb-2 ${flash.success ? 'pt-4 sm:pt-5' : ''}`}>
                 {flash.success && (
@@ -122,12 +122,12 @@ function FeedContent({
                         {concerns.data.length === 0 ? (
                             <div className={`rounded-3xl border border-dashed ${theme.cardBorder} ${theme.cardBg} px-6 py-16 text-center shadow-2xs`}>
                                 <h3 className={`font-black text-base ${theme.textMain}`}>
-                                    {search ? `No results for “${search}”` : 'No public concerns reported yet'}
+                                    {search ? `No results for “${search}”` : 'No community Concerns yet'}
                                 </h3>
                                 <p className={`mt-1.5 text-xs font-semibold ${theme.textMuted} max-w-sm mx-auto leading-relaxed`}>
                                     {search
                                         ? 'Try a different keyword or clear your search to see all concerns.'
-                                        : 'Be the first neighbor to report a community issue and help municipal staff triage operations.'}
+                                        : 'Be the first to submit a Concern and help barangay staff respond.'}
                                 </p>
                                 <div className="mt-6">
                                     {search ? (
@@ -136,7 +136,7 @@ function FeedContent({
                                         </Link>
                                     ) : (
                                         <Button asChild className={`${theme.primaryBg} ${theme.primaryHover} text-white font-black text-xs shadow-sm cursor-pointer rounded-2xl h-11 px-6`}>
-                                            <button type="button" onClick={() => setConcernModalOpen(true)}>Post a Community Concern</button>
+                                            <button type="button" onClick={() => setConcernModalOpen(true)}>Report a Concern</button>
                                         </Button>
                                     )}
                                 </div>
@@ -155,7 +155,7 @@ function FeedContent({
                                 )}
                                 {concerns.data.map((concern) => <ConcernCard key={concern.id} concern={concern} />)}
                                 {concerns.links.length > 3 && (
-                                    <nav className="flex flex-wrap justify-center gap-2" aria-label="Community concern pages">
+                                    <nav className="flex flex-wrap justify-center gap-2" aria-label="Community report pages">
                                         {concerns.links.map((link, index) => (
                                             <Link
                                                 key={`${link.label}-${index}`}
@@ -182,7 +182,7 @@ function FeedContent({
             {concernModalOpen && (
                 <Suspense fallback={(
                     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-md" role="status">
-                        <span className="rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-xl">Opening concern form...</span>
+                        <span className="rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-xl">Opening report form...</span>
                     </div>
                 )}>
                     <NewConcern

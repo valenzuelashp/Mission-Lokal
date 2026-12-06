@@ -4,6 +4,7 @@ import AnnouncementCard from '@/Components/admin/AnnouncementCard';
 import BufferedImage from '@/Components/shared/BufferedImage';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
+import { confirmTranslated, translate } from '@/Lib/i18n';
 import type { AdminAnnouncement } from '@/Types';
 
 type Props = {
@@ -12,7 +13,7 @@ type Props = {
 
 export default function AnnouncementsTable({ announcements }: Props) {
     const remove = (id: string, title: string) => {
-        if (window.confirm(`Delete "${title}"? This cannot be undone.`)) {
+        if (confirmTranslated(`${translate('Delete')} "${title}"? ${translate('This cannot be undone.')}`)) {
             router.delete(`/admin/announcements/${id}`);
         }
     };

@@ -3,6 +3,7 @@ import { Award, CalendarDays, Download, Medal, Trophy, Users } from 'lucide-reac
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Button } from '@/Components/ui/button';
 import PdfPngDownloadButton from '@/Components/shared/PdfPngDownloadButton';
+import { translateTemplate } from '@/Lib/i18n';
 
 type BadgeItem = { id: string; name: string; threshold: number; earned_xp: number };
 type Resident = {
@@ -25,18 +26,18 @@ export default function CivicRecognitionIndex({ residents, month, months, rankin
 }) {
     const earnedBadgeCount = residents.reduce((total, resident) => total + resident.badges.length, 0);
     const rankingDescription = !ranking_has_activity
-        ? 'No Civic XP activity was recorded for this month.'
+        ? 'No Civic XP was earned this month.'
         : ranking_source === 'snapshot'
-        ? 'Archived month-end ranking.'
+        ? 'Saved month-end ranking.'
         : ranking_source === 'live'
-            ? 'Live ranking for the current month.'
+            ? 'Current month ranking.'
             : ranking_has_activity
-                ? 'Reconstructed from XP events and saved for future views.'
-                : 'No activity records exist for this month; displayed scores are the 50 XP starting balance.';
+                ? 'Rebuilt from activity records and saved for future views.'
+                : 'No activity was recorded this month; displayed scores use the 50-point starting balance.';
 
     return (
-        <AdminLayout title="Civic Recognition">
-            <Head title="Civic Recognition" />
+        <AdminLayout title="Civic XP">
+            <Head title="Civic XP" />
             <main className="w-full space-y-6 pb-12">
                 <header className="flex flex-col gap-3 border-b border-slate-200/60 pb-5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
@@ -44,19 +45,19 @@ export default function CivicRecognitionIndex({ residents, month, months, rankin
                             <Award className="h-5 w-5" />
                         </span>
                         <div className="min-w-0">
-                            <p className="text-xs font-bold uppercase tracking-wider text-cyan-800">Resident engagement</p>
-                            <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900">Civic recognition</h1>
-                            <p className="mt-1 text-sm font-medium text-slate-500">Monthly rankings, earned badges, and certificates</p>
+                            <p className="text-xs font-bold uppercase tracking-wider text-cyan-800">Resident activity</p>
+                            <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900">Civic XP</h1>
+                            <p className="mt-1 text-sm font-medium text-slate-500">Monthly rankings and badges</p>
                         </div>
                     </div>
                 </header>
 
                 <form method="get" action="/admin/civic-recognition" className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
                     <div className="mr-auto flex items-center gap-2 pb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
-                        <CalendarDays className="h-4 w-4 text-cyan-700" />Ranking period
+                        <CalendarDays className="h-4 w-4 text-cyan-700" />Choose a month
                     </div>
                     <label className="grid gap-1 text-xs font-bold text-slate-600">
-                        Ranking month
+                        Month
                         <select name="month" defaultValue={month} className="h-10 min-w-48 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-600/15">
                             {months.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
@@ -70,11 +71,11 @@ export default function CivicRecognitionIndex({ residents, month, months, rankin
 
                 <section aria-label="Selected month overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-                        <p className="flex items-center gap-2 text-xs font-bold text-slate-500"><Users className="h-4 w-4 text-cyan-700" />Residents ranked</p>
+                        <p className="flex items-center gap-2 text-xs font-bold text-slate-500"><Users className="h-4 w-4 text-cyan-700" />Residents with points</p>
                         <p className="mt-2 font-mono text-2xl font-black text-slate-900">{residents.length}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-                        <p className="flex items-center gap-2 text-xs font-bold text-slate-500"><Trophy className="h-4 w-4 text-amber-600" />Top monthly score</p>
+                        <p className="flex items-center gap-2 text-xs font-bold text-slate-500"><Trophy className="h-4 w-4 text-amber-600" />Highest monthly points</p>
                         <p className="mt-2 font-mono text-2xl font-black text-slate-900">{residents[0]?.civic_xp ?? '—'}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
@@ -85,11 +86,11 @@ export default function CivicRecognitionIndex({ residents, month, months, rankin
 
                 <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
-                        <h2 className="text-sm font-black uppercase tracking-wide text-slate-800">Monthly resident ranking</h2>
+                        <h2 className="text-sm font-black uppercase tracking-wide text-slate-800">Monthly points ranking</h2>
                         <span className="text-xs font-medium text-slate-500">{months.find((option) => option.value === month)?.label ?? month}</span>
                     </div>
                     {residents.length === 0 ? (
-                        <p className="px-5 py-12 text-center text-sm font-medium text-slate-500">No residents are listed because no Civic XP events or badges were recorded for this month.</p>
+                        <p className="px-5 py-12 text-center text-sm font-medium text-slate-500">No residents have earned points or badges this month.</p>
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full min-w-[760px] text-left text-sm">
@@ -120,7 +121,7 @@ export default function CivicRecognitionIndex({ residents, month, months, rankin
                                                 <div className="flex flex-wrap gap-1.5">
                                                     {resident.badges.map((badge) => (
                                                         <span key={badge.id} className="inline-flex items-center gap-1">
-                                                            <a href={`/admin/civic-recognition/${resident.id}/certificate?month=${month}&badge_id=${badge.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-slate-700 hover:border-cyan-200 hover:bg-cyan-50" aria-label={`Download ${badge.name} certificate PDF for ${resident.name}`} title={`Download ${badge.name} certificate PDF`}>
+                                                            <a href={`/admin/civic-recognition/${resident.id}/certificate?month=${month}&badge_id=${badge.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-slate-700 hover:border-cyan-200 hover:bg-cyan-50" aria-label={translateTemplate('Download {badge} certificate PDF for {resident}', { badge: badge.name, resident: resident.name })} title={translateTemplate('Download {badge} certificate PDF', { badge: badge.name })}>
                                                                 <Download className="h-3.5 w-3.5" />PDF
                                                             </a>
                                                             <PdfPngDownloadButton

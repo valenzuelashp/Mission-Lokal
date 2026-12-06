@@ -72,8 +72,8 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
     const canModify = user?.role === 'super_admin' || (user?.role === 'admin' && !user?.is_view_only) || user?.role === 'personnel';
 
     return (
-        <AdminLayout title="Mission-Lokal Admin: Command Center">
-            <Head title="Command Center Dashboard" />
+        <AdminLayout title="Mission-Lokal Admin: Dashboard">
+            <Head title="Dashboard" />
 
             <div className="w-full space-y-8 pb-16">
                 <AdminOverviewTabs active="dashboard" />
@@ -82,13 +82,13 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                 <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between rounded-3xl bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 p-8 text-white shadow-xl">
                     <div>
                         <div className="flex items-center gap-2 text-blue-200 text-xs font-semibold uppercase tracking-wider mb-1.5">
-                            <Building2 className="h-4 w-4" /> Barangay Operations Command Center
+                            <Building2 className="h-4 w-4" /> Barangay dashboard
                         </div>
                         <h1 className="text-2xl font-black tracking-tight sm:text-4xl">
                             Welcome back, {auth.user?.first_name || 'Administrator'}
                         </h1>
                         <p className="mt-1.5 text-sm text-blue-100 max-w-2xl font-medium">
-                            Community Concerns, Connected Responses, Stronger Barangays.
+                            Concerns received, Missions assigned, residents updated.
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
@@ -98,7 +98,7 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                                 asChild
                             >
                                 <Link href="/admin/missions">
-                                    <Plus className="mr-2 h-4 w-4" /> Deploy Mission
+                                    <Plus className="mr-2 h-4 w-4" /> Assign work
                                 </Link>
                             </Button>
                         )}
@@ -108,7 +108,7 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             asChild
                         >
                             <Link href="/admin/verifications">
-                                <UserPlus className="mr-2 h-4 w-4" /> Verifications ({stats.pending_registrations ?? 0})
+                                <UserPlus className="mr-2 h-4 w-4" /> Resident approvals ({stats.pending_registrations ?? 0})
                             </Link>
                         </Button>
                     </div>
@@ -117,10 +117,10 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                 {/* SECTION 1: PRIMARY OPERATIONAL KPI TILES */}
                 <div className="space-y-3">
                     <div className="text-xs font-black text-slate-400 uppercase tracking-wider px-1">
-                        Primary Action Queues · Current totals
+                        Work that needs attention
                     </div>
                     <div className="grid grid-cols-4 gap-2 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
-                        {/* 1. Report Queue */}
+                        {/* 1. Concern Queue */}
                         <Link 
                             href="/admin/reports" 
                             className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500 hover:shadow-md sm:rounded-3xl sm:p-6"
@@ -135,12 +135,12 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             </div>
                             <div>
                                 <p className="text-xl font-black text-slate-900 sm:text-3xl">{stats.total_reports}</p>
-                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Total Reports</p>
-                                <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">All resident concerns</p>
+                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Total Concerns</p>
+                                <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">All Concerns from residents</p>
                             </div>
                         </Link>
 
-                        {/* Desk Concern Intake */}
+                        {/* Phone and walk-in reports */}
                         <Link
                             href="/admin/reports/intake"
                             className="group relative flex flex-col justify-between rounded-2xl border border-cyan-200/80 bg-white p-2.5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-500 hover:shadow-md sm:rounded-3xl sm:p-6"
@@ -155,12 +155,12 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             </div>
                             <div>
                                 <p className="text-xl font-black text-slate-900 sm:text-3xl">Desk</p>
-                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Log Concern</p>
+                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Record a Concern</p>
                                 <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">Phone call or walk-in</p>
                             </div>
                         </Link>
 
-                        {/* 2. Mission Queue */}
+                        {/* Missions */}
                         <Link 
                             href="/admin/missions" 
                             className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-500 hover:shadow-md sm:rounded-3xl sm:p-6"
@@ -170,19 +170,19 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                                     <Sparkles className="h-5 w-5" />
                                 </div>
                                 <span className="text-xs font-bold text-indigo-600 hidden items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 sm:flex">
-                                    Dispatch <ArrowRight className="h-3 w-3" />
+                                    Assign work <ArrowRight className="h-3 w-3" />
                                 </span>
                             </div>
                             <div>
                                 <p className="text-xl font-black text-slate-900 sm:text-3xl">{stats.ongoing_missions}</p>
-                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Mission Queue</p>
+                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Missions</p>
                                 <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">
-                                    {stats.high_priority ? `${stats.high_priority} high priority` : 'Field operations'}
+                                    {stats.high_priority ? `${stats.high_priority} urgent` : 'Team work'}
                                 </p>
                             </div>
                         </Link>
 
-                        {/* 3. Verifications Queue */}
+                        {/* Resident approvals */}
                         <Link 
                             href="/admin/verifications" 
                             className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-500 hover:shadow-md sm:rounded-3xl sm:p-6"
@@ -192,13 +192,13 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                                     <UserPlus className="h-5 w-5" />
                                 </div>
                                 <span className="text-xs font-bold text-sky-600 hidden items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 sm:flex">
-                                    Verify <ArrowRight className="h-3 w-3" />
+                                    Review <ArrowRight className="h-3 w-3" />
                                 </span>
                             </div>
                             <div>
                                 <p className="text-xl font-black text-slate-900 sm:text-3xl">{stats.pending_registrations ?? 0}</p>
-                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Verifications</p>
-                                <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">Self-registration queue</p>
+                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Resident approvals</p>
+                                <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">New resident accounts</p>
                             </div>
                         </Link>
 
@@ -212,13 +212,13 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                                     <ShieldAlert className="h-5 w-5" />
                                 </div>
                                 <span className="text-xs font-bold text-rose-600 hidden items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 sm:flex">
-                                    Blotter Desk <ArrowRight className="h-3 w-3" />
+                                    Blotter cases <ArrowRight className="h-3 w-3" />
                                 </span>
                             </div>
                             <div>
                                 <p className="text-xl font-black text-slate-900 sm:text-3xl">{stats.pending_blotters ?? 0}</p>
-                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Blotter Desk</p>
-                                <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">Incident complaints review</p>
+                                <p className="mt-1 text-[9px] font-black uppercase leading-tight tracking-wider text-slate-500 sm:text-xs">Blotter cases</p>
+                                <p className="mt-1 hidden text-xs font-medium text-slate-400 sm:block">Formal dispute reports</p>
                             </div>
                         </Link>
                     </div>
@@ -227,7 +227,7 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                 {/* SECTION 2: MANAGEMENT & DIRECTORY MODULES GRID */}
                 <div className="space-y-3">
                     <div className="text-xs font-black text-slate-400 uppercase tracking-wider px-1">
-                        Barangay Directory & Management Modules
+                        Manage barangay services
                     </div>
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
                         {/* Personnel */}
@@ -235,8 +235,8 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             <div className="p-3 bg-purple-50 text-purple-700 rounded-2xl group-hover:scale-110 transition-transform mb-3 border border-purple-100">
                                 <Users className="h-5 w-5" />
                             </div>
-                            <span className="text-xs font-black text-slate-900">Personnel</span>
-                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Staff roster</span>
+                            <span className="text-xs font-black text-slate-900">Staff</span>
+                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Team list</span>
                         </Link>
 
                         {/* Residents */}
@@ -245,7 +245,7 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                                 <FolderKanban className="h-5 w-5" />
                             </div>
                             <span className="text-xs font-black text-slate-900">Residents</span>
-                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Citizen directory</span>
+                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Resident list</span>
                         </Link>
 
                         {/* Profile Requests */}
@@ -253,7 +253,7 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             <div className="p-3 bg-amber-50 text-amber-700 rounded-2xl group-hover:scale-110 transition-transform mb-3 border border-amber-100">
                                 <FileSpreadsheet className="h-5 w-5" />
                             </div>
-                            <span className="text-xs font-black text-slate-900">Profile Edits</span>
+                            <span className="text-xs font-black text-slate-900">Profile changes</span>
                             <span className="text-[11px] text-slate-400 font-medium mt-0.5">{stats.pending_profile_edits ?? 0} pending</span>
                         </Link>
 
@@ -263,7 +263,7 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                                 <Bell className="h-5 w-5" />
                             </div>
                             <span className="text-xs font-black text-slate-900">Announcements</span>
-                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Broadcast advisories</span>
+                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Share updates</span>
                         </Link>
 
                         {/* Resource Library */}
@@ -279,8 +279,8 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             <div className="p-3 bg-teal-50 text-teal-700 rounded-2xl group-hover:scale-110 transition-transform mb-3 border border-teal-100">
                                 <BookOpen className="h-5 w-5" />
                             </div>
-                            <span className="text-xs font-black text-slate-900">Resource Library</span>
-                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Guides & hotlines</span>
+                            <span className="text-xs font-black text-slate-900">Library</span>
+                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Guides & contacts</span>
                         </Link>
 
                         {/* Calendar */}
@@ -289,16 +289,16 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                                 <Calendar className="h-5 w-5" />
                             </div>
                             <span className="text-xs font-black text-slate-900">Calendar</span>
-                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Operations schedule</span>
+                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">Events & deadlines</span>
                         </Link>
                     </div>
                 </div>
 
-                {/* Severity Distribution Breakdown Bar */}
+                {/* Concern severity breakdown */}
                 {stats.by_severity && (
                     <div className="flex flex-wrap items-center gap-3 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-2xs text-xs font-bold">
                         <span className="text-slate-400 uppercase tracking-wider mr-2 flex items-center gap-2 font-black">
-                            <AlertTriangle className="h-4 w-4 text-amber-500" /> Severity Triage · All reports:
+                            <AlertTriangle className="h-4 w-4 text-amber-500" /> Concern severity:
                         </span>
                         {(
                             [
@@ -325,20 +325,20 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             </CardTitle>
                             <p className="text-xs text-slate-500 font-medium mt-0.5">
                                 {stats.pending_registrations
-                                    ? `${stats.pending_registrations} pending self-registrations waiting for physical logbook check`
-                                    : 'No new registrations right now'}
+                                    ? `${stats.pending_registrations} new resident accounts need a records check`
+                                    : 'No new resident accounts to review'}
                             </p>
                         </div>
                         <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white font-bold shrink-0 cursor-pointer rounded-xl h-10 px-4 text-xs shadow-2xs" asChild>
                             <Link href="/admin/verifications">
-                                Open verification queue <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                                Review resident accounts <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
                             </Link>
                         </Button>
                     </CardHeader>
                     <CardContent className="p-0">
                         {registrations.length === 0 ? (
                             <div className="py-12 text-center text-muted-foreground text-xs font-semibold">
-                                New resident submissions will appear here for verification.
+                                New resident accounts will appear here for review.
                             </div>
                         ) : (
                             <div className="overflow-x-auto">
@@ -409,7 +409,7 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                             {canModify && (
                                 <Button size="sm" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs h-10 px-5 sm:w-auto cursor-pointer rounded-xl shadow-sm" asChild>
                                     <Link href="/admin/missions">
-                                        <Plus className="mr-2 h-4 w-4" /> New mission
+                                        <Plus className="mr-2 h-4 w-4" /> Assign work
                                     </Link>
                                 </Button>
                             )}
@@ -417,9 +417,9 @@ export default function Dashboard({ stats, incidents = [], activities = [], map_
                     </div>
                     <IncidentQueueTable missions={incidents} />
                     <div className="flex items-center justify-between text-xs font-bold text-slate-500 border-t border-slate-100 pt-4">
-                        <span>Showing latest priority dispatch queue</span>
+                        <span>Showing the highest-priority missions</span>
                         <Link href="/admin/missions" className="font-extrabold text-blue-700 hover:underline">
-                            View full mission queue &rarr;
+                            View all missions &rarr;
                         </Link>
                     </div>
                 </section>

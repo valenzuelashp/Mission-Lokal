@@ -34,9 +34,9 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
         <div className="space-y-6">
             <Card className={`shadow-2xs ${theme.cardBorder} ${theme.cardBg} rounded-3xl overflow-hidden`}>
                 <CardContent className="p-6 space-y-3">
-                    <h3 className={`text-xs font-black uppercase tracking-wider ${theme.textMain}`}>Offline PWA Caching</h3>
+                    <h3 className={`text-xs font-black uppercase tracking-wider ${theme.textMain}`}>Available offline</h3>
                     <p className={`text-xs ${theme.textMuted} font-medium leading-relaxed`}>
-                        This resource library is cached locally on your device when online. It remains accessible during power or network outages.
+                        Opened library items are saved on this device when you are online, so you can read them during internet outages.
                     </p>
                 </CardContent>
             </Card>
@@ -45,7 +45,7 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
                 <CardContent className="p-6 space-y-3">
                     <h3 className={`text-xs font-black uppercase tracking-wider ${theme.textMain}`}>Need Immediate Assistance?</h3>
                     <p className={`text-xs ${theme.textMuted} font-medium leading-relaxed`}>
-                        For urgent disputes or hazards, file a formal blotter or submit a public concern report.
+                        For urgent disputes or hazards, file a blotter report or report the issue to the barangay.
                     </p>
                     <Link href="/blotter/new" className={`inline-block pt-1 text-xs font-black ${theme.primaryText} hover:underline`}>
                         File a formal blotter case →
@@ -69,9 +69,9 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
                                 <BookOpen className="h-7 w-7" />
                             </div>
                             <div className="min-w-0">
-                                <h1 className={`text-2xl sm:text-3xl font-black tracking-tight ${theme.textMain}`}>Resource & Safety Library</h1>
+                                <h1 className={`text-2xl sm:text-3xl font-black tracking-tight ${theme.textMain}`}>Resource Library</h1>
                                 <p className={`text-xs sm:text-sm font-medium ${theme.textMuted} mt-1 leading-relaxed`}>
-                                Access official emergency protocols, evacuation manuals, and verified municipal hotlines. Fully available offline via PWA caching.
+                                Find safety guides, emergency contacts, and answers to common barangay questions.
                                 </p>
                             </div>
                         </CardContent>
@@ -86,7 +86,7 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
                                     <CardContent className="space-y-4 p-5 sm:p-6">
                                         <div className={`flex items-center gap-2 border-b ${theme.dividerColor} pb-3`}>
                                             <HelpCircle className={`h-5 w-5 ${theme.primaryText}`} />
-                                            <h2 className={`text-sm font-black uppercase tracking-wider ${theme.textMain}`}>Forms & Frequently Asked Questions</h2>
+                                            <h2 className={`text-sm font-black uppercase tracking-wider ${theme.textMain}`}>Forms & common questions</h2>
                                         </div>
                                         {faqs.map((faq) => (
                                             <details key={faq.id} id={'library-' + faq.id} className={`rounded-xl border ${theme.cardBorder} p-4`}>
@@ -102,7 +102,7 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
                     ) : (
                         <div className={`rounded-3xl border border-dashed ${theme.cardBorder} ${theme.cardBg} p-20 text-center shadow-2xs`}>
                             <FolderOpen className={`mx-auto mb-4 h-12 w-12 ${theme.textMuted} opacity-40`} />
-                            <h3 className={`text-base font-black ${theme.textMain}`}>Library repository is currently empty</h3>
+                            <h3 className={`text-base font-black ${theme.textMain}`}>The library is empty for now</h3>
                             <p className={`mt-1.5 text-xs font-semibold ${theme.textMuted} max-w-sm mx-auto leading-relaxed`}>
                                 Barangay administrators have not yet populated emergency guidelines or hotline directories.
                             </p>

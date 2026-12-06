@@ -3,7 +3,7 @@ import { Scale, Search, Shield } from 'lucide-react';
 import ResidentSocialShell from '@/Components/resident/ResidentSocialShell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import ResidentLayout from '@/Layouts/ResidentLayout';
-import { blotterTypes } from '@/Lib/residentDemo';
+import { blotterTypes } from '@/Lib/blotterTypes';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 
 const icons = {

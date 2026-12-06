@@ -183,7 +183,43 @@ Personnel department, role, Tanod shift, zone, and last known location for nearb
 
 **Indexes:** `SPATIAL INDEX spx_personnel_zone (registered_zone)`, `SPATIAL INDEX spx_personnel_last (last_known_location)`
 
-The current shift is determined from the application timezone for displaying Tanod schedules. Admins may assign active personnel regardless of their scheduled shift. Tanods can turn an active mission over to an eligible Peace & Order Tanod in the next shift; both the outgoing and incoming Tanod receive in-app notifications.
+The `shift` column is retained for compatibility; effective-dated assignments in `personnel_schedules` are the source of schedule history. Admins can configure role-appropriate weekly workdays and hours for all personnel. Peace & Order Tanods use the three fixed daily shifts. A shift assignment does not imply attendance.
+
+### `personnel_schedules`
+
+Effective-dated schedule assignments for personnel. Previous assignments are end-dated rather than overwritten.
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `personnel_id` | `CHAR(36)` | FK → `personnel.id`, cascade on delete |
+| `label` | `VARCHAR(100)` | NOT NULL |
+| `shift_code` | `VARCHAR(20)` | Tanod shift code; NULL for other schedules |
+| `days_of_week` | `JSON` | ISO weekdays, 1 (Monday) through 7 (Sunday) |
+| `starts_at`, `ends_at` | `TIME` | NOT NULL; supports schedules crossing midnight |
+| `effective_from` | `DATE` | NOT NULL |
+| `effective_until` | `DATE` | Inclusive end date; NULL for the current/future assignment |
+| `assigned_by` | `CHAR(36)` | FK → `users.id`, NULL on delete |
+
+### `personnel_attendances`
+
+One attendance record per person per scheduled start-date. Check-in is permitted only during the assigned schedule; an open check-in marks the person on duty. Account activation or sign-in alone never indicates availability.
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `personnel_id` | `CHAR(36)` | FK → `personnel.id`, cascade on delete |
+| `personnel_schedule_id` | `CHAR(36)` | FK → `personnel_schedules.id`, cascade on delete |
+| `shift_date` | `DATE` | Scheduled shift start date |
+| `checked_in_at`, `checked_out_at` | `DATETIME(3)` | Check-out is nullable until the person ends duty |
+
+**Unique constraint:** one attendance entry per (`personnel_id`, `shift_date`).
+
+### `personnel_schedule_change_requests`
+
+Personnel may request a new role-appropriate schedule and future effective date. Admin approval creates a new schedule assignment and retains the prior schedule; pending requests do not alter the active schedule.
+
+Requests store the requested label, shift code (when applicable), weekly days, start/end times, effective date, reason, review status, reviewer, review time, and optional review note.
+
+Mission turnover is attendance-aware. The outgoing Tanod must have an open attendance record for their assigned shift; the recipient must be checked in during the next configured Tanod shift. If no eligible recipient has checked in, the mission remains assigned to the outgoing Tanod until a valid handover or admin reassignment. Both personnel and barangay admins receive notifications after a successful handover.
 
 ---
 

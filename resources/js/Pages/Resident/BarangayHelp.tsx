@@ -135,12 +135,11 @@ export default function BarangayHelp({ messages: initialMessages = emptyMessages
 
     return (
         <ResidentLayout wide>
-            <Head title="Barangay AI Help" />
+            <Head title="Barangay Help" />
             <div className="w-full max-w-3xl mx-auto space-y-5 pb-4 pt-8 sm:pt-10">
                 <div className="flex items-start justify-between gap-3">
                     <div>
-                        <p className={cn('text-xs font-black uppercase tracking-wider', theme.primaryText)}>Mission-Lokal RAG Assistant</p>
-                        <h1 className={cn('mt-1 text-2xl sm:text-3xl font-black tracking-tight', theme.textMain)}>Barangay Knowledge Assistant</h1>
+                        <h1 className={cn('text-2xl sm:text-3xl font-black tracking-tight', theme.textMain)}>Ask Barangay Help</h1>
                         <p className={cn('mt-1.5 text-xs sm:text-sm font-medium leading-relaxed', theme.textMuted)}>
                             Ask naturally in English, Filipino, or Taglish. You can ask follow-up questions, too.
                         </p>
@@ -168,7 +167,7 @@ export default function BarangayHelp({ messages: initialMessages = emptyMessages
                         <div className={cn('rounded-3xl border p-6 sm:p-8 shadow-sm', theme.cardBorder, theme.cardBg)}>
                             <MessageCircle className={cn('h-7 w-7 mb-3', theme.primaryText)} />
                             <h2 className={cn('text-base font-black', theme.textMain)}>How can I help?</h2>
-                            <p className={cn('mt-2 text-sm leading-relaxed', theme.textMuted)}>Ask about services, documents, community concerns, or published contacts. If a local detail is missing, I’ll explain what is known and how to check it.</p>
+                            <p className={cn('mt-2 text-sm leading-relaxed', theme.textMuted)}>Ask about services, documents, Concerns, or published contacts. If a local detail is missing, I’ll explain what is known and how to check it.</p>
                             <div className="mt-5 flex flex-wrap gap-2">
                                 {suggestions.map((suggestion) => (
                                     <button key={suggestion} type="button" disabled={processing} onClick={() => { setQuestion(suggestion); inputRef.current?.focus(); }} className={cn('rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors', theme.badgeBorder, theme.badgeBg, theme.textMain, theme.hoverBg)}>
@@ -233,7 +232,7 @@ export default function BarangayHelp({ messages: initialMessages = emptyMessages
                         <div className="flex flex-wrap gap-4 text-xs font-bold">
                             {sessionError ? <a href="/login" className="underline underline-offset-2">Sign in again</a> : retryQuestion && <button type="button" disabled={processing} onClick={() => send(retryQuestion, true)} className="underline underline-offset-2">Retry question</button>}
                             <a href="/help" className="underline underline-offset-2">Reload Barangay Help</a>
-                            <Link href="/library" className="underline underline-offset-2">Resource Library</Link>
+                            <Link href="/library" className="underline underline-offset-2">Library</Link>
                         </div>
                     </div>
                 )}

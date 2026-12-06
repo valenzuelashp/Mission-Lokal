@@ -69,7 +69,7 @@ export default function DashboardAnalytics({ analytics }: { analytics: Dashboard
         { label: 'Reports received', value: countFormat.format(summary.reports_received), hint: 'Submitted in this period', icon: FileText, color: 'bg-blue-50 text-blue-700' },
         { label: 'Missions created', value: countFormat.format(summary.missions_created), hint: 'Created in this period', icon: FolderKanban, color: 'bg-violet-50 text-violet-700' },
         { label: 'Missions verified', value: countFormat.format(summary.missions_verified), hint: 'Verified in this period', icon: BadgeCheck, color: 'bg-emerald-50 text-emerald-700' },
-        { label: 'Avg. verification time', value: summary.average_verification_hours === null ? '—' : `${summary.average_verification_hours.toLocaleString('en-PH')} hrs`, hint: 'Creation to verification · verified in period', icon: Clock3, color: 'bg-amber-50 text-amber-700' },
+        { label: 'Average verification time', value: summary.average_verification_hours === null ? '—' : `${summary.average_verification_hours.toLocaleString('en-PH')} hrs`, hint: 'From mission creation to verification', icon: Clock3, color: 'bg-amber-50 text-amber-700' },
     ];
     const metricKeys = ['reports_received', 'missions_created', 'missions_verified', 'average_verification_hours'] as const;
 
@@ -224,7 +224,7 @@ export default function DashboardAnalytics({ analytics }: { analytics: Dashboard
                 </AnalyticsChartCard>
 
                 <AnalyticsChartCard
-                    title="Report severity" description="Urgency of reports received in the selected period." periodLabel={periodLabel}
+                    title="Concern severity" description="Severity of Concerns received in the selected period." periodLabel={periodLabel}
                     columns={['Severity', 'Reports']} rows={severityData.map(item => [item.name, item.count])}
                     hasData={summary.reports_received > 0}
                 >

@@ -20,9 +20,9 @@ const statusLabel: Record<AdminResidentActivity['status'], string> = {
 };
 
 const typeLabel: Record<AdminResidentActivity['type'], string> = {
-    mission: 'Mission Task',
-    broadcast: 'Broadcast',
-    blotter: 'Blotter Case',
+    mission: 'Mission',
+    broadcast: 'Notice',
+    blotter: 'Blotter report',
 };
 
 type Props = {
@@ -36,7 +36,7 @@ export default function ResidentActivityTable({ activities, onViewAllClick }: Pr
             <CardHeader className="flex flex-row items-center justify-between px-6 py-5 border-b border-slate-100 bg-slate-50/50">
                 <CardTitle className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
                     <History className="h-4 w-4 text-blue-600" />
-                    Activity History & Concerns Log
+                    Activity history
                 </CardTitle>
                 {activities.length > 0 && (
                     <button type="button" onClick={onViewAllClick} className="text-xs font-extrabold text-blue-700 hover:underline cursor-pointer">
@@ -69,7 +69,7 @@ export default function ResidentActivityTable({ activities, onViewAllClick }: Pr
                                 <thead>
                                     <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-black uppercase tracking-wider text-slate-400">
                                         <th className="px-6 py-4 w-40">Timestamp</th>
-                                        <th className="px-5 py-4 w-40">Record Type</th>
+                                        <th className="px-5 py-4 w-40">Type</th>
                                         <th className="px-5 py-4">Description</th>
                                         <th className="px-6 py-4 w-36">Status</th>
                                     </tr>

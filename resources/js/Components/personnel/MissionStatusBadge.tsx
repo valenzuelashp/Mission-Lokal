@@ -6,8 +6,8 @@ const statusLabel: Record<MissionStatus, string> = {
     assigned: 'Assigned',
     acknowledged: 'Acknowledged',
     in_progress: 'In Progress',
-    completed: 'Completed Work',
-    verified: 'Verified & Closed',
+    completed: 'Proof submitted',
+    verified: 'Verified',
     cancelled: 'Cancelled',
 };
 

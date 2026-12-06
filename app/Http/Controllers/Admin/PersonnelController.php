@@ -10,6 +10,7 @@ use App\Models\Personnel;
 use App\Models\User;
 use App\Models\Notification;
 use App\Services\LocalIdentifier;
+use App\Services\PersonnelRosterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
@@ -213,12 +214,16 @@ class PersonnelController extends Controller
         }
 
         $currentShift = PersonnelShift::current();
-        $personnel = $query->latest()->get()->map(function ($p) use ($currentShift) {
+        $roster = app(PersonnelRosterService::class);
+        $today = now(config('app.timezone'))->toDateString();
+        $personnel = $query->latest()->get()->map(function ($p) use ($roster, $today) {
             $middle = trim($p->user?->middle_name ?? '');
             $cleanMiddle = (!empty($middle) && strtoupper($middle) !== 'N/A') ? $middle : '';$fullName = trim(sprintf('%s %s %s %s', $p->user?->first_name ?? '', $cleanMiddle, $p->user?->last_name ?? '', $p->user?->name_extension ?? ''));
             $isActive = (bool) ($p->user?->is_active ?? $p->is_active);
             $hasShiftSchedule = $p->hasShiftSchedule();
-            $shift = $hasShiftSchedule ? PersonnelShift::tryFrom($p->shift ?? '') : null;
+            $schedule = $roster->scheduleFor($p, $today);
+            $shift = $hasShiftSchedule ? PersonnelShift::tryFrom($schedule?->shift_code ?? '') : null;
+            $scheduledNow = $hasShiftSchedule && $roster->scheduledWindowNow($p) !== null;
 
             return [
                 'id' => $p->id,
@@ -234,9 +239,10 @@ class PersonnelController extends Controller
                 'email' => $p->user?->email,
                 'mobile' => $p->user?->mobile,
                 'is_active' => $isActive,
-                'shift' => $hasShiftSchedule ? $p->shift : null,
+                'shift' => $hasShiftSchedule ? $schedule?->shift_code : null,
                 'shift_label' => $shift?->hours(),
-                'is_on_shift' => $hasShiftSchedule && $isActive && $p->shift === $currentShift->value,
+                'is_on_shift' => $scheduledNow && $isActive,
+                'is_on_duty' => $hasShiftSchedule && $isActive && $roster->isOnDuty($p),
                 'created_at' => $p->user?->created_at?->format('M d, Y') ?? $p->created_at->format('M d, Y'),
             ];
         });
@@ -309,6 +315,23 @@ class PersonnelController extends Controller
                         : null,
                 'is_active' => 1,
             ]);
+            if ($personnel->hasShiftSchedule()) {
+                $shift = PersonnelShift::tryFrom($personnel->shift ?? '');
+                if ($shift) {
+                    [$startsAt, $endsAt] = match ($shift) {
+                        PersonnelShift::Morning => ['08:00', '16:00'],
+                        PersonnelShift::Evening => ['16:00', '00:00'],
+                        PersonnelShift::Overnight => ['00:00', '08:00'],
+                    };
+                    app(PersonnelRosterService::class)->applySchedule($personnel, [
+                        'label' => $shift->label(),
+                        'shift_code' => $shift->value,
+                        'days_of_week' => [1, 2, 3, 4, 5, 6, 7],
+                        'starts_at' => $startsAt,
+                        'ends_at' => $endsAt,
+                    ], now(config('app.timezone'))->toDateString(), Auth::id());
+                }
+            }
             Department::firstOrCreate([
                 'barangay_id' => $barangayId,
                 'name' => trim(preg_replace('/\s+/', ' ', $validated['department'])),
@@ -424,6 +447,20 @@ class PersonnelController extends Controller
 
         if ($personnel->user->barangay_id !==$request->user()->barangay_id) {
             abort(403);
+        }
+
+        $currentSchedule = app(PersonnelRosterService::class)
+            ->scheduleFor($personnel, now(config('app.timezone'))->toDateString());
+        $currentShift = $currentSchedule?->shift_code ?? $personnel->shift;
+
+        if (
+            $validated['role'] === 'tanod'
+            && in_array(strtolower(trim($validated['department'])), ['peace_order', 'peace & order'], true)
+            && $shift !== $currentShift
+        ) {
+            return back()->withErrors([
+                'shift' => 'Use Attendance & schedules to assign a shift with an effective date.',
+            ]);
         }
 
         if (! collect($this->getDepartmentRoleOptions($request->user()->barangay_id)[$validated['department']] ?? [])

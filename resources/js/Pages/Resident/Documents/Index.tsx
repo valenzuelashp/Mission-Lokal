@@ -75,7 +75,7 @@ export default function ResidentDocuments({ templates, requests }: { templates: 
 
     return (
         <ResidentLayout wide>
-            <Head title="Documents" />
+            <Head title="Certificates" />
             <ResidentSocialShell right={rightAside}>
                 <div className="w-full space-y-6 pb-2">
                     <Card className={`overflow-hidden rounded-3xl shadow-2xs ${theme.cardBorder} ${theme.cardBg}`}>
@@ -84,9 +84,9 @@ export default function ResidentDocuments({ templates, requests }: { templates: 
                                 <ScrollText className="h-6 w-6" />
                             </div>
                             <div className="min-w-0">
-                                <h1 className={`text-2xl font-black tracking-tight ${theme.textMain} sm:text-3xl`}>Barangay documents</h1>
+                                <h1 className={`text-2xl font-black tracking-tight ${theme.textMain} sm:text-3xl`}>Certificates</h1>
                                 <p className={`mt-1 text-xs font-medium leading-relaxed sm:text-sm ${theme.textMuted}`}>
-                                    Request a certificate. The barangay reviews it before you can print a copy.
+                                    Request a certificate and check its status here.
                                 </p>
                             </div>
                         </CardContent>

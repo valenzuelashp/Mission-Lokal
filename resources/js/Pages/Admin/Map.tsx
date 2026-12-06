@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react';
 import AdminFullMap from '@/Components/admin/AdminFullMap';
 import MapPinSidebar from '@/Components/admin/MapPinSidebar';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { demoHotspots, demoMapPins, mapFilterCounts } from '@/Lib/adminDemo';
+import { mapFilterCounts } from '@/Lib/adminCounts';
 import type { AdminMapPageProps, IncidentTypeIcon, MapPinStatus, Severity } from '@/Types';
 
 export default function MapPage(props: Partial<AdminMapPageProps>) {
-    const allPins = props.pins ?? demoMapPins;
-    const hotspots = props.hotspots ?? demoHotspots;
+    const allPins = props.pins ?? [];
+    const hotspots = props.hotspots ?? [];
 
     const [severity, setSeverity] = useState<'all' | Severity>('all');
     const [status, setStatus] = useState<'all' | MapPinStatus>('all');

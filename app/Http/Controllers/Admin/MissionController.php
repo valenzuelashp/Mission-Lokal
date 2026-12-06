@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Concerns\ConcernResolutionDeadline;
 use App\Services\Missions\MissionDepartmentAssignment;
 use App\Services\Missions\MissionLifecycleService;
+use App\Services\PersonnelRosterService;
 use App\Services\Missions\MissionResolutionPostBuilder;
 use App\Services\ResidentReportWarningService;
 use App\Services\Sms\SmsGatewayInterface;
@@ -145,6 +146,9 @@ class MissionController extends Controller
             })
             ->get()
             ->map(function ($personnel) {
+                $schedule = app(PersonnelRosterService::class)
+                    ->scheduleFor($personnel, now(config('app.timezone'))->toDateString());
+
                 return [
                     'id' => $personnel->id,
                     'name' => trim(($personnel->user?->first_name ?? '').' '.($personnel->user?->last_name ?? '')),
@@ -153,7 +157,7 @@ class MissionController extends Controller
                     'department' => $personnel->department,
                     'department_label' => $personnel->department,
                     'shift_label' => $personnel->hasShiftSchedule()
-                        ? PersonnelShift::tryFrom($personnel->shift ?? '')?->hours()
+                        ? PersonnelShift::tryFrom($schedule?->shift_code ?? '')?->hours()
                         : null,
                 ];
             });
@@ -393,8 +397,12 @@ class MissionController extends Controller
                 'concern.duplicates.media',
                 'concern.duplicates.subcategory',
                 'proof.media',
+                'proof.edits.editor',
+                'proof.submitter',
                 'personnel.user',
                 'resolutionPost',
+                'checklistItems.creator',
+                'externalAgencyReferrals.updates.user',
             ])
             ->find($id);
 
@@ -414,6 +422,11 @@ class MissionController extends Controller
         }
 
         $concern = $mission->concern;
+        $missionStatus = $mission->status->value ?? $mission->status;
+        if (in_array($missionStatus, ['assigned', 'acknowledged', 'in_progress'], true)) {
+            app(MissionLifecycleService::class)->ensureChecklist($mission, $concern);
+            $mission->load('checklistItems.creator');
+        }
         $pendingReviewRequest = DB::table('concern_review_requests')
             ->join('users as reporter', 'concern_review_requests.reported_by', '=', 'reporter.id')
             ->where('concern_review_requests.mission_id', $mission->id)
@@ -453,8 +466,19 @@ class MissionController extends Controller
                 'title' => $concern->title,
                 'location' => $concern->locationLabel(),
                 'priority' => $concern->severity === 'critical' ? 'high' : 'med',
-                'status' => $mission->status->value ?? $mission->status,
+                'status' => $missionStatus,
                 'review_hold_at' => $mission->review_hold_at?->format('M d, Y g:i A'),
+                'proof_submitted' => $mission->proof !== null,
+                'checklist' => $mission->checklistItems->sortBy('step_order')->map(fn ($item) => [
+                    'id' => $item->id,
+                    'label' => $item->description,
+                    'source' => $item->source ?? 'generated',
+                    'policy_reference' => $item->policy_reference,
+                    'created_by_name' => $item->creator
+                        ? trim($item->creator->first_name.' '.$item->creator->last_name)
+                        : null,
+                    'done' => (bool) $item->is_completed,
+                ])->values()->all(),
                 'review_request' => $pendingReviewRequest ? [
                     'id' => $pendingReviewRequest->id,
                     'kind' => $pendingReviewRequest->kind,
@@ -485,18 +509,26 @@ class MissionController extends Controller
                         ->where('role', 'personnel')
                         ->where('is_active', true))
                     ->get()
-                    ->map(fn ($personnel) => [
+                    ->map(function ($personnel) {
+                        $schedule = app(PersonnelRosterService::class)
+                            ->scheduleFor($personnel, now(config('app.timezone'))->toDateString());
+
+                        return [
                         'id' => $personnel->id,
                         'name' => trim(($personnel->user?->first_name ?? '').' '.($personnel->user?->last_name ?? '')),
                         'role' => $personnel->role ?? 'Role not set',
                         'department' => $personnel->department,
                         'department_label' => $personnel->department,
                         'shift_label' => $personnel->hasShiftSchedule()
-                            ? PersonnelShift::tryFrom($personnel->shift ?? '')?->hours()
+                            ? PersonnelShift::tryFrom($schedule?->shift_code ?? '')?->hours()
                             : null,
-                    ])->values(),
+                        ];
+                    })->values(),
                 'images' => $concernImages,
                 'proof_notes' => $mission->proof?->notes,
+                'proof_submitted_by' => $mission->proof?->submitter
+                    ? trim($mission->proof->submitter->first_name.' '.$mission->proof->submitter->last_name)
+                    : null,
                 'proof_photos' => $proofPhotos,
                 'proof_latitude' => $mission->proof?->latitude,
                 'proof_longitude' => $mission->proof?->longitude,
@@ -505,6 +537,14 @@ class MissionController extends Controller
                 'proof_work_location_source' => $mission->proof?->work_location_source,
                 'proof_location_note' => $mission->proof?->location_note,
                 'proof_submitted_at' => $mission->proof?->submitted_at?->format('M d, Y g:i A'),
+                'proof_edit_history' => $mission->proof
+                    ? $mission->proof->edits->map(fn ($edit) => [
+                        'edited_at' => $edit->created_at?->format('M d, Y g:i A'),
+                        'edited_by' => trim(($edit->editor?->first_name ?? '').' '.($edit->editor?->last_name ?? '')) ?: 'Staff account unavailable',
+                        'previous_values' => $edit->previous_values,
+                        'new_values' => $edit->new_values,
+                    ])->values()->all()
+                    : [],
                 'resolution_post' => $mission->resolutionPost && ! $mission->resolutionPost->is_published ? [
                     'id' => $mission->resolutionPost->id,
                     'title' => $mission->resolutionPost->title,
@@ -521,6 +561,11 @@ class MissionController extends Controller
                 ] : null,
                 'assigned_at' => $mission->created_at->format('M d, Y'),
                 'merged_duplicates' => $mergedDuplicates,
+                'external_referrals' => $mission->externalAgencyReferrals
+                    ->sortByDesc('updated_at')
+                    ->values()
+                    ->map(fn ($referral) => $referral->toPageData())
+                    ->all(),
             ],
         ]);
     }
@@ -656,6 +701,7 @@ class MissionController extends Controller
         DB::transaction(function () use ($id, $barangayId, $request) {
             $mission = Mission::where('barangay_id', $barangayId)
                 ->with(['concern.duplicates', 'personnel.user', 'assignments', 'proof.media', 'checklistItems', 'resolutionPost'])
+                ->lockForUpdate()
                 ->findOrFail($id);
             $previousStatus = $mission->status->value ?? $mission->status;
             if ($mission->review_hold_at) {

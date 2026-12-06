@@ -50,7 +50,7 @@ export default function PersonnelMissionCard({ mission }: Props) {
                         )}
                     </div>
                     <div className="flex items-center justify-end pt-1.5 text-xs font-black text-emerald-700 group-hover:underline">
-                        <span>{assignedToMe ? 'Open mission controls' : 'Review department mission'}</span>
+                        <span>{assignedToMe ? 'Open mission' : 'View department mission'}</span>
                         <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
                     </div>
                 </CardContent>

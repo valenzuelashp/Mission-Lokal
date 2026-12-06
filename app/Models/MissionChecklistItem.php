@@ -21,6 +21,9 @@ class MissionChecklistItem extends Model
         'mission_id',
         'step_order',
         'description',
+        'source',
+        'policy_reference',
+        'created_by',
         'is_completed',
         'completed_at',
         'completed_by',
@@ -46,5 +49,10 @@ class MissionChecklistItem extends Model
     {
         // Custom name 'completer' pointing to 'completed_by'
         return $this->belongsTo(User::class, 'completed_by');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 }

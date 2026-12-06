@@ -10,8 +10,8 @@ const statusLabel: Record<MissionStatus, string> = {
     assigned: 'Assigned',
     acknowledged: 'Acknowledged',
     in_progress: 'In Progress',
-    completed: 'Work Submitted',
-    verified: 'Verified & Closed',
+    completed: 'Proof submitted',
+    verified: 'Verified',
     cancelled: 'Cancelled',
 };
 
@@ -70,7 +70,7 @@ export default function MissionQueueCard({ mission, onOpenAssign }: Props) {
                         <div className="flex shrink-0 items-center gap-2">
                             {onOpenAssign && (
                                 <button type="button" className="text-[10px] font-bold text-blue-700 hover:underline" onClick={() => onOpenAssign(mission)}>
-                                    {mission.assignee ? 'Change team' : 'Assign team'}
+                                    {mission.assignee ? 'Change personnel' : 'Assign personnel'}
                                 </button>
                             )}
                             <span className="flex items-center gap-1.5 text-slate-500">
@@ -89,13 +89,13 @@ export default function MissionQueueCard({ mission, onOpenAssign }: Props) {
                     </Badge>
                     {mission.department_label && <Badge variant="outline" className="px-2 py-0.5 text-[10px] font-medium text-slate-600">{mission.department_label}</Badge>}
                     {mission.is_overdue && <Badge variant="outline" className="gap-1 border-rose-100 bg-rose-50/70 px-2 py-0.5 text-[10px] font-bold text-rose-800"><Clock3 className="h-3 w-3" />Overdue</Badge>}
-                    {mission.is_escalated && <Badge variant="outline" className="gap-1 border-orange-100 bg-orange-50/70 px-2 py-0.5 text-[10px] font-bold text-orange-800"><AlertTriangle className="h-3 w-3" />Escalated</Badge>}
+                    {mission.is_escalated && <Badge variant="outline" className="gap-1 border-orange-100 bg-orange-50/70 px-2 py-0.5 text-[10px] font-bold text-orange-800"><AlertTriangle className="h-3 w-3" />Needs extra help</Badge>}
                     </div>
                 </div>
 
                 <div className="flex items-center justify-end pt-2 text-xs font-black text-blue-700 group-hover:underline">
                     <Link href={href} className="inline-flex items-center hover:underline">
-                        <span>Open mission</span>
+                        <span>View mission</span>
                         <ArrowUpRight className="ml-1 h-4 w-4" />
                     </Link>
                 </div>

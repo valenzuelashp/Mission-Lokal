@@ -36,25 +36,25 @@ export default function Index({ blotters, concerns = [] }: { blotters: ResidentB
 
     return (
         <ResidentLayout wide>
-            <Head title="My Records" />
+            <Head title="My Concerns" />
             
             <div className="w-full space-y-6 pb-2 pt-8 sm:pt-10">
                 <Button asChild variant="outline" className={`rounded-xl ${theme.cardBorder} ${theme.textMain}`}>
                     <Link href="/feed">
                         <ArrowLeft className="mr-2 h-4 w-4" />
-                        Back to community feed
+                        Back to community
                     </Link>
                 </Button>
 
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <PageHeader 
-                        title="My Records"
-                        description="Keep track of your community concerns and formal blotter cases."
+                        title="My Concerns"
+                        description="Track your Concerns and formal blotter cases."
                     />
                     {activeTab === 'blotters' ? (
                         <Button asChild className={`w-full sm:w-auto ${theme.primaryBg} ${theme.primaryHover} text-white font-black text-xs shadow-sm cursor-pointer rounded-2xl h-11 px-5`}>
                             <Link href={route('blotter.create')}>
-                                <Plus className="mr-2 h-4 w-4" /> File New Blotter
+                                <Plus className="mr-2 h-4 w-4" /> File a blotter
                             </Link>
                         </Button>
                     ) : (
@@ -66,22 +66,22 @@ export default function Index({ blotters, concerns = [] }: { blotters: ResidentB
                             </Button>
                             <Button asChild className={`w-full ${theme.primaryBg} ${theme.primaryHover} text-white font-black text-xs shadow-sm cursor-pointer rounded-2xl h-11 px-5 sm:w-auto`}>
                                 <Link href="/feed">
-                                    <Plus className="mr-2 h-4 w-4" /> Post a Concern
+                                    <Plus className="mr-2 h-4 w-4" /> Report a Concern
                                 </Link>
                             </Button>
                         </div>
                     )}
                 </div>
 
-                <div role="tablist" aria-label="My record types" className={`grid grid-cols-2 gap-2 rounded-2xl border p-2 ${theme.cardBorder} ${theme.cardBg}`}>
+                <div role="tablist" aria-label="My report types" className={`grid grid-cols-2 gap-2 rounded-2xl border p-2 ${theme.cardBorder} ${theme.cardBg}`}>
                     {([
-                        { id: 'concerns' as const, label: 'My Concerns', count: concerns.length },
+                        { id: 'concerns' as const, label: 'Concerns', count: concerns.length },
                         { id: 'blotters' as const, label: 'My Blotter Cases', count: blotters.length },
                     ]).map((tab) => (
                         <button
                             key={tab.id}
                             type="button"
-                            id={`my-records-tab-${tab.id}`}
+                            id={`my-reports-tab-${tab.id}`}
                             role="tab"
                             aria-selected={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id)}
@@ -103,10 +103,10 @@ export default function Index({ blotters, concerns = [] }: { blotters: ResidentB
                         <Card className={`border-dashed ${theme.cardBorder} shadow-none ${theme.cardBg} rounded-3xl`}>
                             <CardContent className="flex flex-col items-center justify-center py-20 text-center">
                                 <FileText className={`mb-4 h-14 w-14 ${theme.textMuted} opacity-40`} />
-                                <p className={`text-base font-black ${theme.textMain}`}>No concerns filed yet.</p>
-                                <p className={`text-xs ${theme.textMuted} mt-1 font-medium`}>Concerns you post will appear here, including any requests for more details from staff.</p>
+                                <p className={`text-base font-black ${theme.textMain}`}>No reports yet.</p>
+                                <p className={`text-xs ${theme.textMuted} mt-1 font-medium`}>Reports you send will appear here, including any requests for more details from staff.</p>
                                 <Button asChild className={`mt-5 ${theme.primaryBg} ${theme.primaryHover} text-white`}>
-                                    <Link href="/feed">Go to community feed</Link>
+                                    <Link href="/feed">Go to community</Link>
                                 </Button>
                             </CardContent>
                         </Card>
@@ -129,7 +129,7 @@ export default function Index({ blotters, concerns = [] }: { blotters: ResidentB
                                     </div>
                                     <Button size="sm" variant="outline" className={`text-xs font-black ${theme.primaryText} hover:opacity-90 ${theme.cardBorder} cursor-pointer shadow-2xs shrink-0 rounded-xl h-10 px-4`} asChild>
                                         <Link href={`/concerns/${concern.id}${concern.has_pending_clarification ? '#concern-clarifications' : ''}`}>
-                                            {concern.has_pending_clarification ? 'Review questions' : 'View concern'} <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                                            {concern.has_pending_clarification ? 'Review questions' : 'View report'} <ChevronRight className="ml-1 h-3.5 w-3.5" />
                                         </Link>
                                     </Button>
                                 </CardContent>

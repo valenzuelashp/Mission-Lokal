@@ -17,11 +17,11 @@ const typeIcons = {
 } as const;
 
 const queueLabel: Record<AdminReport['queue_status'], string> = {
-    ai_pending: 'AI Analysis Pending',
-    ai_processed: 'AI Processed',
-    analysis_missing: 'Analysis Missing',
-    under_review: 'Under Review',
-    active: 'Active Deployment',
+    ai_pending: 'AI-assisted triage pending',
+    ai_processed: 'AI-assisted triage complete',
+    analysis_missing: 'Triage unavailable',
+    under_review: 'Staff review',
+    active: 'Work assigned',
     rejected: 'Rejected',
     spam: 'Spam',
 };
@@ -97,7 +97,7 @@ export default function ReportQueueCard({ report, scoreDisplay, maxUpvotes }: Pr
                         {report.images && report.images.length > 0 ? (
                             <img 
                                 src={report.images[0]} 
-                                alt="Report Preview" 
+                                alt="Concern preview"
                                 className="h-14 w-14 shrink-0 rounded-2xl object-cover border border-slate-200 shadow-2xs"
                             />
                         ) : (
@@ -119,7 +119,7 @@ export default function ReportQueueCard({ report, scoreDisplay, maxUpvotes }: Pr
                     <div className="space-y-2 pt-3 border-t border-slate-100">
                         <div className="flex items-center justify-between text-xs font-semibold">
                             <span className="text-slate-600">{report.ai_category}</span>
-                            {report.category_realignment_reason && <span className="text-[10px] text-blue-700" title={report.category_realignment_reason}>Category realigned</span>}
+                            {report.category_realignment_reason &&                             <span className="text-[10px] text-blue-700" title={report.category_realignment_reason}>Suggested category changed</span>}
                             <Badge variant="outline" className={cn(
                                 report.visibility === 'private' ? 'border-purple-200 bg-purple-50 text-purple-700 font-bold px-2 py-0.5' : 'text-slate-600 px-2 py-0.5'
                             )}>
@@ -135,7 +135,7 @@ export default function ReportQueueCard({ report, scoreDisplay, maxUpvotes }: Pr
                             <div className="flex-1 max-w-[200px]">
                                 {scoreDisplay === 'severity' ? (
                                     report.ai_severity === null ? (
-                                        <span className="text-xs font-semibold text-slate-500">Awaiting AI assessment</span>
+                                        <span className="text-xs font-semibold text-slate-500">AI-assisted triage pending</span>
                                     ) : <SeverityBar score={report.ai_severity} />
                                 ) : (
                                     <PriorityBar score={report.upvotes_count ?? 0} maxScore={maxUpvotes} />
@@ -151,7 +151,7 @@ export default function ReportQueueCard({ report, scoreDisplay, maxUpvotes }: Pr
                     </div>
 
                     <div className="flex items-center justify-end pt-2 text-xs font-black text-blue-700 group-hover:underline">
-                        <span>Inspect & Review</span>
+                        <span>Open Concern</span>
                         <ArrowUpRight className="ml-1 h-4 w-4" />
                     </div>
                 </CardContent>

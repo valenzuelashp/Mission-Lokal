@@ -8,6 +8,8 @@ import AdminTopBar from '@/Components/admin/AdminTopBar';
 import { Badge } from '@/Components/ui/badge';
 import { useAuth } from '@/Hooks/usePageProps';
 import { cn } from '@/Lib/utils';
+import { translate } from '@/Lib/i18n';
+import LanguageSwitcher from '@/Components/shared/LanguageSwitcher';
 import { useActivePath } from '@/Hooks/useActivePath';
 import type { PageProps } from '@/Types';
 import FlashToasts from '@/Components/shared/FlashToasts';
@@ -33,12 +35,12 @@ const navSections: NavSection[] = [
         title: 'Operations',
         icon: ShieldAlert,
         items: [
-            { href: '/admin/reports', label: 'Report queue', icon: FileText },
-            { href: '/admin/reports/intake', label: 'Desk concern intake', icon: PhoneCall },
+            { href: '/admin/reports', label: 'Concerns', icon: FileText },
+            { href: '/admin/reports/intake', label: 'Record a phone or walk-in Concern', icon: PhoneCall },
             { href: '/admin/reports/dilg', label: 'Quarterly DILG report', icon: FileText },
             { href: '/admin/missions', label: 'Mission queue', icon: ClipboardList },
             { href: '/admin/blotters', label: 'Blotters', icon: ShieldAlert },
-            { href: '/admin/map', label: 'Map operations', icon: Map },
+            { href: '/admin/map', label: 'Map', icon: Map },
         ],
     },
     {
@@ -46,22 +48,22 @@ const navSections: NavSection[] = [
         title: 'Users',
         icon: Users,
         items: [
-            { href: '/admin/departments', label: 'Departments', icon: Users },
+            { href: '/admin/departments', label: 'Teams', icon: Users },
             { href: '/admin/residents', label: 'Residents', icon: Users },
-            { href: '/admin/civic-recognition', label: 'Civic recognition', icon: Award },
-            { href: '/admin/verifications', label: 'Verifications', icon: CheckSquare },
-            { href: '/admin/profile-edits', label: 'Profile Requests', icon: UserCircle },
+            { href: '/admin/civic-recognition', label: 'Civic XP', icon: Award },
+            { href: '/admin/verifications', label: 'Resident approvals', icon: CheckSquare },
+            { href: '/admin/profile-edits', label: 'Profile changes', icon: UserCircle },
         ],
     },
     {
         id: 'communications',
-        title: 'Communications',
+        title: 'Community info',
         icon: Megaphone,
         items: [
             { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
             { href: '/admin/calendar', label: 'Calendar', icon: CalendarDays },
-            { href: '/admin/library', label: 'Library', icon: BookOpen },
-            { href: '/admin/documents', label: 'Documents', icon: ScrollText },
+            { href: '/admin/library', label: 'Resource Library', icon: BookOpen },
+            { href: '/admin/documents', label: 'Certificates', icon: ScrollText },
         ],
     },
     {
@@ -69,8 +71,8 @@ const navSections: NavSection[] = [
         title: 'System',
         icon: ShieldCheck,
         items: [
-            { href: '/admin/audit', label: 'Audit Logs', icon: ShieldCheck },
-            { href: '/admin/login-activity', label: 'Login Activity', icon: ShieldCheck },
+            { href: '/admin/audit', label: 'Change history', icon: ShieldCheck },
+            { href: '/admin/login-activity', label: 'Sign-in history', icon: ShieldCheck },
         ],
     },
 ];
@@ -286,7 +288,7 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
                         'h-4 w-4 shrink-0',
                         active('/admin', true) ? 'text-white' : 'text-sky-600/70 group-hover:text-sky-700',
                     )} />
-                    {(!collapsed || isMobile) && <span>Dashboard</span>}
+                    {(!collapsed || isMobile) && <span>{translate('Dashboard')}</span>}
                 </Link>
 
                 <Link
@@ -394,7 +396,7 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
                                                         isActiveLink ? 'text-white' : 'text-sky-600/70 group-hover:text-sky-700',
                                                     )}
                                                 />
-                                                <span className="truncate">{item.label}</span>
+                                                <span className="truncate">{translate(item.label)}</span>
                                                 {renderBadge(item.href, isActiveLink)}
                                             </>
                                         );
@@ -427,6 +429,9 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
 
             {/* Logout Footer - Permanently Pinned at Bottom */}
             <div className="shrink-0 border-t border-sky-100/80 p-3 bg-white/40">
+                <div className={cn('mb-2', !isMobile && collapsed ? 'flex justify-center' : '')}>
+                    <LanguageSwitcher compact />
+                </div>
                 <Link
                     href="/session/trusted-devices"
                     title={!isMobile && collapsed ? 'Trusted phone' : undefined}
@@ -436,7 +441,7 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
                     )}
                 >
                     <Smartphone className="h-4 w-4 shrink-0" />
-                    {(!collapsed || isMobile) && <span>Trusted phone</span>}
+                    {(!collapsed || isMobile) && <span>{translate('Trusted phone')}</span>}
                 </Link>
                 <button
                     type="button"
@@ -448,7 +453,7 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
                     title={!isMobile && collapsed ? "Logout" : undefined}
                 >
                     <LogOut className="h-4 w-4 shrink-0 text-slate-400" />
-                    {(!collapsed || isMobile) && <span>Logout</span>}
+                    {(!collapsed || isMobile) && <span>{translate('Logout')}</span>}
                 </button>
             </div>
         </div>
@@ -513,7 +518,7 @@ export default function AdminLayout({ children, title = 'Mission-Lokal Admin: Da
                 <div className="flex items-stretch justify-around px-1 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                     {[
                         { href: '/admin', label: 'Home', icon: LayoutDashboard },
-                        { href: '/admin/reports', label: 'Reports', icon: FileText },
+                        { href: '/admin/reports', label: 'Concerns', icon: FileText },
                         { href: '/admin/missions', label: 'Missions', icon: ClipboardList },
                         { href: '/admin/blotters', label: 'Blotters', icon: ShieldAlert },
                     ].map(({ href, label, icon: Icon }) => {

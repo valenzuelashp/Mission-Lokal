@@ -2,14 +2,17 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, CheckCircle, Clock, GitMerge, User, Phone, MapPin, ShieldCheck, Sparkles, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import StatusTimeline, { TimelineStep } from '@/Components/resident/StatusTimeline';
+import ExternalAgencyReferrals from '@/Components/personnel/ExternalAgencyReferrals';
+import MissionChecklist from '@/Components/personnel/MissionChecklist';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
-import { Card, CardContent } from '@/Components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import { Textarea } from '@/Components/ui/textarea';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { missionRef } from '@/Lib/missionRef';
 import type { PageProps } from '@/Types';
+import { confirmTranslated } from '@/Lib/i18n';
 
 interface AvailablePersonnel {
     id: string;
@@ -77,7 +80,7 @@ export default function Show({ mission }: any) {
     }, [mission.resolution_post?.id]);
 
     const handleVerify = () => {
-        if (confirm('Verify this completed work? This will officially close the mission and mark the parent concern (along with any merged resident reports) as resolved.')) {
+        if (confirmTranslated('Confirm this mission is complete? This will close the mission and mark the related Concerns as resolved.')) {
             router.post(`/admin/missions/${mission.id}/verify`);
         }
     };
@@ -132,8 +135,8 @@ export default function Show({ mission }: any) {
         { key: 'assigned', label: 'Assigned', state: 'done', at: mission.assigned_at },
         { key: 'ack', label: 'Acknowledged', state: ['acknowledged', 'in_progress', 'completed', 'verified'].includes(mission.status) ? 'done' : 'upcoming' },
         { key: 'progress', label: 'In Progress', state: ['completed', 'verified'].includes(mission.status) ? 'done' : mission.status === 'in_progress' ? 'current' : 'upcoming' },
-        { key: 'completed', label: 'Completed Work', state: ['completed', 'verified'].includes(mission.status) ? 'done' : 'upcoming' },
-        { key: 'verified', label: 'Verified & Closed', state: mission.status === 'verified' ? 'done' : 'upcoming' },
+        { key: 'completed', label: 'Proof submitted', state: ['completed', 'verified'].includes(mission.status) ? 'done' : 'upcoming' },
+        { key: 'verified', label: 'Verified', state: mission.status === 'verified' ? 'done' : 'upcoming' },
     ];
 
     return (
@@ -147,12 +150,12 @@ export default function Show({ mission }: any) {
                     <div className="flex items-center gap-3">
                         <Button variant="outline" size="sm" className="h-9 px-3 text-xs font-bold text-slate-700 bg-slate-50 border-slate-200 hover:bg-slate-100 transition-all rounded-xl" asChild>
                             <Link href="/admin/missions" className="flex items-center gap-2">
-                                <ArrowLeft className="h-4 w-4 text-slate-500" /> Back to Queue
+                                <ArrowLeft className="h-4 w-4 text-slate-500" /> Back to missions
                             </Link>
                         </Button>
                         <div className="h-5 w-px bg-slate-200 hidden sm:block" />
                         <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-slate-400">Mission Ref:</span>
+                            <span className="text-xs font-bold text-slate-400">Mission ID:</span>
                             <span className="text-xs font-black text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
                                 {missionLabel}
                             </span>
@@ -175,11 +178,11 @@ export default function Show({ mission }: any) {
                     <div>
                         <div className="flex items-center gap-2 mb-1">
                             <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                                <Sparkles className="h-3 w-3" /> Field Operation Monitoring
+                                <Sparkles className="h-3 w-3" /> Mission
                             </span>
                             {mission.merged_duplicates && mission.merged_duplicates.length > 0 && (
                                 <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 font-extrabold text-xs">
-                                    <GitMerge className="h-3 w-3 mr-1" /> {mission.merged_duplicates.length + 1} Bundled Reports
+                                    <GitMerge className="h-3 w-3 mr-1" /> {mission.merged_duplicates.length + 1} related reports
                                 </Badge>
                             )}
                         </div>
@@ -196,18 +199,47 @@ export default function Show({ mission }: any) {
 
                 {mission.review_hold_at && (
                     <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
-                        <p className="font-black">Mission on administrative review hold</p>
-                        <p className="mt-1 text-xs">Field work, checklist changes, proof submission, and verification are paused while the concern is reviewed.</p>
+                        <p className="font-black">Mission paused for administrator review</p>
+                        <p className="mt-1 text-xs">Work and checklist changes are paused while the report is reviewed.</p>
                     </div>
                 )}
+
+                <ExternalAgencyReferrals
+                    missionId={String(mission.id)}
+                    referrals={mission.external_referrals}
+                    basePath="admin"
+                    canManage={canModify}
+                />
+
+                <Card className="border-slate-200/80 shadow-2xs bg-white rounded-3xl overflow-hidden">
+                    <CardHeader className="py-4 px-6 border-b border-slate-100">
+                        <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-700">Mission checklist</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-4 sm:p-6">
+                        <MissionChecklist
+                            missionId={String(mission.id)}
+                            items={mission.checklist ?? []}
+                            status={mission.status}
+                            assignmentAcknowledged
+                            readonly
+                            basePath="admin"
+                            canAddPolicyStep={
+                                canModify
+                                && !mission.review_hold_at
+                                && !mission.proof_submitted
+                                && ['assigned', 'acknowledged', 'in_progress'].includes(mission.status)
+                            }
+                        />
+                    </CardContent>
+                </Card>
 
                 {mission.review_request && (
                     <Card className="border-amber-300 bg-white shadow-sm">
                         <CardContent className="space-y-4 p-5 sm:p-6">
                             <div>
-                                <h2 className="text-sm font-black text-slate-900">Personnel review request</h2>
+                                <h2 className="text-sm font-black text-slate-900">Team requested a review</h2>
                                 <p className="mt-1 text-xs text-slate-500">
-                                    {mission.review_request.kind === 'suspected_false' ? 'Possible false or misleading report' : 'Concern could not be verified'}
+                                    {mission.review_request.kind === 'suspected_false' ? 'Possible false or misleading report' : 'Report could not be confirmed'}
                                     {' · '}{mission.review_request.reported_by} · {mission.review_request.created_at}
                                 </p>
                             </div>
@@ -221,8 +253,8 @@ export default function Show({ mission }: any) {
                                             onChange={(event) => setReviewData('outcome', event.target.value)}
                                             className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
                                         >
-                                            <option value="resume">No false finding — resume mission</option>
-                                            <option value="close_unverified">Close as unverified — no XP penalty</option>
+                                            <option value="resume">No false finding — resume work</option>
+                                            <option value="close_unverified">Close as unverified — no points penalty</option>
                                             <option value="confirm_false_spam">Confirm intentional false/spam</option>
                                         </select>
                                     </label>
@@ -284,7 +316,7 @@ export default function Show({ mission }: any) {
                         {/* Operational Brief Card */}
                         <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
                             <CardContent className="p-6 sm:p-8 space-y-5">
-                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Concern Operational Brief</h3>
+                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Report details</h3>
                                 <p className="text-sm text-slate-700 leading-relaxed font-medium bg-slate-50/80 p-5 rounded-2xl border border-slate-100">
                                     {mission.brief}
                                 </p>
@@ -360,10 +392,11 @@ export default function Show({ mission }: any) {
                         )}
 
                         {/* Personnel Proof of Work */}
-                        {mission.proof_photos && mission.proof_photos.length > 0 ? (
+                        {mission.proof_submitted ? (
                             <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
                                 <CardContent className="p-6 sm:p-8 space-y-4">
                                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Personnel Proof of Work</h3>
+                                    {mission.proof_submitted_by && <p className="text-xs text-slate-600"><strong>Submitted by:</strong> {mission.proof_submitted_by}</p>}
                                     {mission.proof_notes && <p className="text-xs text-slate-700 font-medium bg-slate-50 p-4 rounded-2xl border border-slate-100"><strong>Notes:</strong> {mission.proof_notes}</p>}
                                     <div className="space-y-1 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-xs text-slate-700">
                                         <p><strong>Work location:</strong> {mission.proof_work_location || 'Not recorded'}</p>
@@ -383,10 +416,28 @@ export default function Show({ mission }: any) {
                                         </p>
                                     )}
                                     <div className="flex gap-3 overflow-x-auto pb-1 pt-2">
-                                        {mission.proof_photos.map((url: string, idx: number) => (
+                                        {(mission.proof_photos ?? []).map((url: string, idx: number) => (
                                             <img key={idx} src={url} alt="Proof" className="h-36 w-36 rounded-2xl border border-slate-200 object-cover shadow-2xs" />
                                         ))}
                                     </div>
+                                    {mission.proof_edit_history?.length > 0 && (
+                                        <div className="space-y-3 rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
+                                            <h4 className="text-xs font-black text-violet-950">Personnel report corrections</h4>
+                                            {mission.proof_edit_history.map((edit: any, editIndex: number) => (
+                                                <div key={`${edit.edited_at}-${editIndex}`} className="space-y-2 border-t border-violet-200 pt-3 first:border-t-0 first:pt-0">
+                                                    <p className="text-[11px] font-bold text-violet-950">
+                                                        {edit.edited_by} · {edit.edited_at}
+                                                    </p>
+                                                    {Object.keys(edit.new_values ?? {}).map((field) => (
+                                                        <p key={field} className="break-words text-[11px] leading-relaxed text-slate-700">
+                                                            <strong>{field.replaceAll('_', ' ')}:</strong>{' '}
+                                                            {edit.previous_values?.[field] || '—'} <span aria-hidden="true">→</span> {edit.new_values[field] || '—'}
+                                                        </p>
+                                                    ))}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </CardContent>
                             </Card>
                         ) : (
@@ -408,7 +459,7 @@ export default function Show({ mission }: any) {
                         {/* Metadata Card */}
                         <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
                             <CardContent className="p-6 sm:p-8 space-y-4">
-                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Mission Metadata</h3>
+                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Mission details</h3>
                                 <dl className="text-xs space-y-3.5 font-medium">
                                     <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                                         <dt className="text-muted-foreground">Assigned Unit(s)</dt>
@@ -550,7 +601,7 @@ export default function Show({ mission }: any) {
                                 <ShieldCheck className="h-5 w-5 text-emerald-600" /> Review & Finalize Field Work
                             </h4>
                             <p className="text-xs text-emerald-800 leading-relaxed max-w-2xl font-medium">
-                                Personnel has submitted work proof. Verifying this task will automatically close the mission and mark the parent concern (along with any merged resident reports) as resolved.
+                                Personnel submitted proof of completion. Verifying it will close the mission and mark the related Concerns as resolved.
                             </p>
                         </div>
                         <Button onClick={handleVerify} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-11 px-5 shrink-0 cursor-pointer shadow-sm rounded-2xl">
@@ -575,7 +626,7 @@ export default function Show({ mission }: any) {
                     <form onSubmit={handlePublishResolution} className="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
                         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-5">
                             <div>
-                                <h2 className="text-base font-black text-slate-900">Publish Verified Resolution</h2>
+                                <h2 className="text-base font-black text-slate-900">Share completed work</h2>
                                 <p className="mt-0.5 text-xs text-slate-500">Review the personnel summary and proof photos before posting to the public feed.</p>
                             </div>
                             <Button type="button" variant="outline" onClick={() => setResolutionComposerOpen(false)} className="text-xs font-bold rounded-xl">Not now</Button>
@@ -596,7 +647,7 @@ export default function Show({ mission }: any) {
                                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                                     {(mission.resolution_post.images ?? []).map((image: { id: string; url: string }) => (
                                         <label key={image.id} className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 block transition-all hover:border-blue-300">
-                                            <img src={image.url} alt="Mission completion proof" className="aspect-[4/3] w-full object-cover" />
+                                            <img src={image.url} alt="Work completion photo" className="aspect-[4/3] w-full object-cover" />
                                             <span className="flex items-center gap-2 p-2.5 text-xs font-bold text-slate-700 bg-white">
                                                 <input type="checkbox" checked={data.media_ids.includes(image.id)} onChange={() => toggleResolutionImage(image.id)} className="rounded border-slate-300 text-blue-600" />
                                                 Include in post

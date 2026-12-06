@@ -93,6 +93,8 @@ class ConcernVawcScopeTest extends TestCase
         $privateId = $this->createConcern('Private report', 'Details withheld.', null, false);
         DB::table('concerns')->where('id', $privateId)->update(['visibility' => 'private']);
         $forcePrivateId = $this->createConcern('Noise report', 'A private noise report.', 3, false);
+        $stalkingId = $this->createConcern('Drainage report', 'A neighbor keeps stalking me after I reported the blocked drain.', null, false);
+        $piiId = $this->createConcern('Drainage report', 'Please contact me at resident@example.test about the blocked drain.', null, false);
 
         $visibleIds = Concern::query()->publiclyDiscoverable()->pluck('id')->all();
 
@@ -100,6 +102,8 @@ class ConcernVawcScopeTest extends TestCase
         $this->assertNotContains($pendingId, $visibleIds);
         $this->assertNotContains($privateId, $visibleIds);
         $this->assertNotContains($forcePrivateId, $visibleIds);
+        $this->assertNotContains($stalkingId, $visibleIds);
+        $this->assertNotContains($piiId, $visibleIds);
     }
 
     public function test_local_vawc_detection_recognizes_common_sensitive_phrasing(): void

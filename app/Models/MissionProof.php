@@ -59,4 +59,9 @@ class MissionProof extends Model
     {
         return $this->hasMany(MissionProofMedia::class, 'proof_id');
     }
+
+    public function edits(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(MissionProofEdit::class, 'proof_id')->orderBy('created_at');
+    }
 }

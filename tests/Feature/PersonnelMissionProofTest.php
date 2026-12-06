@@ -22,6 +22,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use League\Flysystem\UnableToWriteFile;
 use Mockery;
 use Tests\Support\ConcernSchema;
+use Tests\Support\PersonnelRosterSchema;
 use Tests\TestCase;
 
 class PersonnelMissionProofTest extends TestCase
@@ -60,6 +61,7 @@ class PersonnelMissionProofTest extends TestCase
             $table->string('department');
             $table->timestamps();
         });
+        PersonnelRosterSchema::create();
         Schema::create('concerns', function (Blueprint $table) {
             ConcernSchema::classification($table, true);
             $table->uuid('id')->primary();
@@ -99,7 +101,18 @@ class PersonnelMissionProofTest extends TestCase
             $table->uuid('mission_id');
             $table->unsignedSmallInteger('step_order');
             $table->text('description');
+            $table->string('source')->default('generated');
+            $table->string('policy_reference')->nullable();
+            $table->uuid('created_by')->nullable();
             $table->boolean('is_completed')->default(false);
+        });
+        Schema::create('mission_external_referrals', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('mission_id');
+        });
+        Schema::create('mission_external_referral_updates', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('referral_id');
         });
         Schema::create('mission_proof', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -188,6 +201,7 @@ class PersonnelMissionProofTest extends TestCase
 
         foreach ([
             'mission_status_history', 'concern_ai_analysis', 'concern_categories',
+            'mission_external_referral_updates', 'mission_external_referrals',
             'notifications', 'mission_proof_media', 'mission_proof', 'mission_checklist_items',
             'mission_personnel', 'missions', 'concerns', 'personnel', 'users',
         ] as $table) {

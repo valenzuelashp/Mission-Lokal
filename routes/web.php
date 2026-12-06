@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\SessionLockController;
 use App\Http\Controllers\Auth\TrustedDeviceController;
 use App\Http\Controllers\Auth\TemporaryPasswordController;
 use App\Http\Controllers\ConcernClarificationController;
+use App\Http\Controllers\LanguagePreferenceController;
 use App\Http\Controllers\PrivacyPolicyController;
 use App\Http\Controllers\PrivateMediaController;
 use App\Http\Controllers\ProfilePhotoController;
@@ -39,6 +40,10 @@ use Inertia\Inertia;
 | Resident & shared routes (Blueprint §7.1)
 |--------------------------------------------------------------------------
 */
+
+Route::post('/language', [LanguagePreferenceController::class, 'update'])
+    ->middleware('throttle:30,1')
+    ->name('language.update');
 
 Route::get('/', function () {
     if (! auth()->check()) {
@@ -166,7 +171,8 @@ Route::post('/report-appeal', [ResidentReportAppealController::class, 'store'])
 */
 Route::get('/node-suspended', fn () => Inertia::render('Auth/NodeSuspended'))->name('node.suspended');
 Route::get('/api/suspended-barangay-options', [BarangayManagementController::class, 'getPublicBarangayOptions']);
-Route::post('/node-suspended/appeal', [BarangayManagementController::class, 'storeAppeal']);
+Route::post('/node-suspended/appeal', [BarangayManagementController::class, 'storeAppeal'])
+    ->middleware('throttle:5,1');
 
 Route::get('/api/check-barangay', function (Request $request) {
     $brgyName = trim((string) $request->query('name', ''));

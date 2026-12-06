@@ -178,7 +178,7 @@ export default function Intake({ categories = [], mapCenter = TAMBO_CENTER, bara
                                 <legend className="text-sm font-semibold text-slate-800">Feed visibility</legend>
                                 <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
                                     <input type="radio" name="visibility" value="public" checked={data.visibility === 'public' && !forcedPrivate} disabled={Boolean(forcedPrivate)} onChange={() => setData('visibility', 'public')} />
-                                    <span><strong className="block text-sm">Public community concern</strong><span className="text-xs text-slate-600">May appear in the public feed after triage.</span></span>
+                                    <span><strong className="block text-sm">Public community report</strong><span className="text-xs text-slate-600">May appear in the public feed after staff review.</span></span>
                                 </label>
                                 <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
                                     <input type="radio" name="visibility" value="private" checked={data.visibility === 'private' || Boolean(forcedPrivate)} onChange={() => setData('visibility', 'private')} />

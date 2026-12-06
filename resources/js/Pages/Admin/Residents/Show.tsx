@@ -9,11 +9,11 @@ import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { demoResidents, findResident } from '@/Lib/adminDemo';
-import type { AdminResidentShowPageProps } from '@/Types';
+import type { AdminResidentDetail } from '@/Types';
+import { alertTranslated, promptTranslated } from '@/Lib/i18n';
 
-type Props = Partial<AdminResidentShowPageProps> & {
-    residentId?: string;
+type Props = {
+    resident: AdminResidentDetail;
 };
 
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -25,8 +25,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
     );
 }
 
-export default function Show({ resident, residentId }: Props) {
-    const data = resident ?? findResident(residentId ?? '') ?? findResident(demoResidents[0].id)!;
+export default function Show({ resident: data }: Props) {
 
     const [modalMode, setModalMode] = useState<'none' | 'edit' | 'message' | 'upload' | 'view_all_activities'>('none');
     const [isSuspensionProcessing, setIsSuspensionProcessing] = useState(false);
@@ -49,9 +48,9 @@ export default function Show({ resident, residentId }: Props) {
     });
 
     const handleSuspend = () => {
-        const reason = window.prompt('Describe the reason for suspending this resident account (at least 10 characters).');
+        const reason = promptTranslated('Describe the reason for suspending this resident account (at least 10 characters).');
         if (!reason || reason.trim().length < 10) {
-            if (reason !== null) window.alert('Please enter a suspension reason of at least 10 characters.');
+            if (reason !== null) alertTranslated('Please enter a suspension reason of at least 10 characters.');
             return;
         }
 
@@ -62,9 +61,9 @@ export default function Show({ resident, residentId }: Props) {
     };
 
     const handleReinstate = () => {
-        const reason = window.prompt('Enter a reason for reinstating this account.');
+        const reason = promptTranslated('Enter a reason for reinstating this account.');
         if (!reason || reason.trim().length < 3) {
-            if (reason !== null) window.alert('Please enter a reinstatement reason.');
+            if (reason !== null) alertTranslated('Please enter a reinstatement reason.');
             return;
         }
 
@@ -302,7 +301,7 @@ export default function Show({ resident, residentId }: Props) {
                         </div>
                         <div>
                             <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest">Total Reports</p>
-                            <p className="text-sm font-black text-slate-900 mt-0.5">{data.reports_count ?? 0} Concern{data.reports_count === 1 ? '' : 's'}</p>
+                            <p className="text-sm font-black text-slate-900 mt-0.5">{data.reports_count ?? 0} Report{data.reports_count === 1 ? '' : 's'}</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-4 p-5 bg-white rounded-3xl border border-slate-200/80 shadow-2xs">

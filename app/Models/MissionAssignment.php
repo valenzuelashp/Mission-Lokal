@@ -16,6 +16,7 @@ class MissionAssignment extends Model
     // Tell Laravel to use 'assigned_at' instead of 'created_at' when making a new record,
     // and completely disable the 'updated_at' behavior.
     public const CREATED_AT = 'assigned_at';
+
     public const UPDATED_AT = null;
 
     protected $fillable = [
@@ -25,6 +26,7 @@ class MissionAssignment extends Model
         // Note: assigned_at is handled automatically by Laravel because of the const above
         'unassigned_at',
         'sms_sent_at',
+        'sms_reminder_attempted_at',
         'acknowledged_at',
     ];
 
@@ -34,6 +36,7 @@ class MissionAssignment extends Model
             'assigned_at' => 'datetime',
             'unassigned_at' => 'datetime',
             'sms_sent_at' => 'datetime',
+            'sms_reminder_attempted_at' => 'datetime',
             'acknowledged_at' => 'datetime',
         ];
     }

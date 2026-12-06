@@ -22,6 +22,7 @@ class User extends Authenticatable
         'barangay_id',
         'account_id',
         'role',
+        'preferred_locale',
         'admin_type',
         'is_view_only',
         'first_name',

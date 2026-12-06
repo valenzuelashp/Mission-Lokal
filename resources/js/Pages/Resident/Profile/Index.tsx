@@ -83,7 +83,7 @@ export default function ProfileIndex({ profile, xp_history = [] }: { profile: an
                     <Button variant="outline" className={`justify-start font-bold text-xs shadow-2xs cursor-pointer ${theme.cardBorder} ${theme.cardBg} ${theme.textMain} ${theme.hoverBg} rounded-2xl h-11 px-4`} asChild>
                         <Link href="/profile/login-activity">
                             <History className={`mr-2 h-4 w-4 ${theme.primaryText}`} />
-                            Login Activity
+                            Sign-in history
                         </Link>
                     </Button>
                 </CardContent>
@@ -93,7 +93,7 @@ export default function ProfileIndex({ profile, xp_history = [] }: { profile: an
 
     return (
         <ResidentLayout wide>
-            <Head title="Resident Profile" />
+            <Head title="Profile" />
 
             <div className="w-full space-y-6 pb-2 pt-4 sm:pt-6">
                 {isPendingEdit && (
@@ -110,9 +110,9 @@ export default function ProfileIndex({ profile, xp_history = [] }: { profile: an
                         <Card className={`shadow-2xs ${theme.cardBorder} ${theme.cardBg} rounded-3xl overflow-hidden`}>
                             <CardContent className="grid gap-6 p-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:p-8">
                                 <div className="min-w-0">
-                                    <h1 className={`text-2xl sm:text-3xl font-black ${theme.textMain} tracking-tight`}>Resident Profile Dashboard</h1>
+                                    <h1 className={`text-2xl sm:text-3xl font-black ${theme.textMain} tracking-tight`}>Your profile</h1>
                                     <p className={`mt-2 text-xs sm:text-sm font-medium ${theme.textMuted} leading-relaxed`}>
-                                        Official municipal account details, cryptographic digital ID, and civic participation metrics.
+                                        Manage your account details, digital ID, and community activity.
                                     </p>
                                 </div>
                                 <ProfilePhotoPicker
@@ -125,14 +125,14 @@ export default function ProfileIndex({ profile, xp_history = [] }: { profile: an
                         </Card>
 
                         <div className="grid grid-cols-3 gap-2 sm:gap-5">
-                            <StatCard label="Monthly Civic XP" value={user.civic_xp ?? 50} icon={Award} hint="Resets to 50 on the 1st · capped at 100" />
+                            <StatCard label="Civic XP" value={user.civic_xp ?? 50} icon={Award} hint="Resets monthly · maximum 100 Civic XP" />
                             <StatCard label="Total Reports" value={activeProfile.report_count ?? 0} icon={FileText} hint="Community submissions" />
-                            <StatCard label="Verification Status" value={status.label} icon={Shield} hint={`State: ${statusKey}`} />
+                            <StatCard label="Account status" value={status.label} icon={Shield} hint={`Status: ${statusKey}`} />
                         </div>
 
                         <Card className={`shadow-2xs ${theme.cardBorder} ${theme.cardBg} rounded-3xl overflow-hidden`}>
                             <CardHeader className={`flex flex-row items-center justify-between pb-4 border-b ${theme.dividerColor}`}>
-                                <CardTitle className={`text-sm font-black uppercase tracking-wider ${theme.textMain}`}>Official Resident Details</CardTitle>
+                                <CardTitle className={`text-sm font-black uppercase tracking-wider ${theme.textMain}`}>Your details</CardTitle>
                                 <Badge variant={status.variant} className="font-bold px-3 py-1 rounded-xl">{status.label}</Badge>
                             </CardHeader>
                             <CardContent className="p-6 sm:p-8">
@@ -177,7 +177,7 @@ export default function ProfileIndex({ profile, xp_history = [] }: { profile: an
                             </CardHeader>
                             <CardContent className="p-6 sm:p-8">
                                 {activeProfile.badges.length === 0 ? (
-                                    <p className={`text-xs ${theme.textMuted} font-semibold`}>Submit valid community concerns to unlock achievement badges.</p>
+                                    <p className={`text-xs ${theme.textMuted} font-semibold`}>Submit valid Concerns to earn badges.</p>
                                 ) : (
                                     <div className="flex flex-col gap-2.5">
                                         {activeProfile.badges.map((badge: any) => (
@@ -207,7 +207,7 @@ export default function ProfileIndex({ profile, xp_history = [] }: { profile: an
                             <CardHeader className={`pb-4 border-b ${theme.dividerColor}`}>
                                 <CardTitle className={`flex items-center gap-2 text-sm font-black uppercase tracking-wider ${theme.textMain}`}>
                                     <History className={`h-4 w-4 ${theme.primaryText}`} />
-                                    Civic XP History
+                                    Civic XP history
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="p-0">
@@ -229,7 +229,7 @@ export default function ProfileIndex({ profile, xp_history = [] }: { profile: an
                                                     </div>
                                                 </div>
                                                 <span className={`font-black text-sm ${record.is_positive ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                    {record.is_positive ? '+' : ''}{record.points} XP
+                                                    {record.is_positive ? '+' : ''}{record.points} points
                                                 </span>
                                             </div>
                                         ))}

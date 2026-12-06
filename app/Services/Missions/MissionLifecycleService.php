@@ -66,7 +66,7 @@ class MissionLifecycleService
 
     public function ensureChecklist(Mission $mission, Concern $concern): void
     {
-        if ($mission->checklistItems()->exists()) {
+        if ($mission->checklistItems()->where('source', 'generated')->exists()) {
             return;
         }
 
@@ -101,12 +101,14 @@ class MissionLifecycleService
             $mission->update(['playbook_id' => $playbook->id]);
         }
         $steps = $steps !== [] ? $steps : $responsePlans->defaultSteps();
+        $stepOrder = (int) $mission->checklistItems()->max('step_order');
 
-        foreach ($steps as $index => $description) {
+        foreach ($steps as $description) {
             MissionChecklistItem::create([
                 'mission_id' => $mission->id,
-                'step_order' => $index + 1,
+                'step_order' => ++$stepOrder,
                 'description' => $description,
+                'source' => 'generated',
             ]);
         }
     }

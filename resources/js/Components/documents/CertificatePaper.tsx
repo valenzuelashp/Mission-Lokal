@@ -1,3 +1,5 @@
+/** @jsxImportSource react */
+
 type PaperSize = 'show' | 'short' | 'long' | 'a4';
 
 const frames: Record<PaperSize, string> = {

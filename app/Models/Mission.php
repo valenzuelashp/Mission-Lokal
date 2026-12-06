@@ -82,6 +82,11 @@ class Mission extends Model
         return $this->hasMany(MissionAssignment::class);
     }
 
+    public function externalAgencyReferrals(): HasMany
+    {
+        return $this->hasMany(MissionExternalReferral::class);
+    }
+
     public function playbook(): BelongsTo
     {
         return $this->belongsTo(CategoryPlaybook::class, 'playbook_id');

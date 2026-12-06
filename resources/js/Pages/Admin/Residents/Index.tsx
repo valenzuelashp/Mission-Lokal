@@ -6,7 +6,7 @@ import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
 import { Label } from '@/Components/ui/label';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { demoResidents, residentCounts } from '@/Lib/adminDemo';
+import { residentCounts } from '@/Lib/adminCounts';
 import { cn } from '@/Lib/utils';
 import type { AdminResidentsPageProps, VerificationStatus } from '@/Types';
 
@@ -21,7 +21,7 @@ const tabs: { key: FilterKey; label: string }[] = [
 ];
 
 export default function Index(props: Partial<AdminResidentsPageProps>) {
-    const residents = props.residents ?? demoResidents;
+    const residents = props.residents ?? [];
     const counts = props.counts ?? residentCounts(residents);
     const { flash } = usePage().props as any;
 

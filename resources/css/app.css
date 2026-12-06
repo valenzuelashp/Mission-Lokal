@@ -95,7 +95,7 @@
     }
 
     body {
-        min-width: 320px;
+        min-width: min(320px, 100%);
         background-image:
             radial-gradient(circle at 12% 0%, rgb(14 165 233 / 0.045), transparent 24rem),
             radial-gradient(circle at 88% 12%, rgb(20 184 166 / 0.035), transparent 22rem);

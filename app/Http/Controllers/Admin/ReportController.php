@@ -20,6 +20,7 @@ use App\Services\Concerns\ConcernReanalysisService;
 use App\Services\Concerns\ConcernResolutionDeadline;
 use App\Services\Missions\MissionDepartmentAssignment;
 use App\Services\Missions\MissionLifecycleService;
+use App\Services\PersonnelRosterService;
 use App\Services\ResidentReportWarningService;
 use App\Support\ConcernStatusUpdate;
 use App\Support\MapHelpers;
@@ -285,6 +286,8 @@ class ReportController extends Controller
             })
             ->get()
             ->map(function ($personnel) {
+                $schedule = app(PersonnelRosterService::class)
+                    ->scheduleFor($personnel, now(config('app.timezone'))->toDateString());
                 $fullName = trim(($personnel->user?->first_name ?? '').' '.($personnel->user?->last_name ?? ''));
                 $role = $personnel->role;
                 $roleName = is_string($role) ? ucfirst(str_replace('_', ' ', $role)) : (empty($role) ? 'General' : (string) $role);
@@ -297,7 +300,7 @@ class ReportController extends Controller
                     'department' => $personnel->department,
                     'department_label' => $personnel->department,
                     'shift_label' => $personnel->hasShiftSchedule()
-                        ? PersonnelShift::tryFrom($personnel->shift ?? '')?->hours()
+                        ? PersonnelShift::tryFrom($schedule?->shift_code ?? '')?->hours()
                         : null,
                 ];
             });

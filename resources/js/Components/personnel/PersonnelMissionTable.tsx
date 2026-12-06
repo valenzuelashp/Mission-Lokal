@@ -15,7 +15,7 @@ export default function PersonnelMissionTable({ missions }: Props) {
     if (missions.length === 0) {
         return (
             <div className="py-20 text-center rounded-3xl border border-dashed border-slate-300 bg-slate-50/50">
-                <p className="text-sm font-bold text-muted-foreground">No field missions assigned to your roster.</p>
+                <p className="text-sm font-bold text-muted-foreground">No field missions for your department.</p>
             </div>
         );
     }
@@ -33,7 +33,7 @@ export default function PersonnelMissionTable({ missions }: Props) {
                     <thead>
                         <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-black uppercase tracking-wider text-slate-400">
                             <th className="px-6 py-4 w-36">Mission ID</th>
-                            <th className="px-5 py-4">Concern Overview</th>
+                            <th className="px-5 py-4">Concern</th>
                             <th className="px-5 py-4">Location</th>
                             <th className="px-5 py-4 w-36">Priority</th>
                             <th className="px-5 py-4 w-40">Status</th>
@@ -59,7 +59,7 @@ export default function PersonnelMissionTable({ missions }: Props) {
                                             {row.images && row.images.length > 0 ? (
                                                 <img 
                                                     src={row.images[0]} 
-                                                    alt="Concern" 
+                                                    alt="Concern"
                                                     className="h-11 w-11 shrink-0 rounded-xl object-cover border border-slate-200 shadow-2xs"
                                                 />
                                             ) : (
@@ -101,7 +101,7 @@ export default function PersonnelMissionTable({ missions }: Props) {
                                     <td className="px-6 py-4 text-right">
                                         <Button size="sm" variant="outline" className="h-9 px-3.5 text-xs font-black bg-white text-emerald-700 hover:bg-emerald-50 border-emerald-200 shadow-2xs cursor-pointer rounded-xl" asChild>
                                             <Link href={href} onClick={stopRowNav}>
-                                                {assignedToMe ? 'Execute' : 'Review'}
+                                                {assignedToMe ? 'Open' : 'View'}
                                                 <ChevronRight className="ml-1 h-3.5 w-3.5" />
                                             </Link>
                                         </Button>

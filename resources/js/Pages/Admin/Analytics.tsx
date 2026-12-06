@@ -12,7 +12,7 @@ export default function Analytics({ analytics }: { analytics: DashboardAnalytics
                 <AdminOverviewTabs active="analytics" />
                 <div>
                     <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Barangay analytics</h1>
-                    <p className="mt-2 text-sm text-slate-500">Explore community concerns, mission progress, and response trends.</p>
+                    <p className="mt-2 text-sm text-slate-500">Explore Concerns, Missions, and response trends.</p>
                 </div>
                 <DashboardAnalytics analytics={analytics} />
             </div>

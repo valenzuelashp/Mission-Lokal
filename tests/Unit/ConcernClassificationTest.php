@@ -11,7 +11,11 @@ class ConcernClassificationTest extends TestCase
     public function test_nine_categories_have_exact_labels_helpers_and_routing(): void
     {
         $this->assertCount(9, ConcernCategoryCode::options());
-        $this->assertSame('Traffic & Vehicle Violations', ConcernCategoryCode::Traffic->label());
+        $this->assertSame('Traffic and parking', ConcernCategoryCode::Traffic->label());
+        $this->assertSame('Domestic abuse and family safety', ConcernCategoryCode::Vawc->label());
+        $this->assertStringContainsString('violence against women and children', ConcernCategoryCode::Vawc->description());
+        $this->assertStringContainsString('Bureau of Fire Protection (BFP)', ConcernClassification::EMERGENCY_NOTICE);
+        $this->assertStringContainsString('Philippine National Police (PNP)', ConcernClassification::EMERGENCY_NOTICE);
         $this->assertSame('Utility & Infrastructure', ConcernCategoryCode::Drainage->department()->label());
         $this->assertSame(['public_works'], ConcernCategoryCode::Infrastructure->roles());
         $this->assertSame(['vaw_desk', 'lupon'], ConcernCategoryCode::Vawc->roles());

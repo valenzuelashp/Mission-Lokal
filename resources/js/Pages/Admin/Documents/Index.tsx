@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Plus, ScrollText } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Button } from '@/Components/ui/button';
+import { confirmTranslated } from '@/Lib/i18n';
 
 type Template = {
     id: string;
@@ -125,7 +126,7 @@ export default function DocumentsIndex({
                                             size="sm"
                                             className="text-rose-600"
                                             onClick={() => {
-                                                if (confirm('Remove this custom document?')) {
+                                                if (confirmTranslated('Remove this custom document?')) {
                                                     router.delete(`/admin/documents/templates/${template.id}`);
                                                 }
                                             }}

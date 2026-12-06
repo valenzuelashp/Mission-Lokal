@@ -157,7 +157,7 @@ export default function MapPinSidebar({
                                             {pin.severity}
                                         </Badge>
                                         {pin.has_mission && (
-                                            <Badge className="bg-blue-600 text-[10px] font-bold text-white px-2 py-0.5">Mission Active</Badge>
+                                            <Badge className="bg-blue-600 text-[10px] font-bold text-white px-2 py-0.5">Mission active</Badge>
                                         )}
                                     </div>
                                 </div>
