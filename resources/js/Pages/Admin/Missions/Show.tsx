@@ -1,7 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, CheckCircle, Clock, GitMerge, User, Phone, MapPin, ShieldCheck, Sparkles, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import StatusTimeline, { TimelineStep } from '@/Components/resident/StatusTimeline';
+import CompactMissionStatus, { type CompactStep } from '@/Components/personnel/CompactMissionStatus';
 import ExternalAgencyReferrals from '@/Components/personnel/ExternalAgencyReferrals';
 import MissionChecklist from '@/Components/personnel/MissionChecklist';
 import { Badge } from '@/Components/ui/badge';
@@ -131,19 +131,19 @@ export default function Show({ mission }: any) {
 
     const missionLabel = missionRef(String(mission.id));
 
-    const timeline: TimelineStep[] = [
+    const timeline: CompactStep[] = [
         { key: 'assigned', label: 'Assigned', state: 'done', at: mission.assigned_at },
         { key: 'ack', label: 'Acknowledged', state: ['acknowledged', 'in_progress', 'completed', 'verified'].includes(mission.status) ? 'done' : 'upcoming' },
         { key: 'progress', label: 'In Progress', state: ['completed', 'verified'].includes(mission.status) ? 'done' : mission.status === 'in_progress' ? 'current' : 'upcoming' },
-        { key: 'completed', label: 'Proof submitted', state: ['completed', 'verified'].includes(mission.status) ? 'done' : 'upcoming' },
-        { key: 'verified', label: 'Verified', state: mission.status === 'verified' ? 'done' : 'upcoming' },
+        { key: 'completed', label: 'Completed Work', state: ['completed', 'verified'].includes(mission.status) ? 'done' : 'upcoming' },
+        { key: 'verified', label: 'Verified Complete', state: mission.status === 'verified' ? 'done' : mission.status === 'completed' ? 'current' : 'upcoming' },
     ];
 
     return (
         <AdminLayout title={`Mission ${missionLabel}`}>
             <Head title={`Mission ${missionLabel}`} />
             
-            <div className="w-full space-y-8 pb-16">
+            <div className="w-full space-y-6 pb-16">
                 
                 {/* Immersive Top Command Bar */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
@@ -187,7 +187,7 @@ export default function Show({ mission }: any) {
                             )}
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-                            {mission.title}
+                            {missionLabel} · {mission.title}
                         </h1>
                     </div>
                     
@@ -196,6 +196,17 @@ export default function Show({ mission }: any) {
                         <span>{mission.location}</span>
                     </div>
                 </div>
+
+                <section aria-label="Execution timeline">
+                    <Card className="overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                        <CardHeader className="border-b border-slate-100 px-6 py-4">
+                            <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Execution Timeline</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-6">
+                            <CompactMissionStatus steps={timeline} />
+                        </CardContent>
+                    </Card>
+                </section>
 
                 {mission.review_hold_at && (
                     <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
@@ -307,14 +318,8 @@ export default function Show({ mission }: any) {
                     </Card>
                 )}
 
-                {/* Main Asymmetric Grid Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                    
-                    {/* Left Column: Brief, Evidence, Merged Reports, and Proof of Work */}
-                    <div className="lg:col-span-7 space-y-6">
-                        
-                        {/* Operational Brief Card */}
-                        <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
+                <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+                    <Card className="h-full shadow-2xs border-slate-200/80 bg-white rounded-3xl">
                             <CardContent className="p-6 sm:p-8 space-y-5">
                                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Report details</h3>
                                 <p className="text-sm text-slate-700 leading-relaxed font-medium bg-slate-50/80 p-5 rounded-2xl border border-slate-100">
@@ -324,140 +329,17 @@ export default function Show({ mission }: any) {
                                 {mission.images && mission.images.length > 0 && (
                                     <div className="space-y-3 pt-2">
                                         <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">Citizen Submitted Evidence</h4>
-                                        <div className="flex gap-3 overflow-x-auto pb-2">
+                                        <div className="flex flex-wrap gap-3 pb-2">
                                             {mission.images.map((url: string, idx: number) => (
-                                                <img key={idx} src={url} alt="Evidence" className="h-28 w-28 rounded-2xl border border-slate-200 object-cover shadow-2xs" />
+                                                <img key={idx} src={url} alt={`Citizen-submitted evidence ${idx + 1}`} className="h-48 w-48 rounded-2xl border border-slate-200 object-cover shadow-2xs sm:h-56 sm:w-56" />
                                             ))}
                                         </div>
                                     </div>
                                 )}
                             </CardContent>
-                        </Card>
+                    </Card>
 
-                        {/* Merged Resident Reports */}
-                        {mission.merged_duplicates && mission.merged_duplicates.length > 0 && (
-                            <Card className="shadow-2xs border-blue-200/80 bg-white rounded-3xl">
-                                <CardContent className="p-6 sm:p-8 space-y-5">
-                                    <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2.5 bg-blue-100 text-blue-700 rounded-xl">
-                                                <GitMerge className="h-4 w-4" />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-sm font-black text-slate-900">
-                                                    Bundled Citizen Reports ({mission.merged_duplicates.length})
-                                                </h3>
-                                                <p className="text-xs text-slate-500 font-medium">All linked residents will be notified upon verification</p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="space-y-4">
-                                        {mission.merged_duplicates.map((dup: any) => (
-                                            <div key={dup.id} className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 space-y-3">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-xs font-black text-slate-900">{dup.title}</span>
-                                                    <span className="text-[11px] text-slate-400 font-semibold">{dup.submitted_at}</span>
-                                                </div>
-
-                                                <div className="flex items-center gap-3 text-[11px] text-slate-600 font-medium">
-                                                    <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-slate-200/60">
-                                                        <User className="h-3 w-3 text-slate-400" />
-                                                        {dup.reporter_name || 'Resident'}
-                                                    </span>
-                                                    {dup.reporter_mobile && (
-                                                        <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-slate-200/60">
-                                                            <Phone className="h-3 w-3 text-slate-400" />
-                                                            {dup.reporter_mobile}
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                <p className="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200/80 font-medium">
-                                                    "{dup.description}"
-                                                </p>
-
-                                                {dup.images && dup.images.length > 0 && (
-                                                    <div className="flex gap-2 overflow-x-auto pt-1">
-                                                        {dup.images.map((img: string, i: number) => (
-                                                            <img key={i} src={img} alt="Resident photo" className="h-16 w-16 rounded-xl object-cover border border-slate-200 shadow-2xs" />
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        )}
-
-                        {/* Personnel Proof of Work */}
-                        {mission.proof_submitted ? (
-                            <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
-                                <CardContent className="p-6 sm:p-8 space-y-4">
-                                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Personnel Proof of Work</h3>
-                                    {mission.proof_submitted_by && <p className="text-xs text-slate-600"><strong>Submitted by:</strong> {mission.proof_submitted_by}</p>}
-                                    {mission.proof_notes && <p className="text-xs text-slate-700 font-medium bg-slate-50 p-4 rounded-2xl border border-slate-100"><strong>Notes:</strong> {mission.proof_notes}</p>}
-                                    <div className="space-y-1 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-xs text-slate-700">
-                                        <p><strong>Work location:</strong> {mission.proof_work_location || 'Not recorded'}</p>
-                                        <p><strong>Location evidence:</strong> {
-                                            mission.proof_work_location_source === 'onsite_gps' ? 'GPS captured at the work site'
-                                                : mission.proof_work_location_source === 'mission_location' ? 'Assigned mission location selected'
-                                                    : mission.proof_work_location_source === 'manual' ? 'Personnel-entered location'
-                                                        : 'Not recorded'
-                                        }</p>
-                                        {mission.proof_location_note && <p><strong>Location note:</strong> {mission.proof_location_note}</p>}
-                                        <p><strong>Proof submitted:</strong> {mission.proof_submitted_at || 'Not recorded'}</p>
-                                    </div>
-                                    {mission.proof_latitude !== null && mission.proof_latitude !== undefined && (
-                                        <p className="text-xs text-slate-600 font-medium bg-slate-50 px-3 py-2 rounded-xl border border-slate-100 inline-block">
-                                            <strong>{mission.proof_work_location_source === 'onsite_gps' ? 'Work-site GPS' : 'Previously captured GPS (submission location)'}:</strong> {mission.proof_latitude}, {mission.proof_longitude}
-                                            {mission.proof_location_accuracy_m ? ` (±${Math.round(mission.proof_location_accuracy_m)} m)` : ''}
-                                        </p>
-                                    )}
-                                    <div className="flex gap-3 overflow-x-auto pb-1 pt-2">
-                                        {(mission.proof_photos ?? []).map((url: string, idx: number) => (
-                                            <img key={idx} src={url} alt="Proof" className="h-36 w-36 rounded-2xl border border-slate-200 object-cover shadow-2xs" />
-                                        ))}
-                                    </div>
-                                    {mission.proof_edit_history?.length > 0 && (
-                                        <div className="space-y-3 rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
-                                            <h4 className="text-xs font-black text-violet-950">Personnel report corrections</h4>
-                                            {mission.proof_edit_history.map((edit: any, editIndex: number) => (
-                                                <div key={`${edit.edited_at}-${editIndex}`} className="space-y-2 border-t border-violet-200 pt-3 first:border-t-0 first:pt-0">
-                                                    <p className="text-[11px] font-bold text-violet-950">
-                                                        {edit.edited_by} · {edit.edited_at}
-                                                    </p>
-                                                    {Object.keys(edit.new_values ?? {}).map((field) => (
-                                                        <p key={field} className="break-words text-[11px] leading-relaxed text-slate-700">
-                                                            <strong>{field.replaceAll('_', ' ')}:</strong>{' '}
-                                                            {edit.previous_values?.[field] || '—'} <span aria-hidden="true">→</span> {edit.new_values[field] || '—'}
-                                                        </p>
-                                                    ))}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </CardContent>
-                            </Card>
-                        ) : (
-                            <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
-                                <CardContent className="p-8 text-center py-12 space-y-3">
-                                    <Clock className="mx-auto h-10 w-10 text-amber-500 animate-pulse" />
-                                    <h3 className="font-bold text-slate-800 text-sm">Awaiting Proof of Completion</h3>
-                                    <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                                        Assigned field personnel have not yet submitted execution proof or marked this task as completed.
-                                    </p>
-                                </CardContent>
-                            </Card>
-                        )}
-                    </div>
-
-                    {/* Right Column: Metadata, Status Timeline & Verification Actions */}
-                    <div className="lg:col-span-5 space-y-6">
-                        
-                        {/* Metadata Card */}
-                        <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
+                    <Card className="h-full shadow-2xs border-slate-200/80 bg-white rounded-3xl">
                             <CardContent className="p-6 sm:p-8 space-y-4">
                                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Mission details</h3>
                                 <dl className="text-xs space-y-3.5 font-medium">
@@ -472,6 +354,10 @@ export default function Show({ mission }: any) {
                                     <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                                         <dt className="text-muted-foreground">Target Deadline</dt>
                                         <dd className="font-bold text-slate-900">{mission.due_date ?? 'Not set'}</dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4 border-b border-slate-100 pb-3">
+                                        <dt className="shrink-0 text-muted-foreground">Physical Location</dt>
+                                        <dd className="text-right font-bold text-slate-900">{mission.location}</dd>
                                     </div>
                                     {mission.merged_duplicates && (
                                         <div className="flex justify-between items-center pt-1">
@@ -579,19 +465,112 @@ export default function Show({ mission }: any) {
                                 </div>
                             </CardContent>
                         </Card>
+                    </div>
 
-                        {/* Operational Status Flow Card */}
-                        <Card className="shadow-2xs border-slate-200/80 bg-white rounded-3xl">
+                    {mission.merged_duplicates && mission.merged_duplicates.length > 0 && (
+                        <Card className="shadow-2xs border-blue-200/80 bg-white rounded-3xl">
                             <CardContent className="p-6 sm:p-8 space-y-5">
-                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Operational Status Flow</h3>
-                                <div className="pt-2">
-                                    <StatusTimeline steps={timeline} />
+                                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2.5 bg-blue-100 text-blue-700 rounded-xl">
+                                            <GitMerge className="h-4 w-4" />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-sm font-black text-slate-900">
+                                                Bundled Citizen Reports ({mission.merged_duplicates.length})
+                                            </h3>
+                                            <p className="text-xs text-slate-500 font-medium">All linked residents will be notified upon verification</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4">
+                                    {mission.merged_duplicates.map((dup: any) => (
+                                        <div key={dup.id} className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-xs font-black text-slate-900">{dup.title}</span>
+                                                <span className="text-[11px] text-slate-400 font-semibold">{dup.submitted_at}</span>
+                                            </div>
+
+                                            <div className="flex items-center gap-3 text-[11px] text-slate-600 font-medium">
+                                                <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-slate-200/60">
+                                                    <User className="h-3 w-3 text-slate-400" />
+                                                    {dup.reporter_name || 'Resident'}
+                                                </span>
+                                                {dup.reporter_mobile && (
+                                                    <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-slate-200/60">
+                                                        <Phone className="h-3 w-3 text-slate-400" />
+                                                        {dup.reporter_mobile}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <p className="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200/80 font-medium">
+                                                "{dup.description}"
+                                            </p>
+
+                                            {dup.images && dup.images.length > 0 && (
+                                                <div className="flex gap-2 overflow-x-auto pt-1">
+                                                    {dup.images.map((img: string, i: number) => (
+                                                        <img key={i} src={img} alt="Resident photo" className="h-16 w-16 rounded-xl object-cover border border-slate-200 shadow-2xs" />
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
                             </CardContent>
                         </Card>
+                    )}
 
-                    </div>
-                </div>
+                {mission.proof_photos && mission.proof_photos.length > 0 ? (
+                    <Card className="overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                        <CardHeader className="border-b border-slate-100 px-6 py-4">
+                            <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Personnel Proof of Work</CardTitle>
+                        </CardHeader>
+                        <CardContent className="grid gap-6 p-6 sm:p-8 lg:grid-cols-2">
+                            <div className="space-y-4">
+                                {mission.proof_notes && (
+                                    <p className="rounded-2xl border border-slate-100 bg-slate-50 p-4 text-xs font-medium text-slate-700">
+                                        <strong>Notes:</strong> {mission.proof_notes}
+                                    </p>
+                                )}
+                                <div className="space-y-1 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-xs text-slate-700">
+                                    <p><strong>Work location:</strong> {mission.proof_work_location || 'Not recorded'}</p>
+                                    <p><strong>Location evidence:</strong> {
+                                        mission.proof_work_location_source === 'onsite_gps' ? 'GPS captured at the work site'
+                                            : mission.proof_work_location_source === 'mission_location' ? 'Assigned mission location selected'
+                                                : mission.proof_work_location_source === 'manual' ? 'Personnel-entered location'
+                                                    : 'Not recorded'
+                                    }</p>
+                                    {mission.proof_location_note && <p><strong>Location note:</strong> {mission.proof_location_note}</p>}
+                                    <p><strong>Proof submitted:</strong> {mission.proof_submitted_at || 'Not recorded'}</p>
+                                </div>
+                                {mission.proof_latitude !== null && mission.proof_latitude !== undefined && (
+                                    <p className="inline-block rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
+                                        <strong>{mission.proof_work_location_source === 'onsite_gps' ? 'Work-site GPS' : 'Previously captured GPS (submission location)'}:</strong> {mission.proof_latitude}, {mission.proof_longitude}
+                                        {mission.proof_location_accuracy_m ? ` (±${Math.round(mission.proof_location_accuracy_m)} m)` : ''}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                {mission.proof_photos.map((url: string, idx: number) => (
+                                    <img key={idx} src={url} alt={`Personnel proof ${idx + 1}`} className="aspect-square w-full rounded-2xl border border-slate-200 object-cover shadow-2xs" />
+                                ))}
+                            </div>
+                        </CardContent>
+                    </Card>
+                ) : (
+                    <Card className="overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                        <CardContent className="space-y-3 p-8 text-center">
+                            <Clock className="mx-auto h-10 w-10 animate-pulse text-amber-500" />
+                            <h3 className="text-sm font-bold text-slate-800">Awaiting Proof of Completion</h3>
+                            <p className="mx-auto max-w-sm text-xs text-muted-foreground">
+                                Assigned field personnel have not yet submitted execution proof or marked this task as completed.
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
 
                 {/* Verification Box at Bottom */}
                 {mission.status === 'completed' && canModify && !mission.review_hold_at && (

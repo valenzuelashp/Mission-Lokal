@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { cn } from '@/Lib/utils';
 
 export type CompactStep = {
@@ -14,33 +14,46 @@ type Props = {
 
 export default function CompactMissionStatus({ steps }: Props) {
     return (
-        <ol className="flex flex-wrap gap-2.5 sm:flex-col sm:gap-2.5">
-            {steps.map((step) => (
+        <ol aria-label="Mission execution progress" className="grid sm:grid-cols-5 sm:gap-2">
+            {steps.map((step, index) => (
                 <li
                     key={step.key}
-                    className={cn(
-                        'flex items-center gap-3 rounded-2xl border px-4 py-2.5 text-xs font-bold transition-all shadow-2xs',
-                        step.state === 'done' && 'border-emerald-200 bg-emerald-50/80 text-emerald-950 font-black',
-                        step.state === 'current' && 'border-blue-300 bg-blue-50 text-blue-950 font-black ring-2 ring-blue-600/20',
-                        step.state === 'upcoming' && 'border-slate-200 bg-white text-slate-400 font-semibold',
-                    )}
+                    aria-current={step.state === 'current' ? 'step' : undefined}
+                    className="relative flex min-h-16 gap-3 pb-3 last:pb-0 sm:min-h-0 sm:flex-col sm:items-center sm:gap-3 sm:pb-0"
                 >
-                    {step.state === 'done' ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : (
-                        <Circle
+                    {index < steps.length - 1 && (
+                        <span
+                            aria-hidden="true"
                             className={cn(
-                                'h-4 w-4 shrink-0',
-                                step.state === 'current' ? 'text-blue-600 fill-blue-600/20' : 'text-slate-300',
+                                'absolute bottom-[-12px] left-[11px] top-8 w-0.5 sm:bottom-auto sm:left-[calc(50%+12px)] sm:right-[calc(-50%+12px)] sm:top-3 sm:h-0.5 sm:w-auto',
+                                step.state === 'done' ? 'bg-emerald-300' : 'bg-slate-200',
                             )}
                         />
                     )}
-                    <span className="truncate">{step.label}</span>
-                    {step.at && (
-                        <span className="ml-auto hidden text-[10px] font-mono font-bold text-slate-500 sm:inline bg-white/60 px-2 py-0.5 rounded-lg border border-slate-200/50">
-                            {step.at}
+                    <span
+                        className={cn(
+                            'relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 bg-white',
+                            step.state === 'done' && 'border-emerald-600 bg-emerald-600 text-white',
+                            step.state === 'current' && 'border-blue-600 ring-4 ring-blue-100',
+                            step.state === 'upcoming' && 'border-slate-300',
+                        )}
+                    >
+                        {step.state === 'done' && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                        {step.state === 'current' && <span className="h-2 w-2 rounded-full bg-blue-600" />}
+                    </span>
+                    <span className="min-w-0 pt-0.5 text-left sm:pt-0 sm:text-center">
+                        <span
+                            className={cn(
+                                'block text-xs font-bold',
+                                step.state === 'done' && 'text-slate-900',
+                                step.state === 'current' && 'text-blue-800',
+                                step.state === 'upcoming' && 'text-slate-400',
+                            )}
+                        >
+                            {step.label}
                         </span>
-                    )}
+                        {step.at && <span className="mt-1 block text-[10px] font-mono font-semibold text-slate-500">{step.at}</span>}
+                    </span>
                 </li>
             ))}
         </ol>

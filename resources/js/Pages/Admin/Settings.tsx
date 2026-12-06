@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Head, useForm, usePage, router } from '@inertiajs/react';
-import { Settings as SettingsIcon, User, ShieldAlert, CheckCircle, Clock, KeyRound, Mail, XCircle } from 'lucide-react';
+import { User, ShieldAlert, CheckCircle, Clock, KeyRound, Mail, XCircle } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { PasswordInput } from '@/Components/ui/password-input';
@@ -97,26 +97,50 @@ export default function Settings({ user, barangay, pendingRequest, pendingCleara
         });
     };
 
+    const activeTabTitle = activeTab === 'profile' ? 'Personal & Barangay Profile' : 'Security Access';
+    const activeTabDescription = activeTab === 'profile'
+        ? `Manage your administrator details and contact information for ${barangay.name}.`
+        : 'Update your password and manage secure access to your administrator account.';
+
     return (
         <AdminLayout title="System Configurations">
-            <Head title="Admin Dashboard Settings" />
+            <Head title={activeTabTitle} />
 
-            <div className="w-full space-y-8 pb-16">
-                
-                {/* Header Title Block */}
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-3 border-b border-slate-200/60">
-                    <div>
-                        <div className="flex items-center gap-2 mb-1">
-                            <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                                <SettingsIcon className="h-3 w-3" /> System Preferences
-                            </span>
-                        </div>
-                        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
-                            <SettingsIcon className="h-7 w-7 text-blue-600" /> Control Settings Panel
+            <div className="w-full space-y-6 pb-12">
+                <div className="flex flex-col gap-4 border-b border-slate-200/60 pb-4 lg:flex-row lg:items-end lg:justify-between">
+                    <div className="min-w-0">
+                        <h1 className="flex items-center gap-2.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                            {activeTab === 'profile'
+                                ? <User className="h-7 w-7 shrink-0 text-blue-600" />
+                                : <ShieldAlert className="h-7 w-7 shrink-0 text-blue-600" />}
+                            <span>{activeTabTitle}</span>
                         </h1>
-                        <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-                            Manage administrative credentials and security policies for <strong>{barangay.name}</strong>.
-                        </p>
+                        <p className="mt-1 text-xs font-medium text-slate-500 sm:text-sm">{activeTabDescription}</p>
+                    </div>
+
+                    <div role="group" aria-label="Settings sections" className="grid w-full grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs lg:w-auto">
+                        <button
+                            type="button"
+                            aria-pressed={activeTab === 'profile'}
+                            onClick={() => setActiveTab('profile')}
+                            className={`inline-flex min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-4 ${
+                                activeTab === 'profile' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                        >
+                            <User className="h-4 w-4 shrink-0" />
+                            <span>Personal &amp; Barangay Profile</span>
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={activeTab === 'security'}
+                            onClick={() => setActiveTab('security')}
+                            className={`inline-flex min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-4 ${
+                                activeTab === 'security' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                        >
+                            <ShieldAlert className="h-4 w-4 shrink-0" />
+                            <span>Security Access</span>
+                        </button>
                     </div>
                 </div>
 
@@ -134,31 +158,7 @@ export default function Settings({ user, barangay, pendingRequest, pendingCleara
                     </div>
                 )}
 
-                <div className="flex flex-col gap-8 md:flex-row items-start">
-                    <Card className="w-full md:w-72 shrink-0 shadow-2xs border-slate-200/80 bg-white rounded-3xl">
-                        <CardContent className="p-3 flex flex-row md:flex-col gap-1.5 overflow-x-auto">
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab('profile')}
-                                className={`flex items-center gap-3 px-5 py-3.5 text-xs font-extrabold rounded-2xl transition-all text-left w-full cursor-pointer ${
-                                    activeTab === 'profile' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                                }`}
-                            >
-                                <User className="h-4 w-4" /> Personal & Barangay Profile
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab('security')}
-                                className={`flex items-center gap-3 px-5 py-3.5 text-xs font-extrabold rounded-2xl transition-all text-left w-full cursor-pointer ${
-                                    activeTab === 'security' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                                }`}
-                            >
-                                <ShieldAlert className="h-4 w-4" /> Security Access
-                            </button>
-                        </CardContent>
-                    </Card>
-
-                    <div className="flex-1 w-full">
+                <div className="w-full">
                         {activeTab === 'profile' ? (
                             <div className="space-y-6">
                                 {pendingRequest && (
@@ -178,7 +178,7 @@ export default function Settings({ user, barangay, pendingRequest, pendingCleara
                                         <CardTitle className="text-base font-extrabold text-slate-900">Administrative Identity Details</CardTitle>
                                     </CardHeader>
                                     <CardContent className="p-6 sm:p-8">
-                                        <form onSubmit={handleProfileSubmit} className="space-y-8 max-w-2xl">
+                                        <form onSubmit={handleProfileSubmit} className="max-w-5xl space-y-8">
                                             
                                             {/* Admin Details */}
                                             <div className="space-y-5">
@@ -301,7 +301,7 @@ export default function Settings({ user, barangay, pendingRequest, pendingCleara
                                 </CardHeader>
                                 <CardContent className="p-6 sm:p-8 space-y-6">
                                     
-                                    <form onSubmit={handleSecuritySubmit} className="space-y-6 max-w-xl">
+                                    <form onSubmit={handleSecuritySubmit} className="max-w-3xl space-y-6">
                                         
                                         {/* OTP BYPASS TOGGLE LOGIC */}
                                         {!useOtpBypass ? (
@@ -374,7 +374,6 @@ export default function Settings({ user, barangay, pendingRequest, pendingCleara
                             </Card>
                         )}
                     </div>
-                </div>
             </div>
         </AdminLayout>
     );

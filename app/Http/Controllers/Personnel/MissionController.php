@@ -110,9 +110,9 @@ class MissionController extends Controller
 
         $counts = [
             'all' => $missions->count(),
-            'active' => $missions->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])->count(),
+            'active' => $missions->whereIn('status', ['assigned', 'acknowledged', 'in_progress', 'completed'])->count(),
             'in_progress' => $missions->where('status', 'in_progress')->count(),
-            'completed' => $missions->whereIn('status', ['completed', 'verified'])->count(),
+            'completed' => $missions->where('status', 'verified')->count(),
             'overdue' => $missions->where('is_overdue', true)->count(),
         ];
 
@@ -263,6 +263,7 @@ class MissionController extends Controller
             'reporter_name' => null,
             'reporter_phone' => null,
             'assigned_at' => $mission->created_at->format('M d, Y h:i A'),
+            'verified_at' => $mission->verified_at?->format('M d, Y h:i A'),
             'images' => $concernImages,
             'proof_submitted' => $proof !== null,
             'can_edit_proof' => $proof !== null

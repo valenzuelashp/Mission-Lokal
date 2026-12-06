@@ -17,7 +17,7 @@ const items = [
 
 const moreItems = [
     { href: '/blotters', label: 'My Concerns', icon: ShieldCheck },
-    { href: '/library', label: 'Resource Library', icon: BookOpen },
+    { href: '/library', label: 'Tambo Library', icon: BookOpen },
     { href: '/documents', label: 'Certificates', icon: ScrollText },
     { href: '/help', label: 'Help', icon: CircleHelp },
     { href: '/profile', label: 'Profile', icon: User },

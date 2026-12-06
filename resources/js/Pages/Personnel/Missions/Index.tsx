@@ -31,8 +31,8 @@ export default function Index({ missions = [] }: Partial<PersonnelMissionsPagePr
     const border = departmentTheme?.theme.border ?? 'border-blue-200';
     const foreground = departmentTheme?.theme.text ?? 'text-blue-800';
     const mine = missions.filter((mission) => mission.is_assigned !== false).length;
-    const activeCount = missions.filter((mission) => ['assigned', 'acknowledged', 'in_progress'].includes(mission.status)).length;
-    const completedCount = missions.filter((mission) => ['completed', 'verified'].includes(mission.status)).length;
+    const activeCount = missions.filter((mission) => ['assigned', 'acknowledged', 'in_progress', 'completed'].includes(mission.status)).length;
+    const completedCount = missions.filter((mission) => mission.status === 'verified').length;
     const counts: Record<FilterKey, number> = {
         all: missions.length,
         mine,
@@ -46,9 +46,9 @@ export default function Index({ missions = [] }: Partial<PersonnelMissionsPagePr
         return missions.filter((m) => {
             const matchesFilter = filter === 'all'
                 || (filter === 'mine' && m.is_assigned !== false)
-                || (filter === 'active' && ['assigned', 'acknowledged', 'in_progress'].includes(m.status))
+                || (filter === 'active' && ['assigned', 'acknowledged', 'in_progress', 'completed'].includes(m.status))
                 || (filter === 'overdue' && Boolean(m.is_overdue) && !['completed', 'verified', 'cancelled'].includes(m.status))
-                || (filter === 'completed' && ['completed', 'verified'].includes(m.status))
+                || (filter === 'completed' && m.status === 'verified')
                 || (filter === 'in_progress' && m.status === 'in_progress');
             if (!matchesFilter) return false;
 
@@ -83,9 +83,9 @@ export default function Index({ missions = [] }: Partial<PersonnelMissionsPagePr
             <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 {[
                     { label: 'Department missions', value: missions.length, icon: ClipboardList, detail: 'All missions for your department', filter: 'all' as FilterKey },
-                    { label: 'Active work', value: activeCount, icon: Activity, detail: 'Assigned or in progress', filter: 'active' as FilterKey },
+                    { label: 'Active work', value: activeCount, icon: Activity, detail: 'Open, in progress, or pending verification', filter: 'active' as FilterKey },
                     { label: 'Assigned to me', value: mine, icon: UserRoundCheck, detail: 'Work assigned to you', filter: 'mine' as FilterKey },
-                    { label: 'Completed', value: completedCount, icon: CheckCircle2, detail: 'Waiting for review or verified', filter: 'completed' as FilterKey },
+                    { label: 'Completed', value: completedCount, icon: CheckCircle2, detail: 'Verified by an administrator', filter: 'completed' as FilterKey },
                 ].map((stat) => (
                     <button
                         key={stat.label}

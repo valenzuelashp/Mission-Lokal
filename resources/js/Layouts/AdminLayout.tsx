@@ -62,8 +62,8 @@ const navSections: NavSection[] = [
         items: [
             { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
             { href: '/admin/calendar', label: 'Calendar', icon: CalendarDays },
-            { href: '/admin/library', label: 'Resource Library', icon: BookOpen },
-            { href: '/admin/documents', label: 'Certificates', icon: ScrollText },
+            { href: '/admin/library', label: 'Tambo Library', icon: BookOpen },
+            { href: '/admin/documents', label: 'Documents', icon: ScrollText },
         ],
     },
     {

@@ -25,7 +25,7 @@ export default function DocumentRequestForm({ template, onCancel }: Props) {
     return (
         <form onSubmit={submit} className="space-y-5">
             <p className={`text-xs font-medium leading-relaxed ${theme.textMuted}`}>
-                Fill in the requested details. Check the Library for information you may need.
+                Fill in the requested details. Check the Tambo Library for information related to each document.
             </p>
             {template.fields.map((field) => (
                 <label key={field.key} className="block space-y-1.5">

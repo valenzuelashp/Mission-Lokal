@@ -14,7 +14,7 @@ const shortcuts = [
     { href: '/announcements', label: 'Announcements', icon: Megaphone },
     { href: '/calendar', label: 'Events', icon: CalendarDays },
     { href: '/blotter/new', label: 'File Blotter Case', icon: FileText },
-    { href: '/library', label: 'Resource Library', icon: BookOpen },
+    { href: '/library', label: 'Tambo Library', icon: BookOpen },
     { href: '/documents', label: 'Certificates', icon: ScrollText },
     { href: '/profile', label: 'Profile', icon: User },
 ];

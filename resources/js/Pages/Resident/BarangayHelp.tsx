@@ -232,7 +232,7 @@ export default function BarangayHelp({ messages: initialMessages = emptyMessages
                         <div className="flex flex-wrap gap-4 text-xs font-bold">
                             {sessionError ? <a href="/login" className="underline underline-offset-2">Sign in again</a> : retryQuestion && <button type="button" disabled={processing} onClick={() => send(retryQuestion, true)} className="underline underline-offset-2">Retry question</button>}
                             <a href="/help" className="underline underline-offset-2">Reload Barangay Help</a>
-                            <Link href="/library" className="underline underline-offset-2">Library</Link>
+                            <Link href="/library" className="underline underline-offset-2">Tambo Library</Link>
                         </div>
                     </div>
                 )}

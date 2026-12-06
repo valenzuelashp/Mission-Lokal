@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertCircle, ArrowLeft, Camera, ChevronRight, CircleAlert, Flag, Phone, Shield } from 'lucide-react';
 import CompactMissionStatus from '@/Components/personnel/CompactMissionStatus';
@@ -5,6 +6,16 @@ import ExternalAgencyReferrals from '@/Components/personnel/ExternalAgencyReferr
 import MissionChecklist from '@/Components/personnel/MissionChecklist';
 import MissionStatusBadge from '@/Components/personnel/MissionStatusBadge';
 import MapView from '@/Components/maps/MapView';
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/Components/ui/alert-dialog';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -26,6 +37,7 @@ const nextStatus: Partial<Record<MissionStatus, { label: string; status: Mission
 
 export default function Show({ mission }: PersonnelMissionPageProps) {
     const { flash } = usePage<PageProps>().props;
+    const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
     const {
         data: turnoverData,
         setData: setTurnoverData,
@@ -72,6 +84,12 @@ export default function Show({ mission }: PersonnelMissionPageProps) {
             label: 'Completed Work',
             state: stepState(['completed', 'verified'].includes(mission.status)),
         },
+        {
+            key: 'verified',
+            label: 'Verified Complete',
+            at: mission.verified_at ?? undefined,
+            state: stepState(mission.status === 'verified', mission.status === 'completed'),
+        },
     ];
 
     const updateStatus = (status: MissionStatus) => {
@@ -80,8 +98,68 @@ export default function Show({ mission }: PersonnelMissionPageProps) {
 
     const submitReviewRequest = (event: React.FormEvent) => {
         event.preventDefault();
-        postReviewRequest(`/personnel/missions/${mission.id}/review-request`, { preserveScroll: true });
+        postReviewRequest(`/personnel/missions/${mission.id}/review-request`, {
+            preserveScroll: true,
+            onSuccess: () => setReviewDialogOpen(false),
+        });
     };
+    const requestReviewButton = isAssigned && !mission.review_request_pending && !['verified', 'cancelled'].includes(mission.status) ? (
+        <AlertDialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
+            <AlertDialogTrigger asChild>
+                <Button
+                    type="button"
+                    variant="destructive"
+                    size="icon"
+                    aria-label="Request admin review"
+                    title="Request admin review"
+                    className="rounded-full bg-rose-600 text-white shadow-md shadow-rose-200 hover:bg-rose-700 hover:shadow-rose-300 focus-visible:ring-rose-300"
+                >
+                    <Flag className="h-4 w-4" />
+                </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="max-w-2xl rounded-3xl border border-slate-200 bg-white p-0">
+                <AlertDialogHeader className="border-b border-slate-100 px-6 py-5 text-left sm:px-8">
+                    <AlertDialogTitle className="flex items-center gap-2 text-sm font-black uppercase tracking-wide text-slate-700">
+                        <Flag className="h-4 w-4" /> Request admin review
+                    </AlertDialogTitle>
+                    <AlertDialogDescription className="text-xs leading-relaxed text-slate-600">
+                        Use this if you cannot verify the concern or have specific evidence it may be false. Do not treat uncertainty alone as proof of deliberate deception. Submitting pauses the mission.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <form onSubmit={submitReviewRequest} className="space-y-3 px-6 py-6 sm:px-8">
+                    <select
+                        aria-label="Review concern"
+                        value={reviewData.kind}
+                        onChange={(event) => setReviewData('kind', event.target.value)}
+                        className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
+                    >
+                        <option value="unverified">Unable to verify or resolve</option>
+                        <option value="suspected_false">Specific evidence of possible fabrication or misleading information</option>
+                    </select>
+                    <textarea
+                        aria-label="Evidence for admin review"
+                        value={reviewData.evidence}
+                        onChange={(event) => setReviewData('evidence', event.target.value)}
+                        minLength={20}
+                        maxLength={2000}
+                        required
+                        rows={4}
+                        placeholder="Describe what you observed and why admin review is needed."
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs leading-relaxed"
+                    />
+                    {reviewErrors.kind && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.kind}</p>}
+                    {reviewErrors.evidence && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.evidence}</p>}
+                    {reviewErrors.review && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.review}</p>}
+                    <AlertDialogFooter className="pt-4">
+                        <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+                        <Button type="submit" disabled={reviewProcessing || !reviewData.evidence.trim()} className="bg-amber-700 font-bold text-white hover:bg-amber-800">
+                            {reviewProcessing ? 'Sending request…' : 'Pause mission and request review'}
+                        </Button>
+                    </AlertDialogFooter>
+                </form>
+            </AlertDialogContent>
+        </AlertDialog>
+    ) : null;
 
     return (
         <PersonnelLayout title={`Mission: ${mission.display_id ?? mission.id}`}>
@@ -113,11 +191,14 @@ export default function Show({ mission }: PersonnelMissionPageProps) {
                         <li aria-current="page" className="font-mono text-slate-900">{mission.display_id ?? mission.id}</li>
                     </ol>
                 </nav>
-                <MissionStatusBadge status={mission.status} />
             </div>
 
-            <div>
-                <h2 className="break-words text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{mission.display_id ?? mission.id} · {mission.title}</h2>
+            <div className="flex items-start justify-between gap-4">
+                <h2 className="min-w-0 flex-1 break-words text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{mission.display_id ?? mission.id} · {mission.title}</h2>
+                <div className="flex shrink-0 items-center gap-2">
+                    <MissionStatusBadge status={mission.status} className="h-10 px-4" />
+                    {requestReviewButton}
+                </div>
             </div>
 
             {isAssigned && (action || needsProof || mission.proof_submitted || (!readonly && mission.status !== 'in_progress')) && (
@@ -214,220 +295,192 @@ export default function Show({ mission }: PersonnelMissionPageProps) {
                 </div>
             )}
 
-            {isAssigned && !mission.review_request_pending && !['verified', 'cancelled'].includes(mission.status) && (
-                <Card className="border-slate-200 bg-white shadow-2xs">
-                    <CardHeader className="py-4">
-                        <CardTitle className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
-                            <Flag className="h-4 w-4" /> Request admin review
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submitReviewRequest} className="space-y-3">
-                            <p className="text-xs leading-relaxed text-slate-600">
-                                Request a review if you cannot confirm the report or have specific evidence it may be false. Uncertainty alone does not prove that a report was deliberately misleading. This request pauses the mission.
-                            </p>
-                            <select
-                                aria-label="Review report"
-                                value={reviewData.kind}
-                                onChange={(event) => setReviewData('kind', event.target.value)}
-                                className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
-                            >
-                                <option value="unverified">Unable to verify or resolve</option>
-                                <option value="suspected_false">Specific evidence of possible fabrication or misleading information</option>
-                            </select>
-                            <textarea
-                                aria-label="Evidence for admin review"
-                                value={reviewData.evidence}
-                                onChange={(event) => setReviewData('evidence', event.target.value)}
-                                minLength={20}
-                                maxLength={2000}
-                                required
-                                rows={4}
-                                placeholder="Describe what you observed and why admin review is needed."
-                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs leading-relaxed"
-                            />
-                            {reviewErrors.kind && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.kind}</p>}
-                            {reviewErrors.evidence && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.evidence}</p>}
-                            {reviewErrors.review && <p role="alert" className="text-xs font-semibold text-red-700">{reviewErrors.review}</p>}
-                            <Button type="submit" disabled={reviewProcessing || !reviewData.evidence.trim()} className="w-full bg-amber-700 font-bold text-white hover:bg-amber-800">
-                                {reviewProcessing ? 'Sending request…' : 'Pause work and request review'}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-            )}
-
             {isAssigned && mission.review_request_pending && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs font-semibold text-amber-900">
                     Your review request is pending. Work will stay paused until an admin responds.
                 </div>
             )}
 
-            <div className="grid gap-6 xl:grid-cols-12 items-start w-full">
-                <div className="min-w-0 space-y-6 xl:col-span-7">
-                    <Card className="border-slate-200/80 shadow-2xs bg-white rounded-3xl overflow-hidden">
-                        <CardContent className="p-6 sm:p-8 space-y-6">
-                            <div>
-                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">Work details</h3>
-                                <p className="text-sm leading-relaxed text-slate-800 font-medium">{mission.brief}</p>
-                            </div>
+            <section aria-label="Execution timeline">
+                <Card className="overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                    <CardHeader className="border-b border-slate-100 px-6 py-4">
+                        <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Execution Timeline</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-6">
+                        <CompactMissionStatus steps={timeline} />
+                    </CardContent>
+                </Card>
+            </section>
 
-                            {mission.images && mission.images.length > 0 && (
-                                <div className="space-y-2">
-                                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Resident Attached Photos</h3>
-                                    <div className="flex gap-3 overflow-x-auto pb-1">
-                                        {mission.images.map((url: string, idx: number) => (
-                                            <img 
-                                                key={idx} 
-                                                src={url} 
-                                                alt="Resident Upload" 
-                                                className="h-28 w-28 shrink-0 rounded-2xl border border-slate-200 object-cover shadow-2xs"
-                                            />
-                                        ))}
-                                    </div>
+            <div className="grid items-stretch gap-6 xl:grid-cols-2">
+                <Card className="flex h-full flex-col overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                    <CardHeader className="border-b border-slate-100 px-6 py-4">
+                        <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Mission Operational Brief</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex-1 space-y-6 p-6 sm:p-8">
+                        <p className="text-sm font-medium leading-relaxed text-slate-800">{mission.brief}</p>
+
+                        {mission.images && mission.images.length > 0 && (
+                            <div className="space-y-2">
+                                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">Resident Attached Photos</h3>
+                                <div className="flex gap-3 overflow-x-auto pb-1">
+                                    {mission.images.map((url: string, idx: number) => (
+                                        <img
+                                            key={idx}
+                                            src={url}
+                                            alt="Resident Upload"
+                                            className="h-28 w-28 shrink-0 rounded-2xl border border-slate-200 object-cover shadow-2xs"
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        <dl className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-xs break-words">
+                            <div className="col-span-2">
+                                <span className="block font-bold uppercase tracking-wider text-slate-400">Target Deadline</span>
+                                <span className="text-sm font-black text-slate-900">{mission.due_date}</span>
+                            </div>
+                            <div className="col-span-2">
+                                <span className="block font-bold uppercase tracking-wider text-slate-400">Physical Location</span>
+                                <span className="truncate text-sm font-black text-slate-900">{mission.location}</span>
+                            </div>
+                            {mission.reporter_phone && (
+                                <div className="col-span-2 pt-2">
+                                    <a href={`tel:${mission.reporter_phone}`} className="inline-flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-2.5 font-bold text-blue-700 shadow-2xs hover:underline">
+                                        <Phone className="h-4 w-4 shrink-0" />
+                                        Call Reporter Directly: {mission.reporter_phone}
+                                    </a>
                                 </div>
                             )}
+                        </dl>
+                    </CardContent>
+                </Card>
 
-                            <dl className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100 text-xs break-words">
-                                <div className="col-span-2">
-                                    <span className="text-slate-400 font-bold uppercase tracking-wider block">Target Deadline</span>
-                                    <span className="font-black text-slate-900 text-sm">{mission.due_date}</span>
-                                </div>
-                                <div className="col-span-2">
-                                    <span className="text-slate-400 font-bold uppercase tracking-wider block">Physical Location</span>
-                                    <span className="font-black text-slate-900 text-sm truncate">{mission.location}</span>
-                                </div>
-                                {mission.reporter_phone && (
-                                    <div className="col-span-2 pt-2">
-                                        <a href={`tel:${mission.reporter_phone}`} className="inline-flex items-center gap-2 font-bold text-blue-700 hover:underline bg-blue-50 px-4 py-2.5 rounded-2xl border border-blue-100 shadow-2xs">
-                                            <Phone className="h-4 w-4 shrink-0" />
-                                            Call Reporter Directly: {mission.reporter_phone}
-                                        </a>
-                                    </div>
-                                )}
-                            </dl>
-                        </CardContent>
-                    </Card>
+                <Card className="flex h-full flex-col overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                    <CardHeader className="border-b border-slate-100 px-4 py-4 sm:px-6">
+                        <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Field Checklist Steps</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex-1 p-4 sm:p-6">
+                        <MissionChecklist
+                            missionId={mission.id}
+                            items={checklist}
+                            status={mission.status}
+                            assignmentAcknowledged={assignmentAcknowledged}
+                            readonly={readonly || !isAssigned}
+                            basePath="personnel"
+                            canAddPolicyStep={
+                                isAssigned
+                                && !readonly
+                                && !mission.review_hold_at
+                                && !mission.proof_submitted
+                                && ['assigned', 'acknowledged', 'in_progress'].includes(mission.status)
+                            }
+                        />
+                    </CardContent>
+                </Card>
+            </div>
 
-                    {mission.proof_submitted && (
-                        <Card className="border-emerald-200 bg-emerald-50/60 shadow-2xs rounded-3xl overflow-hidden">
-                            <CardContent className="p-6 sm:p-8 space-y-4">
-                                <h3 className="text-xs font-black uppercase tracking-wider text-emerald-950">Submitted Proof of Work</h3>
-                                {mission.proof_submitted_at && <p className="text-[11px] text-emerald-800">Submitted {mission.proof_submitted_at}</p>}
-                                {mission.proof_work_location && <p className="text-xs text-emerald-900"><strong>Work location:</strong> {mission.proof_work_location}</p>}
-                                {mission.proof_location_note && <p className="text-xs text-emerald-900"><strong>Location details:</strong> {mission.proof_location_note}</p>}
-                                <p className="text-xs text-emerald-900 leading-relaxed font-medium">{mission.proof_notes}</p>
-                                
-                                {mission.proof_photos && mission.proof_photos.length > 0 && (
-                                    <div className="flex gap-3 overflow-x-auto pt-2">
-                                        {mission.proof_photos.map((url: string, idx: number) => (
-                                            <img 
-                                                key={idx}
-                                                src={url}
-                                                alt="Proof"
-                                                className="h-24 w-24 shrink-0 rounded-2xl border border-emerald-200 object-cover shadow-2xs"
-                                            />
+            <Card className="overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-2xs">
+                <CardHeader className="border-b border-slate-100 px-6 py-4">
+                    <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Site Location Map</CardTitle>
+                </CardHeader>
+                <CardContent className="p-4">
+                    <MapView
+                        center={[mission.lat, mission.lng]}
+                        pins={[{ id: mission.id, lat: mission.lat, lng: mission.lng, title: mission.title, severity: 'medium' }]}
+                        className="h-64 overflow-hidden rounded-2xl border border-slate-200"
+                    />
+                </CardContent>
+            </Card>
+
+            {mission.proof_submitted && (
+                <Card className="overflow-hidden rounded-3xl border-emerald-200 bg-emerald-50/60 shadow-2xs">
+                    <CardContent className="space-y-4 p-6 sm:p-8">
+                        <h3 className="text-xs font-black uppercase tracking-wider text-emerald-950">Submitted Proof of Work</h3>
+                        {mission.proof_submitted_at && <p className="text-[11px] text-emerald-800">Submitted {mission.proof_submitted_at}</p>}
+                        {mission.proof_work_location && <p className="text-xs text-emerald-900"><strong>Work location:</strong> {mission.proof_work_location}</p>}
+                        {mission.proof_location_note && <p className="text-xs text-emerald-900"><strong>Location details:</strong> {mission.proof_location_note}</p>}
+                        <p className="text-xs font-medium leading-relaxed text-emerald-900">{mission.proof_notes}</p>
+
+                        {mission.proof_photos && mission.proof_photos.length > 0 && (
+                            <div className="flex gap-3 overflow-x-auto pt-2">
+                                {mission.proof_photos.map((url: string, idx: number) => (
+                                    <img
+                                        key={idx}
+                                        src={url}
+                                        alt="Proof"
+                                        className="h-24 w-24 shrink-0 rounded-2xl border border-emerald-200 object-cover shadow-2xs"
+                                    />
+                                ))}
+                            </div>
+                        )}
+                        {mission.proof_edit_history && mission.proof_edit_history.length > 0 && (
+                            <div className="space-y-3 rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
+                                <h4 className="text-xs font-black text-violet-950">Personnel report corrections</h4>
+                                {mission.proof_edit_history.map((edit, editIndex) => (
+                                    <div key={`${edit.edited_at}-${editIndex}`} className="space-y-2 border-t border-violet-200 pt-3 first:border-t-0 first:pt-0">
+                                        <p className="text-[11px] font-bold text-violet-950">{edit.edited_by} · {edit.edited_at}</p>
+                                        {Object.keys(edit.new_values ?? {}).map((field) => (
+                                            <p key={field} className="break-words text-[11px] leading-relaxed text-slate-700">
+                                                <strong>{field.replaceAll('_', ' ')}:</strong>{' '}
+                                                {edit.previous_values?.[field] ?? '—'} <span aria-hidden="true">→</span> {edit.new_values[field] ?? '—'}
+                                            </p>
                                         ))}
                                     </div>
+                                ))}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
+
+            {isAssigned && mission.can_turnover && !readonly && (
+                <Card className="overflow-hidden rounded-3xl border-sky-200 bg-sky-50/60 shadow-2xs">
+                    <CardHeader className="border-b border-sky-100 px-6 py-4">
+                        <CardTitle className="text-xs font-black uppercase tracking-wider text-sky-900">Shift turnover</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3 p-6">
+                        <p className="text-xs leading-relaxed text-slate-700">
+                            Hand this mission to a Peace &amp; Order Tanod on the next shift ({mission.next_shift_label}).
+                        </p>
+                        {!mission.turnover_on_duty ? (
+                            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                Check in during your assigned shift before handing over this mission.
+                            </p>
+                        ) : mission.turnover_candidates?.length ? (
+                            <>
+                                <select
+                                    aria-label="Next-shift Tanod"
+                                    value={turnoverData.personnel_id}
+                                    onChange={(event) => setTurnoverData('personnel_id', event.target.value)}
+                                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800"
+                                >
+                                    <option value="">Select a Tanod</option>
+                                    {mission.turnover_candidates.map((candidate) => (
+                                        <option key={candidate.id} value={candidate.id}>{candidate.name}</option>
+                                    ))}
+                                </select>
+                                {turnoverErrors.personnel_id && (
+                                    <p role="alert" className="text-xs font-semibold text-red-600">{turnoverErrors.personnel_id}</p>
                                 )}
-                            </CardContent>
-                        </Card>
-                    )}
-
-                    <Card className="border-slate-200/80 shadow-2xs bg-white rounded-3xl overflow-hidden">
-                        <CardHeader className="py-4 px-6 border-b border-slate-100">
-                            <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Site Location Map</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-4">
-                            <MapView
-                                center={[mission.lat, mission.lng]}
-                                pins={[{ id: mission.id, lat: mission.lat, lng: mission.lng, title: mission.title, severity: 'medium' }]}
-                                className="h-64 rounded-2xl overflow-hidden border border-slate-200"
-                            />
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="min-w-0 space-y-6 xl:col-span-5">
-                    <Card className="border-slate-200/80 shadow-2xs bg-white rounded-3xl overflow-hidden">
-                        <CardHeader className="py-4 px-6 border-b border-slate-100">
-                            <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Execution Timeline</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-6">
-                            <CompactMissionStatus steps={timeline} />
-                        </CardContent>
-                    </Card>
-
-                    <Card className="border-slate-200/80 shadow-2xs bg-white rounded-3xl overflow-hidden">
-                        <CardHeader className="py-4 px-4 sm:px-6 border-b border-slate-100">
-                            <CardTitle className="text-xs font-black uppercase tracking-wider text-slate-400">Field Checklist Steps</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-4 sm:p-6">
-                            <MissionChecklist
-                                missionId={mission.id}
-                                items={checklist}
-                                status={mission.status}
-                                assignmentAcknowledged={assignmentAcknowledged}
-                                readonly={readonly || !isAssigned}
-                                basePath="personnel"
-                                canAddPolicyStep={
-                                    isAssigned
-                                    && !readonly
-                                    && !mission.review_hold_at
-                                    && !mission.proof_submitted
-                                    && ['assigned', 'acknowledged', 'in_progress'].includes(mission.status)
-                                }
-                            />
-                        </CardContent>
-                    </Card>
-                    {isAssigned && mission.can_turnover && !readonly && (
-                        <Card className="border-sky-200 bg-sky-50/60 shadow-2xs rounded-3xl overflow-hidden">
-                            <CardHeader className="py-4 px-6 border-b border-sky-100">
-                                <CardTitle className="text-xs font-black uppercase tracking-wider text-sky-900">Shift turnover</CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-3 p-6">
-                                <p className="text-xs leading-relaxed text-slate-700">
-                                    Pass this mission to a checked-in Peace &amp; Order Tanod on the next shift ({mission.next_shift_label}).
-                                </p>
-                                {!mission.turnover_on_duty ? (
-                                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                                        Check in during your assigned shift before handing over this mission.
-                                    </p>
-                                ) : mission.turnover_candidates?.length ? (
-                                    <>
-                                        <select
-                                            aria-label="Next-shift Tanod"
-                                            value={turnoverData.personnel_id}
-                                            onChange={(event) => setTurnoverData('personnel_id', event.target.value)}
-                                            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800"
-                                        >
-                                            <option value="">Select a Tanod</option>
-                                            {mission.turnover_candidates.map((candidate) => (
-                                                <option key={candidate.id} value={candidate.id}>{candidate.name}</option>
-                                            ))}
-                                        </select>
-                                        {turnoverErrors.personnel_id && (
-                                            <p role="alert" className="text-xs font-semibold text-red-600">{turnoverErrors.personnel_id}</p>
-                                        )}
-                                        <Button
-                                            type="button"
-                                            disabled={!turnoverData.personnel_id || turnoverProcessing}
-                                            onClick={() => postTurnover(`/personnel/missions/${mission.id}/turnover`, { preserveScroll: true })}
-                                            className="w-full rounded-xl bg-sky-700 font-bold text-white hover:bg-sky-800"
-                                        >
-                                            {turnoverProcessing ? 'Handing over mission...' : 'Hand over mission'}
-                                        </Button>
-                                    </>
-                                ) : (
-                                    <p className="rounded-xl border border-sky-100 bg-white px-3 py-2 text-xs text-slate-600">
-                                        No checked-in Tanods from the next shift are available right now.
-                                    </p>
-                                )}
-                            </CardContent>
-                        </Card>
-                    )}
-                </div>
-            </div>
+                                <Button
+                                    type="button"
+                                    disabled={!turnoverData.personnel_id || turnoverProcessing}
+                                    onClick={() => postTurnover(`/personnel/missions/${mission.id}/turnover`, { preserveScroll: true })}
+                                    className="w-full rounded-xl bg-sky-700 font-bold text-white hover:bg-sky-800"
+                                >
+                                    {turnoverProcessing ? 'Turning over mission...' : 'Turn over mission'}
+                                </Button>
+                            </>
+                        ) : (
+                            <p className="rounded-xl border border-sky-100 bg-white px-3 py-2 text-xs text-slate-600">
+                                No active Tanods are assigned to the next shift yet.
+                            </p>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
 
         </PersonnelLayout>
     );

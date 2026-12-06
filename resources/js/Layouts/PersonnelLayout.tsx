@@ -101,7 +101,7 @@ export default function PersonnelLayout({ children, title = 'Mission-Lokal Perso
                 type="button"
                 onClick={() => setCollapsed(!collapsed)}
                 aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                className={cn("absolute -right-3.5 top-7 hidden h-7 w-7 items-center justify-center rounded-full text-white shadow-md lg:flex z-30 cursor-pointer transition-transform hover:scale-105", accent, accentHover)}
+                className={cn("absolute -right-3.5 top-[6.5rem] -translate-y-1/2 hidden h-7 w-7 items-center justify-center rounded-full text-white shadow-md lg:flex z-30 cursor-pointer transition-transform hover:scale-105", accent, accentHover)}
             >
                 {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
             </button>

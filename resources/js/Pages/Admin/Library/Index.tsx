@@ -60,8 +60,8 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
     };
 
     return (
-        <AdminLayout title="Resource Library">
-        <Head title="Resource Library" />
+        <AdminLayout title="Tambo Library">
+            <Head title="Tambo Library" />
 
             <div className="w-full space-y-8 pb-16">
                 
@@ -74,7 +74,7 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
                             </span>
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
-                            <BookOpen className="h-7 w-7 text-blue-600" /> Manage resource library
+                            <BookOpen className="h-7 w-7 text-blue-600" /> Tambo Library Registry
                         </h1>
                         <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
                             Add guides, shelter locations, and contact numbers for residents.
@@ -114,7 +114,7 @@ export default function Index({ items = [] }: { items: ItemProp[] }) {
                     <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <Input
                         className="pl-10 bg-white text-xs h-11 border-slate-200 focus:bg-white transition-colors rounded-xl shadow-none focus-visible:ring-1 focus-visible:ring-blue-500"
-                        placeholder="Search library items..."
+                        placeholder="Search Tambo Library by title or classification..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />

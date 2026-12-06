@@ -194,8 +194,8 @@ class BarangayHelpAnswer
                 ? 'Maaaring mag-iba ang processing time ayon sa serbisyo at review. Kung nagsumite ka sa Mission-Lokal, tingnan ang Your Requests sa Documents para sa update; kumpirmahin ang timeline sa barangay.'
                 : 'Processing time depends on the service and its review. If you applied through Mission-Lokal, check Your Requests under Documents for updates and confirm the timeline with the barangay.',
             default => $filipino
-                ? 'Sabihin kung anong serbisyo, dokumento, o community concern ang kailangan mo. Tingnan din ang Resource Library para sa published contacts at gabay, at kumpirmahin sa barangay ang lokal na requirements.'
-                : 'Tell me which service, document, or community concern you need help with. You can also check the Resource Library for published contacts and guidance, and confirm local requirements with the barangay.',
+                ? 'Sabihin kung anong serbisyo, dokumento, o community concern ang kailangan mo. Tingnan din ang Tambo Library para sa published contacts at gabay, at kumpirmahin sa barangay ang lokal na requirements.'
+                : 'Tell me which service, document, or community concern you need help with. You can also check the Tambo Library for published contacts and guidance, and confirm local requirements with the barangay.',
         };
 
         return $this->reply($limitation."\n\n".$guidance, 'general');

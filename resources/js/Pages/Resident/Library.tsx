@@ -36,7 +36,7 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
                 <CardContent className="p-6 space-y-3">
                     <h3 className={`text-xs font-black uppercase tracking-wider ${theme.textMain}`}>Available offline</h3>
                     <p className={`text-xs ${theme.textMuted} font-medium leading-relaxed`}>
-                        Opened library items are saved on this device when you are online, so you can read them during internet outages.
+                        Tambo Library content is cached on this device when online, so you can access it during network outages.
                     </p>
                 </CardContent>
             </Card>
@@ -59,7 +59,7 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
 
     return (
         <ResidentLayout wide>
-            <Head title="Resource Library" />
+            <Head title="Tambo Library" />
 
             <ResidentSocialShell right={rightAside}>
                 <div className="w-full space-y-6">
@@ -69,7 +69,7 @@ export default function Library({ manuals = [], contacts = [], faqs = [] }: Libr
                                 <BookOpen className="h-7 w-7" />
                             </div>
                             <div className="min-w-0">
-                                <h1 className={`text-2xl sm:text-3xl font-black tracking-tight ${theme.textMain}`}>Resource Library</h1>
+                                <h1 className={`text-2xl sm:text-3xl font-black tracking-tight ${theme.textMain}`}>Tambo Library</h1>
                                 <p className={`text-xs sm:text-sm font-medium ${theme.textMuted} mt-1 leading-relaxed`}>
                                 Find safety guides, emergency contacts, and answers to common barangay questions.
                                 </p>

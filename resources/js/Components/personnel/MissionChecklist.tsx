@@ -65,23 +65,27 @@ export default function MissionChecklist({
     };
 
     return (
-        <div className="min-w-0 space-y-3">
+        <div className="flex h-full min-w-0 flex-col gap-3">
+            <div role="note" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <p>These checklist steps are prescriptive guidance. Use your professional judgment based on conditions in the field and follow applicable safety protocols.</p>
+            </div>
             {prerequisiteNotice && (
                 <div role="alert" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
                     <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
                     {prerequisiteNotice}
                 </div>
             )}
-            <ul aria-label="Work checklist steps" className="space-y-3">
+            <ul aria-label="Field checklist steps" className="flex flex-1 flex-col gap-3">
                 {items.map((item) => (
-                    <li key={item.id}>
+                    <li key={item.id} className="flex flex-1">
                         <button
                             type="button"
                             aria-pressed={item.done}
                             disabled={readonly}
                             onClick={() => toggle(item.id)}
                             className={cn(
-                                'flex min-w-0 w-full items-start gap-3 rounded-2xl border p-3 text-left text-xs font-black transition-all shadow-2xs cursor-pointer sm:p-4',
+                                'flex h-full min-w-0 w-full items-center gap-3 rounded-2xl border p-3 text-left text-xs font-black transition-all shadow-2xs cursor-pointer sm:p-4',
                                 item.done
                                     ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950 shadow-none'
                                     : 'border-slate-200/80 bg-white hover:border-blue-400 hover:bg-slate-50 text-slate-900',

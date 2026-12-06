@@ -191,6 +191,25 @@ class PersonnelMissionMapTest extends TestCase
             ->assertJsonPath('props.missions.0.lng', 120.993381);
     }
 
+    public function test_completed_missions_remain_active_until_admin_verifies_them(): void
+    {
+        DB::table('missions')->where('id', $this->missionId)->update(['status' => 'completed']);
+
+        $this->actingAs($this->personnelUser)
+            ->get('/personnel/missions', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.counts.active', 1)
+            ->assertJsonPath('props.counts.completed', 0);
+
+        DB::table('missions')->where('id', $this->missionId)->update(['status' => 'verified']);
+
+        $this->actingAs($this->personnelUser)
+            ->get('/personnel/missions', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.counts.active', 0)
+            ->assertJsonPath('props.counts.completed', 1);
+    }
+
     public function test_report_details_return_the_reports_latitude_and_longitude_in_map_order(): void
     {
         $this->actingAs($this->personnelUser)

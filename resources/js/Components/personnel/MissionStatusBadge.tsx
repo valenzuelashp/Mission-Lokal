@@ -6,8 +6,8 @@ const statusLabel: Record<MissionStatus, string> = {
     assigned: 'Assigned',
     acknowledged: 'Acknowledged',
     in_progress: 'In Progress',
-    completed: 'Proof submitted',
-    verified: 'Verified',
+    completed: 'Completed Work',
+    verified: 'Verified Complete',
     cancelled: 'Cancelled',
 };
 
@@ -22,8 +22,9 @@ const statusStyle: Record<MissionStatus, string> = {
 
 type Props = {
     status: MissionStatus;
+    className?: string;
 };
 
-export default function MissionStatusBadge({ status }: Props) {
-    return <Badge className={cn("text-xs capitalize font-bold px-3 py-1 shadow-2xs rounded-xl", statusStyle[status])}>{statusLabel[status]}</Badge>;
+export default function MissionStatusBadge({ status, className }: Props) {
+    return <Badge className={cn("text-xs capitalize font-bold px-3 py-1 shadow-2xs rounded-xl", statusStyle[status], className)}>{statusLabel[status]}</Badge>;
 }

@@ -227,7 +227,7 @@ Department portal demos (all use password `password`):
 
 ## Barangay Knowledge Assistant
 
-The assistant prioritizes active Resource Library entries and enabled document forms for the signed-in resident's barangay. Official facts appear as source excerpts; general guidance is labeled separately. Questions without matching records can still receive useful guidance or a clarification question.
+The assistant prioritizes active Tambo Library entries and enabled document forms for the signed-in resident's barangay. Official facts appear as source excerpts; general guidance is labeled separately. Questions without matching records can still receive useful guidance or a clarification question.
 
 Manage public knowledge through the existing admin library and document tools. Publish actual office schedules, service requirements, and current contact details there; the assistant does not invent missing local information. Document form fields are distinguished from supporting-document requirements.
 

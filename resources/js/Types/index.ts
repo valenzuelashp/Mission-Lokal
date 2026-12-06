@@ -478,6 +478,7 @@ export interface PersonnelMission {
     reporter_name?: string | null;
     reporter_phone?: string | null;
     assigned_at: string;
+    verified_at?: string | null;
     proof_notes?: string | null;
     proof_photos?: string[];
     proof_submitted?: boolean;
@@ -485,6 +486,12 @@ export interface PersonnelMission {
     proof_work_location?: string | null;
     proof_location_note?: string | null;
     proof_submitted_at?: string | null;
+    proof_edit_history?: {
+        edited_at: string;
+        edited_by: string;
+        previous_values?: Record<string, string | number | null>;
+        new_values: Record<string, string | number | null>;
+    }[];
     is_assigned?: boolean;
     can_turnover?: boolean;
     turnover_on_duty?: boolean;

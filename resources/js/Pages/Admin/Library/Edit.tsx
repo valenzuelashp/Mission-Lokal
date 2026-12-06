@@ -34,7 +34,7 @@ export default function Edit({ item }: { item: ItemProp }) {
     };
 
     return (
-        <AdminLayout title="Edit Resource Library Item">
+        <AdminLayout title="Edit Tambo Library Asset">
             <Head title={`Edit: ${item.title}`} />
 
             <div className="w-full space-y-8 pb-16">
@@ -43,7 +43,7 @@ export default function Edit({ item }: { item: ItemProp }) {
                 <div className="flex items-center justify-between border-b border-slate-200/60 pb-4">
                     <Button variant="outline" size="sm" className="h-9 px-3 text-xs font-bold text-slate-700 bg-slate-50 border-slate-200 hover:bg-slate-100 transition-all rounded-xl" asChild>
                         <Link href="/admin/library" className="flex items-center gap-2">
-                            <ArrowLeft className="h-4 w-4 text-slate-500" /> Back to Resource Library
+                            <ArrowLeft className="h-4 w-4 text-slate-500" /> Back to Tambo Library
                         </Link>
                     </Button>
                 </div>
@@ -53,7 +53,7 @@ export default function Edit({ item }: { item: ItemProp }) {
                     <div>
                         <div className="flex items-center gap-2 mb-1">
                             <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                                <Sparkles className="h-3 w-3" /> Resource Library
+                                <Sparkles className="h-3 w-3" /> Tambo Library
                             </span>
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
