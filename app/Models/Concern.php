@@ -20,7 +20,7 @@ class Concern extends Model
 
     private const SENSITIVE_PUBLICATION_PATTERNS = [
         '%@%', '%09_________%', '%+639_________%',
-        '%violence%', '%violent%', '%abuse%', '%assault%', '%molest%', '%rape%',
+        '%violence%', '%violent%', '%abus%', '%assault%', '%molest%', '%rape%',
         '%harass%', '%stalk%', '%threat%', '%blackmail%', '%coerc%',
         '%self-harm%', '%self harm%', '%suicid%',
         '%government id%', '%national id%', '%passport%', '%driver license%', "%driver's license%",
@@ -131,6 +131,25 @@ class Concern extends Model
         return $this->belongsTo(ConcernCategory::class, 'category_id');
     }
 
+    public function originalCategory(): BelongsTo
+    {
+        return $this->belongsTo(ConcernCategory::class, 'original_category_id');
+    }
+
+    /** Routing history for the original reporter; callers must check ownership. */
+    public function categoryRoutingStatus(): array
+    {
+        $rerouted = $this->original_category_id !== null
+            && $this->category_id !== null
+            && (int) $this->original_category_id !== (int) $this->category_id;
+
+        return [
+            'category_rerouted' => $rerouted,
+            'original_category' => $this->originalCategory?->name,
+            'category_realignment_reason' => $rerouted ? $this->category_realignment_reason : null,
+        ];
+    }
+
     public function subcategory(): BelongsTo
     {
         return $this->belongsTo(ConcernSubcategory::class, 'subcategory_id');
@@ -198,10 +217,24 @@ class Concern extends Model
 
     public static function isVawcReport(?string $categoryKey, string $title = '', string $description = ''): bool
     {
-        return strtolower((string) $categoryKey) === 'vawc' || preg_match(
-            '/\b(vawc|violence\s+against\s+women|domestic\s+(?:violence|dispute|conflict|abuse)|family\s+violence|spousal\s+abuse|sexual\s+(?:abuse|violence|assault)|child\s+abuse|abuse(?:d|s|ing|ive)?|assault(?:ed|ing)?|molest(?:ed|ation|ing)?|rape(?:d)?|ra\s*9262|pang[-\s]?aabuso|inaabuso|binubugbog|bugbog|sinaktan|pananakit)\b/i',
-            $title.' '.$description
-        ) === 1;
+        $text = $title.' '.$description;
+        if (strtolower((string) $categoryKey) === 'vawc' || preg_match(
+            '/\b(vawc|violence\s+against\s+women|domestic\s+(?:violence|dispute|conflict|abuse)|family\s+violence|spousal\s+abuse|sexual\s+(?:abuse|violence|assault)|child\s+abuse|abuse(?:d|s)?|abus(?:ing|ive)|assault(?:ed|ing)?|molest(?:ed|ation|ing)?|rape(?:d)?|ra\s*9262|pang[-\s]?aabuso|inaabuso|binubugbog|bugbog|sinaktan|sinasaktan|pinapalo|sinasampal|sinusuntok|ginagahasa|hinahalay|pananakit)\b/iu',
+            $text
+        ) === 1) {
+            return true;
+        }
+
+        // Recognize described family violence even when no abuse label is used.
+        foreach (preg_split('/[.!?\n]+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $sentence) {
+            if (preg_match('/\b(father|dad|mother|mom|parent|husband|wife|partner|boyfriend|girlfriend|tatay|nanay|asawa)\b/iu', $sentence)
+                && preg_match('/\b(girl|boy|child|children|daughter|son|woman|wife|baby|me|her|him|bata|anak)\b/iu', $sentence)
+                && preg_match('/\b(beat(?:s|en|ing)?|hit(?:s|ting)?|hurt(?:s|ing)?|punch(?:es|ed|ing)?|kick(?:s|ed|ing)?|slap(?:s|ped|ping)?)\b/iu', $sentence)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function aiSuggestedSubcategory(): ?ConcernSubcategory

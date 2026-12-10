@@ -121,6 +121,9 @@ export interface PublicConcern {
     id: string;
     title: string;
     category: string;
+    category_rerouted?: boolean;
+    original_category?: string | null;
+    category_realignment_reason?: string | null;
     severity: Severity;
     status: ConcernStatus;
     images?: string[];

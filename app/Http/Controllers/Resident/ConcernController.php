@@ -13,8 +13,8 @@ use App\Models\Concern;
 use App\Models\ConcernCategory;
 use App\Models\ConcernStatusHistory;
 use App\Models\ConcernSubcategory;
-use App\Models\ConcernWithdrawalRequest;
 use App\Models\ConcernVote;
+use App\Models\ConcernWithdrawalRequest;
 use App\Models\MissionResolutionPost;
 use App\Models\Notification;
 use App\Services\Concerns\FileUploadService;
@@ -26,7 +26,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -69,6 +68,7 @@ class ConcernController extends Controller
             ->with([
                 'reporter.residentProfile.badges',
                 'category',
+                'originalCategory',
                 'media',
                 'subcategory',
                 'mission',
@@ -136,6 +136,7 @@ class ConcernController extends Controller
                     'id' => (string) $item->id,
                     'title' => $item->title,
                     'category' => $this->categoryName($item),
+                    ...($isOwner ? $item->categoryRoutingStatus() : []),
                     'severity' => $item->severity ?? 'medium',
                     'status' => $statusStr,
                     'upvotes' => (int) $item->upvotes_count,
@@ -515,7 +516,7 @@ class ConcernController extends Controller
         $user = $request->user();
         $concern->denyUnlessVisibleToResident($user);
 
-        $concern->load('reporter.residentProfile.badges', 'category', 'currentAiAnalysis');
+        $concern->load('reporter.residentProfile.badges', 'category', 'originalCategory', 'currentAiAnalysis');
         $withdrawalRequest = $concern->withdrawalRequests()->first();
         $reporterName = trim(($concern->reporter?->first_name ?? '').' '.($concern->reporter?->last_name ?? ''));
         $reporterBadge = $concern->reporter?->residentProfile?->badges?->last();
@@ -603,7 +604,11 @@ class ConcernController extends Controller
                 'id' => (string) $concern->id,
                 'title' => $concern->title,
                 'category' => $this->categoryName($concern),
-                'category_realignment_reason' => $concern->reporter_id === $user->id ? $concern->category_realignment_reason : null,
+                ...($isConcernOwner ? $concern->categoryRoutingStatus() : [
+                    'category_rerouted' => false,
+                    'original_category' => null,
+                    'category_realignment_reason' => null,
+                ]),
                 'scope_reason' => $concern->reporter_id === $user->id ? $concern->scope_reason : null,
                 'can_edit' => $concern->reporter_id === $user->id
                     && $concern->archived_at === null

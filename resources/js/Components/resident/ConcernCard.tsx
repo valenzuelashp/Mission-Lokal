@@ -5,6 +5,7 @@ import ConcernPhotoGallery from '@/Components/resident/ConcernPhotoGallery';
 import WithdrawalRequestDialog from '@/Components/resident/WithdrawalRequestDialog';
 import UserAvatar from '@/Components/shared/UserAvatar';
 import ConcernVoteButtons from '@/Components/resident/ConcernVoteButtons';
+import ConcernCategoryRoutingNotice from '@/Components/resident/ConcernCategoryRoutingNotice';
 import { Badge } from '@/Components/ui/badge';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
 import type { PublicConcern, Severity } from '@/Types';
@@ -169,6 +170,12 @@ export default function ConcernCard({ concern }: Props) {
                     </div>
                 </div>
             </div>
+
+            {concern.is_owner && concern.category_rerouted && (
+                <div className="px-5 pb-5 sm:px-8">
+                    <ConcernCategoryRoutingNotice concern={concern} compact />
+                </div>
+            )}
 
             {mapOpen && hasMap && (
                 <div

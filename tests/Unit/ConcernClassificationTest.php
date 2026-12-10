@@ -43,4 +43,27 @@ class ConcernClassificationTest extends TestCase
             $this->assertSame($expected, $classifier->category($text, '')?->value);
         }
     }
+
+    public function test_incident_description_takes_priority_over_a_conflicting_title(): void
+    {
+        $classifier = new ConcernClassification;
+        foreach ([
+            ['Public disturbance', 'A girl is being abused by her father at home.', 'VAWC'],
+            ['Noise complaint', 'Her father is abusing a young girl in their home.', 'VAWC'],
+            ['Public disturbance', 'A girl was beaten by her father yesterday.', 'VAWC'],
+            ['Noise complaint', 'My husband hit me last night and I need help.', 'VAWC'],
+            ['Maingay sa kapitbahay', 'Sinasaktan ng tatay ang anak niyang babae.', 'VAWC'],
+            ['Road damage', 'Garbage has been left beside the street for a week.', 'WASTE'],
+            ['Stray dogs', 'The clogged canal overflows after rain.', 'DRAINAGE'],
+            ['Flooding', 'The streetlight has been broken for several days.', 'INFRA'],
+            ['Garbage complaint', 'Vehicles are blocking the road with illegal parking.', 'TRAFFIC'],
+            ['Road damage', 'Loud videoke continues past midnight.', 'NOISE'],
+        ] as [$title, $description, $expected]) {
+            $this->assertSame($expected, $classifier->category($title, $description)?->value, $description);
+        }
+
+        $this->assertSame(ConcernCategoryCode::Infrastructure, $classifier->category('Broken streetlight', 'Please inspect this issue.'));
+        $this->assertNull($classifier->category('Community concern', 'Please help us with this issue.'));
+        $this->assertSame(ConcernCategoryCode::Infrastructure, $classifier->category('Light repair', 'A father is repairing the streetlight while his daughter watches.'));
+    }
 }

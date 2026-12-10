@@ -27,13 +27,20 @@ class ConcernClassification
 
     public function category(string $title, string $description): ?ConcernCategoryCode
     {
-        $text = mb_strtolower($title.' '.$description);
         if (Concern::isVawcReport(null, $title, $description)) {
             return ConcernCategoryCode::Vawc;
         }
+
+        // A generic or mislabelled title must not outweigh the incident description.
+        return $this->routineCategory($description) ?? $this->routineCategory($title);
+    }
+
+    private function routineCategory(string $text): ?ConcernCategoryCode
+    {
+        $text = mb_strtolower($text);
         foreach ([
             'PROPERTY' => '/\b(barangay[- ]owned|barangay hall|barangay (?:park|building|equipment)|barangay property|covered court|bulwagang barangay)\b/u',
-            'DRAINAGE' => '/\b(flood(?:ing|ed)?|baha|bumabaha|pagbaha|drain(?:age)?|canal|kanal|manhole|imburnal)\b/u',
+            'DRAINAGE' => '/\b(flood(?:ing|ed)?|baha|bumabaha|pagbaha|drain(?:age)?|canal|kanal|manhole|imburnal|standing water|water (?:is )?(?:pool(?:s|ing)|accumulat(?:es|ing)|overflow(?:s|ing)))\b/u',
             'ANIMALS' => '/\b(stray|dog|dogs|cat|cats|animal|animals|aso|pusa|kagat|nakagat)\b/u',
             'TRAFFIC' => '/\b(parking|traffic|stalled vehicle|reckless driv\w*|road obstruction|blocked road|nakaparada|trapiko)\b/u',
             'WASTE' => '/\b(garbage|dumping|waste|trash|rubbish|basura|sanitation)\b/u',

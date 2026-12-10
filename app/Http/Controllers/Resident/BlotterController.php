@@ -34,6 +34,7 @@ class BlotterController extends Controller
 
         $concerns = Concern::query()
             ->where('reporter_id', $userId)
+            ->with(['category', 'originalCategory'])
             ->withCount([
                 'clarifications as pending_clarifications_count' => fn ($query) => $query->whereNull('answered_at'),
             ])
@@ -42,6 +43,8 @@ class BlotterController extends Controller
             ->map(fn (Concern $concern) => [
                 'id' => (string) $concern->id,
                 'title' => $concern->title,
+                'category' => $concern->category?->name ?? 'Other Concerns',
+                ...$concern->categoryRoutingStatus(),
                 'status' => $concern->status->value ?? $concern->status,
                 'created_at' => $concern->created_at?->format('M d, Y') ?? 'Recently',
                 'has_pending_clarification' => $concern->isAwaitingStaffDecision()
@@ -87,7 +90,7 @@ class BlotterController extends Controller
         // --- NEW: BLOCK MINORS FROM FILING BLOTTERS ---
         if ($user->isMinor()) {
             return back()->withErrors([
-                'type' => 'Minors are restricted from filing standalone blotter complaints. Please ask your parent or guardian to file this on your behalf.'
+                'type' => 'Minors are restricted from filing standalone blotter complaints. Please ask your parent or guardian to file this on your behalf.',
             ]);
         }
 
@@ -114,8 +117,8 @@ class BlotterController extends Controller
             'incident_at' => $validated['incident_at'],
             'incident_address' => $validated['incident_address'],
             'relief_sought' => $validated['relief_sought'],
-            'witnesses' => $request->input('witnesses', []), 
-            'status' => 'pending_approval', 
+            'witnesses' => $request->input('witnesses', []),
+            'status' => 'pending_approval',
         ]);
 
         return redirect()->route('blotters.index')->with('success', 'Formal blotter submitted. You will receive a ticket number once reviewed by the admin desk.');

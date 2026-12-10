@@ -217,6 +217,7 @@ class ConcernClarificationTest extends TestCase
     {
         Schema::dropIfExists('concern_reanalyses');
         foreach (['concern_clarifications', 'notifications', 'concern_duplicate_links', 'personnel', 'missions',
+            'announcements', 'announcement_volunteers', 'mission_resolution_posts',
             'concern_status_history', 'concern_media', 'concern_votes', 'concern_ai_analysis', 'blotters', 'resident_report_appeals',
             'mission_proof',
             'concern_subcategories', 'concern_categories', 'resident_badges', 'resident_profiles', 'audit_logs',
@@ -401,6 +402,126 @@ class ConcernClarificationTest extends TestCase
         $this->actingAs($this->resident)->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])
             ->assertOk()->assertJsonPath('props.concern.has_pending_clarification', true)
             ->assertJsonPath('props.concern.can_reply_to_clarification', true);
+    }
+
+    public function test_reporter_sees_private_category_rerouting_in_tracking_cards_and_details(): void
+    {
+        DB::table('concern_categories')->insert([
+            ['id' => 8, 'code' => 'NOISE', 'name' => 'Public Disturbance'],
+            ['id' => 9, 'code' => 'VAWC', 'name' => 'Domestic abuse and family safety'],
+        ]);
+        $this->concern->update([
+            'original_category_id' => 8, 'category_id' => 9,
+            'category_realignment_reason' => 'The incident details describe abuse of a child.',
+        ]);
+
+        $this->actingAs($this->resident)->get('/blotters', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concerns.0.category_rerouted', true)
+            ->assertJsonPath('props.concerns.0.original_category', 'Public Disturbance')
+            ->assertJsonPath('props.concerns.0.category', 'Domestic abuse and family safety')
+            ->assertJsonPath('props.concerns.0.category_realignment_reason', 'The incident details describe abuse of a child.');
+
+        $this->actingAs($this->resident)->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concern.category_rerouted', true)
+            ->assertJsonPath('props.concern.original_category', 'Public Disturbance')
+            ->assertJsonPath('props.concern.category', 'Domestic abuse and family safety')
+            ->assertJsonPath('props.concern.visibility', 'private');
+
+        $otherResident = $this->actor('resident');
+        $this->actingAs($otherResident)->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])->assertForbidden();
+        $this->actingAs($otherResident)->get('/blotters', ['X-Inertia' => 'true'])
+            ->assertOk()->assertJsonCount(0, 'props.concerns');
+    }
+
+    public function test_category_routing_history_is_hidden_from_other_residents_of_a_public_report(): void
+    {
+        DB::table('concern_categories')->insert([
+            ['id' => 1, 'code' => 'INFRA', 'name' => 'Road and utility problems'],
+            ['id' => 2, 'code' => 'DRAINAGE', 'name' => 'Flooding and blocked drains'],
+        ]);
+        $this->concern->update([
+            'original_category_id' => 1, 'category_id' => 2,
+            'category_realignment_reason' => 'The description reports a blocked canal.',
+        ]);
+
+        $this->actingAs($this->actor('resident'))->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concern.category', 'Flooding and blocked drains')
+            ->assertJsonPath('props.concern.category_rerouted', false)
+            ->assertJsonPath('props.concern.original_category', null)
+            ->assertJsonPath('props.concern.category_realignment_reason', null)
+            ->assertDontSee('The description reports a blocked canal.');
+    }
+
+    public function test_feed_cards_expose_rerouting_only_to_the_reporter_and_keep_vawc_private(): void
+    {
+        Schema::create('announcements', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('barangay_id');
+            $table->boolean('is_published')->default(false);
+            $table->timestamp('published_at')->nullable();
+        });
+        Schema::create('announcement_volunteers', function (Blueprint $table) {
+            $table->uuid('announcement_id');
+            $table->uuid('user_id');
+        });
+        Schema::create('mission_resolution_posts', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('mission_id');
+            $table->boolean('is_published')->default(false);
+            $table->timestamp('published_at')->nullable();
+        });
+        DB::table('concern_categories')->insert([
+            ['id' => 1, 'code' => 'INFRA', 'name' => 'Road and utility problems'],
+            ['id' => 2, 'code' => 'DRAINAGE', 'name' => 'Flooding and blocked drains'],
+            ['id' => 9, 'code' => 'VAWC', 'name' => 'Domestic abuse and family safety'],
+        ]);
+        $this->concern->update([
+            'original_category_id' => 1, 'category_id' => 2,
+            'category_realignment_reason' => 'The description reports a blocked canal.',
+        ]);
+        $this->actingAs($this->resident)->get('/feed', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concerns.data.0.category_rerouted', true)
+            ->assertJsonPath('props.concerns.data.0.original_category', 'Road and utility problems')
+            ->assertJsonPath('props.concerns.data.0.category', 'Flooding and blocked drains');
+
+        $otherResident = $this->actor('resident');
+        $this->actingAs($otherResident)->get('/feed', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concerns.data.0.category', 'Flooding and blocked drains')
+            ->assertJsonMissingPath('props.concerns.data.0.category_rerouted')
+            ->assertJsonMissingPath('props.concerns.data.0.original_category')
+            ->assertDontSee('The description reports a blocked canal.');
+
+        $this->concern->update(['category_id' => 9]);
+        $this->actingAs($this->resident)->get('/feed', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concerns.data.0.category_rerouted', true)
+            ->assertJsonPath('props.concerns.data.0.category', 'Domestic abuse and family safety')
+            ->assertJsonPath('props.concerns.data.0.visibility', 'private');
+        $this->actingAs($otherResident)->get('/feed', ['X-Inertia' => 'true'])
+            ->assertOk()->assertJsonCount(0, 'props.concerns.data');
+    }
+
+    public function test_unchanged_categories_do_not_show_a_rerouting_notice_even_with_a_stale_reason(): void
+    {
+        DB::table('concern_categories')->insert(['id' => 1, 'code' => 'DRAINAGE', 'name' => 'Flooding and blocked drains']);
+        $this->concern->update([
+            'category_id' => 1, 'original_category_id' => 1,
+            'category_realignment_reason' => 'An old assessment reason.',
+        ]);
+
+        $this->actingAs($this->resident)->get('/blotters', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concerns.0.category_rerouted', false)
+            ->assertJsonPath('props.concerns.0.category_realignment_reason', null);
+        $this->actingAs($this->resident)->get("/concerns/{$this->concern->id}", ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.concern.category_rerouted', false)
+            ->assertJsonPath('props.concern.category_realignment_reason', null);
     }
 
     public function test_my_records_lists_only_the_residents_concerns_and_marks_pending_questions(): void

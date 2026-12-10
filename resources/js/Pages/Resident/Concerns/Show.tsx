@@ -7,6 +7,7 @@ import ConcernPhotoGallery from '@/Components/resident/ConcernPhotoGallery';
 import UserAvatar from '@/Components/shared/UserAvatar';
 import ConcernVoteButtons from '@/Components/resident/ConcernVoteButtons';
 import ConcernClarifications from '@/Components/resident/ConcernClarifications';
+import ConcernCategoryRoutingNotice from '@/Components/resident/ConcernCategoryRoutingNotice';
 import StatusTimeline from '@/Components/resident/StatusTimeline';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -41,7 +42,7 @@ const reportStatusLabel: Record<ConcernStatus, string> = {
 };
 
 type Props = ConcernShowPageProps & {
-    concern: ConcernShowPageProps['concern'] & { reporter_name?: string; reporter_photo_url?: string | null; category_realignment_reason?: string | null; scope_reason?: string | null; can_edit?: boolean };
+    concern: ConcernShowPageProps['concern'] & { scope_reason?: string | null };
 };
 
 export default function Show({ concern }: Props) {
@@ -64,7 +65,6 @@ export default function Show({ concern }: Props) {
                     {concern.withdrawal_requires_review ? 'Ask to remove report' : 'Archive report'}
                 </Button>
             )}
-            {concern.category_realignment_reason && <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950"><strong>Category updated to {concern.category}. </strong>{concern.category_realignment_reason}</div>}
             {concern.scope_reason && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">{concern.scope_reason}</div>}
             <Card className={`overflow-hidden rounded-3xl shadow-2xs ${theme.cardBorder} ${theme.cardBg}`}>
                 <CardContent className="space-y-4 p-5">
@@ -219,6 +219,7 @@ export default function Show({ concern }: Props) {
                                     </span>
                                 </div>
                                 <h1 className={`break-words text-2xl font-black leading-tight tracking-tight sm:text-3xl ${theme.textMain}`}>{concern.title}</h1>
+                                <ConcernCategoryRoutingNotice concern={concern} />
                                 <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] font-semibold ${theme.textMuted}`}>
                                     <span className="inline-flex items-center gap-2"><Calendar className="h-3.5 w-3.5" />Sent {concern.created_at}</span>
                                     <span className="inline-flex min-w-0 items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{concern.location_label}</span></span>

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ConcernSchema;
 use Tests\TestCase;
 
@@ -165,8 +166,8 @@ class ProcessConcernWithAiTest extends TestCase
 
         $concern = Concern::create([
             'category_id' => 1,
-            'title' => 'Blocked drainage',
-            'description' => 'Water is pooling on the street.',
+            'title' => 'Broken streetlight',
+            'description' => 'The streetlight has been broken for several days.',
         ]);
 
         (new ProcessConcernWithAi($concern))->handle();
@@ -565,6 +566,154 @@ class ProcessConcernWithAiTest extends TestCase
         $fresh->update(['visibility' => 'public']);
         $this->assertSame('private', $fresh->fresh()->visibility);
         $this->assertNotContains($fresh->id, Concern::query()->publiclyDiscoverable()->pluck('id')->all());
+    }
+
+    #[DataProvider('mislabelledAbuseReports')]
+    public function test_abuse_details_override_public_disturbance_and_route_privately_without_external_ai(string $description, bool $hasApiKey): void
+    {
+        config(['services.gemini.key' => $hasApiKey ? 'test-key' : null]);
+        Http::fake();
+        DB::table('concern_categories')->insert([
+            ['id' => 8, 'code' => 'NOISE', 'name' => 'Public Disturbance', 'is_active' => true],
+            ['id' => 9, 'code' => 'VAWC', 'name' => 'Domestic abuse and family safety', 'is_active' => true],
+        ]);
+        $concern = Concern::create([
+            'category_id' => 8, 'title' => 'Public disturbance', 'description' => $description, 'visibility' => 'public',
+        ]);
+        $this->assertSame('private', $concern->visibility);
+
+        (new ProcessConcernWithAi($concern))->handle();
+
+        $fresh = $concern->fresh();
+        $this->assertSame(9, $fresh->category_id);
+        $this->assertSame(8, $fresh->original_category_id);
+        $this->assertTrue($fresh->is_vawc);
+        $this->assertSame('private', $fresh->visibility);
+        $this->assertSame('peace_order', $fresh->routed_department);
+        $this->assertSame(['vaw_desk', 'lupon'], $fresh->routed_roles);
+        $this->assertNotEmpty($fresh->category_realignment_reason);
+        $this->assertSame(9, $fresh->currentAiAnalysis->suggested_category_id);
+        $this->assertSame('safeguarding', $fresh->currentAiAnalysis->raw_model_output['response_plan']['source']);
+        $this->assertNotContains($fresh->id, Concern::query()->publiclyDiscoverable()->pluck('id')->all());
+        Http::assertNothingSent();
+    }
+
+    public static function mislabelledAbuseReports(): array
+    {
+        $cases = [];
+        foreach ([
+            'A girl is being abused by her father at home.',
+            'Her father is abusing a little girl in their home.',
+            'A young girl was beaten by her father yesterday.',
+            'My husband hit me last night and I need help.',
+            'Yung tatay sinasaktan ang anak niyang babae sa bahay.',
+            'Pinapalo ng tatay ang kanyang anak na babae.',
+        ] as $description) {
+            foreach ([true, false] as $hasApiKey) {
+                $cases[$description.($hasApiKey ? ' with AI configured' : ' without AI configured')] = [$description, $hasApiKey];
+            }
+        }
+
+        return $cases;
+    }
+
+    public function test_description_overrides_ai_that_repeats_the_selected_category_and_clears_its_subcategory(): void
+    {
+        $this->fakeAnalysis(['suggested_category_code' => 'INFRA', 'suggested_subcategory_code' => 'WIRES']);
+        DB::table('concern_categories')->insert(['id' => 9, 'code' => 'WASTE', 'name' => 'Garbage and illegal dumping', 'is_active' => true]);
+        DB::table('concern_subcategories')->insert(['id' => 2, 'category_id' => 1, 'code' => 'WIRES', 'name' => 'Exposed wires', 'is_active' => true]);
+        $concern = Concern::create([
+            'category_id' => 1, 'subcategory_id' => 2, 'title' => 'Road problem',
+            'description' => 'Garbage has been left beside the street for a week.',
+        ]);
+
+        (new ProcessConcernWithAi($concern))->handle();
+
+        $fresh = $concern->fresh();
+        $this->assertSame(9, $fresh->category_id);
+        $this->assertSame(1, $fresh->original_category_id);
+        $this->assertNull($fresh->subcategory_id);
+        $this->assertSame('environmental', $fresh->routed_department);
+        $this->assertSame(['sanitation'], $fresh->routed_roles);
+        $this->assertSame('WASTE', $fresh->currentAiAnalysis->raw_model_output['suggested_category_code']);
+        $this->assertNull($fresh->currentAiAnalysis->raw_model_output['suggested_subcategory_code']);
+        $this->assertNotEmpty($fresh->category_realignment_reason);
+        Http::assertSent(function ($request) {
+            $prompt = $request->data()['contents'][0]['parts'][0]['text'];
+
+            return str_contains($prompt, 'Content-First Classification')
+                && str_contains($prompt, 'Garbage has been left beside the street for a week.')
+                && ! str_contains($prompt, 'Resident selected category:');
+        });
+    }
+
+    public function test_unavailable_content_category_is_held_for_review_instead_of_routing_to_the_selection(): void
+    {
+        $this->fakeAnalysis();
+        $concern = Concern::create(['category_id' => 1, 'title' => 'Road problem', 'description' => 'Garbage has been left beside the street for a week.']);
+
+        (new ProcessConcernWithAi($concern))->handle();
+
+        $fresh = $concern->fresh();
+        $this->assertSame('needs_review', $fresh->scope_status);
+        $this->assertSame(ConcernStatus::UnderReview, $fresh->status);
+        $this->assertNull($fresh->routed_department);
+        $this->assertSame([], $fresh->routed_roles);
+        $this->assertNull($fresh->currentAiAnalysis->suggested_category_id);
+    }
+
+    public function test_repeated_rerouting_preserves_the_original_category_and_clears_a_stale_notice_on_return(): void
+    {
+        $this->fakeAnalysis(['suggested_category_code' => 'WASTE', 'category_realignment_reason' => '']);
+        DB::table('concern_categories')->insert([
+            ['id' => 8, 'code' => 'DRAINAGE', 'name' => 'Flooding and blocked drains', 'is_active' => true],
+            ['id' => 9, 'code' => 'WASTE', 'name' => 'Garbage and illegal dumping', 'is_active' => true],
+        ]);
+        $concern = Concern::create(['category_id' => 1, 'title' => 'Community issue', 'description' => 'Garbage has been left beside the street for a week.']);
+        (new ProcessConcernWithAi($concern))->handle();
+        $this->assertSame(1, $concern->fresh()->original_category_id);
+        $this->assertNotEmpty($concern->fresh()->category_realignment_reason);
+
+        config(['services.gemini.key' => null]);
+        $this->fakeAnalysis(['suggested_category_code' => 'DRAINAGE']);
+        $concern->refresh()->update(['description' => 'The clogged canal overflows after rain.']);
+        (new ProcessConcernWithAi($concern))->handle();
+        $this->assertSame(8, $concern->fresh()->category_id);
+        $this->assertSame(1, $concern->fresh()->original_category_id);
+        $this->assertTrue($concern->fresh()->categoryRoutingStatus()['category_rerouted']);
+
+        $this->fakeAnalysis(['suggested_category_code' => 'INFRA']);
+        $concern->refresh()->update(['description' => 'The streetlight has been broken for several days.']);
+        (new ProcessConcernWithAi($concern))->handle();
+        $fresh = $concern->fresh();
+        $this->assertSame(1, $fresh->category_id);
+        $this->assertSame(1, $fresh->original_category_id);
+        $this->assertNull($fresh->category_realignment_reason);
+        $this->assertFalse($fresh->categoryRoutingStatus()['category_rerouted']);
+        $this->assertSame(3, $fresh->aiAnalyses()->count());
+        $this->assertSame(1, $fresh->aiAnalyses()->where('is_current', true)->count());
+    }
+
+    public function test_wrong_vawc_selection_does_not_override_a_clear_routine_description(): void
+    {
+        config(['services.gemini.key' => null]);
+        Http::fake();
+        DB::table('concern_categories')->insert([
+            ['id' => 8, 'code' => 'VAWC', 'name' => 'Domestic abuse and family safety', 'is_active' => true],
+            ['id' => 9, 'code' => 'DRAINAGE', 'name' => 'Flooding and blocked drains', 'is_active' => true],
+        ]);
+        $concern = Concern::create(['category_id' => 8, 'title' => 'Please help', 'description' => 'The clogged canal overflows after rain.']);
+
+        (new ProcessConcernWithAi($concern))->handle();
+
+        $fresh = $concern->fresh();
+        $this->assertSame(9, $fresh->category_id);
+        $this->assertFalse($fresh->is_vawc);
+        $this->assertSame(['public_works'], $fresh->routed_roles);
+        $this->assertSame('private', $fresh->visibility);
+        $this->assertFalse($fresh->currentAiAnalysis->raw_model_output['confidential_vawc_context']);
+        $this->assertNotSame('safeguarding', $fresh->currentAiAnalysis->raw_model_output['response_plan']['source']);
+        Http::assertNothingSent();
     }
 
     public function test_active_emergencies_are_referred_for_staff_review_without_dispatch_instructions_or_routing(): void

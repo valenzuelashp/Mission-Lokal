@@ -6,7 +6,9 @@ import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
 import ResidentLayout from '@/Layouts/ResidentLayout';
 import PageHeader from '@/Components/shared/PageHeader';
+import ConcernCategoryRoutingNotice from '@/Components/resident/ConcernCategoryRoutingNotice';
 import { useResidentTheme } from '@/Layouts/ResidentLayout';
+import type { PublicConcern } from '@/Types';
 
 declare function route(name: string, parameters?: any, absolute?: boolean): string;
 
@@ -19,9 +21,7 @@ type ResidentBlotter = {
     created_at: string;
 };
 
-type ResidentConcern = {
-    id: string;
-    title: string;
+type ResidentConcern = Pick<PublicConcern, 'id' | 'title' | 'category' | 'category_rerouted' | 'original_category' | 'category_realignment_reason'> & {
     status: string;
     created_at: string;
     has_pending_clarification: boolean;
@@ -114,12 +114,13 @@ export default function Index({ blotters, concerns = [] }: { blotters: ResidentB
                         concerns.map((concern) => (
                             <Card key={concern.id} className={`shadow-2xs ${theme.cardBorder} ${theme.cardBg} ${theme.cardHoverBorder} rounded-3xl transition-all hover:shadow-md`}>
                                 <CardContent className="p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                                    <div className="space-y-2">
+                                    <div className="min-w-0 space-y-2">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <h3 className={`text-base font-black ${theme.textMain}`}>{concern.title}</h3>
                                             <Badge variant="outline" className="capitalize">{concern.status.replaceAll('_', ' ')}</Badge>
                                         </div>
                                         <p className={`text-xs ${theme.textMuted} font-medium`}>Posted {concern.created_at}</p>
+                                        <ConcernCategoryRoutingNotice concern={concern} compact />
                                         {concern.has_pending_clarification && (
                                             <p className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">
                                                 <AlertCircle className="h-4 w-4 shrink-0" />
