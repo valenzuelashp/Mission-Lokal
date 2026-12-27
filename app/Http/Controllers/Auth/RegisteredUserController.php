@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RegisterResidentRequest;
 use App\Services\LocalIdentifier;
+use App\Services\GovernmentIdStorage;
 use App\Models\ResidentRegistration;
 use App\Models\User;
 use App\Models\Notification;
@@ -16,8 +17,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Storage;
 
 class RegisteredUserController extends Controller
 {
@@ -103,14 +102,25 @@ class RegisteredUserController extends Controller
             ->first();
 
         $barangayId =$barangay?->id;
+        if (! $barangay) {
+            $errors = [
+                'province' => 'Please select a supported province.',
+                'city' => 'Please select a supported city.',
+                'barangay_name' => 'Please select an active barangay.',
+            ];
+            if ($request->expectsJson()) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                    response()->json(['message' => 'The given data was invalid.', 'errors' => $errors], 422)
+                );
+            }
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                ...$errors,
+            ]);
+        }
 
         $file =$request->file('government_id');
-        $extension =$file->getClientOriginalExtension();
-        $cleanName = time() . '_' . Str::random(10) . '.' . $extension . '.enc';
-        $idPath = 'government_ids/' .$cleanName;
-
-        $encryptedContent = Crypt::encrypt(file_get_contents($file->getRealPath() ?:$file->getPathname()));
-        Storage::disk('local')->put($idPath, $encryptedContent);$registration = ResidentRegistration::create([
+        $idPath = app(GovernmentIdStorage::class)->storeEncrypted($file);
+        $registration = ResidentRegistration::create([
             'barangay_id' => $barangayId,
             'first_name' => $request->first_name,
             'middle_name' => $request->middle_name,
@@ -126,6 +136,8 @@ class RegisteredUserController extends Controller
             'government_id_path' => $idPath,
             'parent_name' => $isMinor ? $request->parent_name : null,
             'parent_contact' => $isMinor ? $request->parent_contact : null,
+            'consent_given_at' => now(),
+            'guardian_consent_attested_at' => $isMinor ? now() : null,
         ]);
 
         $accountId = $barangay ? LocalIdentifier::next($barangay, LocalIdentifier::RES) : 'RES-' . strtoupper(Str::random(6));

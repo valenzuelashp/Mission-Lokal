@@ -8,12 +8,26 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 
 class RegisterResidentRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function failedValidation(ValidatorContract $validator): void
+    {
+        if ($this->expectsJson()) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => $validator->errors(),
+            ], 422));
+        }
+
+        parent::failedValidation($validator);
     }
 
     protected function prepareForValidation(): void
@@ -46,6 +60,7 @@ class RegisterResidentRequest extends FormRequest
             'mobile' => ['required', 'string', 'regex:/^09[0-9]{9}$/'],
             'parent_name' => [Rule::excludeIf(! $isMinor), 'required', 'string', 'max:255'],
             'parent_contact' => [Rule::excludeIf(! $isMinor), 'required', 'string', 'regex:/^09[0-9]{9}$/'],
+            'guardian_consent' => $isMinor ? ['accepted'] : ['nullable'],
         ];
 
         if (! $this->routeIs('register.identity')) {
@@ -71,6 +86,7 @@ class RegisterResidentRequest extends FormRequest
             'parent_name.required' => 'The parent or guardian name is required for minors (under 18 years old).',
             'parent_contact.required' => 'The parent or guardian contact number is required for minors (under 18 years old).',
             'parent_contact.regex' => 'Guardian phone number must start with 09 and be exactly 11 digits long.',
+            'guardian_consent.accepted' => 'A parent or guardian must attest consent for a minor account.',
             'province.exists' => 'Please select a supported province.',
             'city.exists' => 'Please select a city in the selected province.',
             'barangay_name.exists' => 'Please select an active barangay in the selected city and province.',

@@ -40,6 +40,8 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
     const rawMissions = (props.missions ?? []) as AdminMission[];
     const personnel = props.personnel ?? [];
     const archivedView = Boolean(props.archived_view);
+    const initialFilters = (props as any).filters ?? {};
+    const pagination = (props as any).pagination as { current_page: number; last_page: number; per_page: number; total: number } | undefined;
     const { auth } = usePage<PageProps & { auth: { user: any } }>().props;
     const canModify = auth.user?.can_modify_system ?? true;
 
@@ -62,13 +64,15 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
     const queryParams = new URLSearchParams(url.split('?')[1] ?? '');
     const requestedFilter = queryParams.get('filter');
     const filter: FilterKey = tabs.some(tab => tab.key === requestedFilter) ? requestedFilter as FilterKey : 'all';
+    const [sort, setSort] = useState(initialFilters.sort ?? 'priority');
     const setFilter = (key: FilterKey) => {
         if (key === 'all') queryParams.delete('filter');
         else queryParams.set('filter', key);
+        queryParams.delete('page');
         const query = queryParams.toString();
         router.replace({ url: `/admin/missions${query ? `?${query}` : ''}`, preserveState: true, preserveScroll: true });
     };
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(initialFilters.search ?? '');
     const [selectedMission, setSelectedMission] = useState<AdminMission | null>(null);
     const [personnelRoleFilter, setPersonnelRoleFilter] = useState('all');
     const [personnelSearch, setPersonnelSearch] = useState('');
@@ -82,40 +86,32 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
         due_date: '',
     });
 
-    const filtered = useMemo(() => {
-        return missions.filter((row: AdminMission) => {
-            let matchesFilter = true;
-            const isOverdueAlert = Boolean(row.is_overdue || row.is_escalated);
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const params = new URLSearchParams(url.split('?')[1] ?? '');
+            if (search) params.set('search', search);
+            else params.delete('search');
+            params.delete('page');
+            router.replace({ url: `/admin/missions${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+        }, 350);
+        return () => window.clearTimeout(timer);
+    }, [search]);
 
-            if (filter === 'assigned') {
-                matchesFilter = row.status === 'assigned' || row.status === 'acknowledged';
-            } else if (filter === 'in_progress') {
-                matchesFilter = row.status === 'in_progress';
-            } else if (filter === 'completed') {
-                matchesFilter = row.status === 'completed';
-            } else if (filter === 'verified') {
-                matchesFilter = row.status === 'verified';
-            } else if (filter === 'overdue') {
-                matchesFilter = isOverdueAlert && row.status !== 'verified';
-            } else if (filter === 'past_due') {
-                matchesFilter = Boolean(row.is_past_due);
-            } else if (filter === 'merged') {
-                matchesFilter = Boolean(row.has_merged_duplicates || (row.merged_duplicates_count && row.merged_duplicates_count > 0));
-            }
+    const setServerSort = (next: string) => {
+        setSort(next);
+        const params = new URLSearchParams(url.split('?')[1] ?? '');
+        if (next !== 'priority') params.set('sort', next);
+        else params.delete('sort');
+        params.delete('page');
+        router.replace({ url: `/admin/missions${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
 
-            const q = search.toLowerCase();
-            const matchesSearch =
-                !q ||
-                row.id.toLowerCase().includes(q) ||
-                (row.display_id?.toLowerCase().includes(q) ?? false) ||
-                row.concern_title.toLowerCase().includes(q) ||
-                row.location.toLowerCase().includes(q) ||
-                (row.assignee?.toLowerCase().includes(q) ?? false) ||
-                (q === 'merged' && Boolean(row.has_merged_duplicates));
-
-            return matchesFilter && matchesSearch;
-        });
-    }, [missions, filter, search]);
+    const visitPage = (page: number) => {
+        const params = new URLSearchParams(url.split('?')[1] ?? '');
+        if (page > 1) params.set('page', String(page));
+        else params.delete('page');
+        router.replace({ url: `/admin/missions${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
 
     const openAssignModal = (mission: AdminMission) => {
         if (!canModify) return;
@@ -268,20 +264,41 @@ export default function Index(props: Partial<AdminMissionQueuePageProps & { pers
                             {search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"><X className="h-4 w-4" /></button>}
                         </div>
                         {(filter !== 'all' || search) && <Button type="button" variant="outline" className="h-11 shrink-0 rounded-xl border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 shadow-none hover:bg-slate-100" onClick={clearFilters}>Clear filters</Button>}
+                        <label className="text-xs font-bold text-slate-600">
+                            Sort
+                            <select
+                                value={sort}
+                                onChange={(event) => setServerSort(event.target.value)}
+                                className="ml-2 h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                            >
+                                <option value="priority">Priority</option>
+                                <option value="newest">Newest</option>
+                                <option value="due_date">Due date</option>
+                            </select>
+                        </label>
                     </div>
                 </div>}
 
                 <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6" aria-label="Mission results">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
-                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{missions.length}</strong> {archivedView ? 'archived missions' : 'missions'}</span>
+                        <span>Showing <strong className="text-slate-900">{missions.length}</strong> on page {pagination?.current_page ?? 1} of <strong className="text-slate-900">{pagination?.total ?? missions.length}</strong> {archivedView ? 'archived missions' : 'missions'}</span>
                         <span className="text-[11px] font-normal normal-case text-slate-400">{filter === 'all' ? 'Assigned work' : tabs.find(tab => tab.key === filter)?.label}</span>
                     </div>
                     <MissionQueueTable
-                        missions={filtered}
+                        missions={missions}
                         onOpenAssign={canModify ? openAssignModal : undefined}
                         filtersActive={filter !== 'all' || Boolean(search)}
                         onClearFilters={clearFilters}
                     />
+                    {pagination && pagination.last_page > 1 && (
+                        <nav className="flex flex-wrap items-center justify-between gap-3 pt-2" aria-label="Mission pages">
+                            <span className="text-xs font-bold text-slate-500">Page {pagination.current_page} of {pagination.last_page}</span>
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page <= 1} onClick={() => visitPage(pagination.current_page - 1)}>Previous</Button>
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page >= pagination.last_page} onClick={() => visitPage(pagination.current_page + 1)}>Next</Button>
+                            </div>
+                        </nav>
+                    )}
                 </section>
             </div>
 

@@ -29,7 +29,7 @@ type ResidentConcern = Pick<PublicConcern, 'id' | 'title' | 'category' | 'catego
 
 type RecordsTab = 'concerns' | 'blotters';
 
-export default function Index({ blotters, concerns = [] }: { blotters: ResidentBlotter[]; concerns?: ResidentConcern[] }) {
+export default function Index({ blotters, concerns = [], pagination }: { blotters: ResidentBlotter[]; concerns?: ResidentConcern[]; pagination?: { current_page: number; last_page: number; per_page: number; total: number } }) {
     const theme = useResidentTheme();
     const [activeTab, setActiveTab] = useState<RecordsTab>('concerns');
     const pendingQuestions = concerns.filter((concern) => concern.has_pending_clarification).length;
@@ -171,6 +171,23 @@ export default function Index({ blotters, concerns = [] }: { blotters: ResidentB
                         ))
                     )}
                 </div>
+                {activeTab === 'blotters' && pagination && pagination.last_page > 1 && (
+                    <nav className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3" aria-label="Blotter pages">
+                        <span className="text-xs font-bold text-slate-500">Page {pagination.current_page} of {pagination.last_page}</span>
+                        <div className="flex gap-2">
+                            {pagination.current_page > 1 && (
+                                <Button asChild type="button" variant="outline" size="sm">
+                                    <Link href={`/blotters?page=${pagination.current_page - 1}`} preserveState preserveScroll>Previous</Link>
+                                </Button>
+                            )}
+                            {pagination.current_page < pagination.last_page && (
+                                <Button asChild type="button" variant="outline" size="sm">
+                                    <Link href={`/blotters?page=${pagination.current_page + 1}`} preserveState preserveScroll>Next</Link>
+                                </Button>
+                            )}
+                        </div>
+                    </nav>
+                )}
             </div>
         </ResidentLayout>
     );

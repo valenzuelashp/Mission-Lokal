@@ -66,6 +66,10 @@ class ResidentRegistrationTest extends TestCase
             foreach (['house_street', 'barangay_name', 'city', 'province', 'mobile', 'government_id_path', 'parent_name', 'parent_contact'] as $column) {
                 $table->string($column)->nullable();
             }
+            $table->timestamp('consent_given_at')->nullable();
+            $table->timestamp('guardian_consent_attested_at')->nullable();
+            $table->timestamp('guardian_consent_verified_at')->nullable();
+            $table->string('guardian_consent_verification_method', 30)->nullable();
             $table->timestamps();
         });
         Schema::create('barangays', function (Blueprint $table) {
@@ -117,14 +121,23 @@ class ResidentRegistrationTest extends TestCase
 
     private function registration(array $overrides = []): array
     {
-        return array_replace($this->identity(), [
+        $identity = array_replace($this->identity(), $overrides);
+        $minorConsent = [];
+        try {
+            $minorConsent = Carbon::parse($identity['birthday'])->age < 18 && ! array_key_exists('guardian_consent', $overrides)
+                ? ['guardian_consent' => true]
+                : [];
+        } catch (\Throwable) {
+        }
+
+        return array_replace($identity, [
             'province' => 'Metro Manila',
             'city' => 'Parañaque',
             'barangay_name' => 'Tambo',
             'house_street' => '12 Test Street',
             'government_id' => UploadedFile::fake()->create('government-id.pdf', 100, 'application/pdf'),
             'consent' => true,
-        ], $overrides);
+        ], $minorConsent, $overrides);
     }
 
     private function existingUser(array $overrides = []): string
@@ -183,6 +196,7 @@ class ResidentRegistrationTest extends TestCase
             'minor missing guardian' => [['birthday' => '2011-05-15'], 'parent_name'],
             'minor missing guardian phone' => [['birthday' => '2011-05-15', 'parent_name' => 'Guardian'], 'parent_contact'],
             'minor invalid guardian phone' => [['birthday' => '2011-05-15', 'parent_name' => 'Guardian', 'parent_contact' => '123'], 'parent_contact'],
+            'minor missing guardian consent' => [['birthday' => '2011-05-15', 'parent_name' => 'Guardian', 'parent_contact' => '09987654321', 'guardian_consent' => false], 'guardian_consent'],
         ];
     }
 
@@ -232,7 +246,7 @@ class ResidentRegistrationTest extends TestCase
     public function test_exactly_twelve_year_old_with_guardian_can_continue(): void
     {
         $this->from('/register')->post('/register/identity', $this->identity([
-            'birthday' => '2014-11-21', 'parent_name' => 'Guardian', 'parent_contact' => '09987654321',
+            'birthday' => '2014-11-21', 'parent_name' => 'Guardian', 'parent_contact' => '09987654321', 'guardian_consent' => true,
         ]))->assertRedirect('/register')->assertSessionHasNoErrors();
     }
 

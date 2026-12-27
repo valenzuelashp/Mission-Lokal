@@ -184,13 +184,14 @@ export default function Register() {
         consent: false,
         parent_name: '',
         parent_contact: '',
+        guardian_consent: false,
     });
 
     const formErrors = errors as Record<string, string | undefined>;
     const [isMinor, setIsMinor] = useState(false);
     const [registrationStep, setRegistrationStep] = useState<1 | 2>(1);
 
-    const identityFields = ['first_name', 'middle_name', 'no_middle_name', 'last_name', 'name_extension', 'birthday', 'email', 'mobile', 'parent_name', 'parent_contact'];
+    const identityFields = ['first_name', 'middle_name', 'no_middle_name', 'last_name', 'name_extension', 'birthday', 'email', 'mobile', 'parent_name', 'parent_contact', 'guardian_consent'];
     const setData = <K extends keyof typeof data>(field: K, value: (typeof data)[K]) => {
         setFormData((current) => ({ ...current, [field]: value }));
         clearErrors(field);
@@ -486,6 +487,19 @@ export default function Register() {
                                         {errors.parent_contact && <p role="alert" className="mt-1 text-xs text-red-600">{errors.parent_contact}</p>}
                                         </div>
                                     </div>
+                                    <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-white p-2.5">
+                                        <input
+                                            type="checkbox"
+                                            checked={data.guardian_consent}
+                                            onChange={(event) => setData('guardian_consent', event.target.checked)}
+                                            required={isMinor}
+                                            className="mt-0.5 h-4 w-4 shrink-0"
+                                        />
+                                        <span className="text-[10px] font-semibold leading-relaxed text-amber-950">
+                                            A parent or guardian has reviewed this registration and consents to the minor's account, data processing, and barangay verification.
+                                        </span>
+                                    </label>
+                                    {errors.guardian_consent && <p role="alert" className="mt-1 text-xs text-red-600">{errors.guardian_consent}</p>}
                                 </div>
                             )}
                         </fieldset>

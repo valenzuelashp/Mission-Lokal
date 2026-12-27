@@ -19,7 +19,14 @@
         "paths": {
             "@/*": ["./resources/js/*"]
         },
-        "types": ["vite/client"]
+        "types": ["vite/client", "node", "@playwright/test"]
     },
-    "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "vite.config.ts", "resources/js/Pages/SuperAdmin/ProfileEdits"]
+    "include": [
+        "resources/js/**/*.ts",
+        "resources/js/**/*.tsx",
+        "vite.config.ts",
+        "playwright.config.ts",
+        "tests/e2e/**/*.ts",
+        "resources/js/Pages/SuperAdmin/ProfileEdits"
+    ]
 }

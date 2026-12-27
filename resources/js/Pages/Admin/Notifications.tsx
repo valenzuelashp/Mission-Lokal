@@ -22,20 +22,36 @@ interface Notification {
 
 interface Props {
     notifications: Notification[];
+    unread_count?: number;
+    pagination?: { current_page: number; last_page: number; per_page: number; total: number };
+    filters?: { filter: 'all' | 'unread'; per_page: number };
 }
 
-export default function Notifications({ notifications }: Props) {
-    const [filter, setFilter] = useState<'all' | 'unread'>('all');
-    const unreadCount = notifications.filter((notification) => !notification.read).length;
-    const visibleNotifications = filter === 'unread'
-        ? notifications.filter((notification) => !notification.read)
-        : notifications;
+export default function Notifications(props: Props) {
+    const { notifications, unread_count, pagination, filters } = props;
+    const [filter, setFilter] = useState<'all' | 'unread'>(filters?.filter ?? 'all');
+    const unreadCount = unread_count ?? notifications.filter((notification) => !notification.read).length;
+    const visibleNotifications = notifications;
 
     const markAllRead = () => {
         router.post('/admin/notifications/read-all', {}, {
             preserveScroll: true,
             onSuccess: () => setFilter('all'),
         });
+    };
+
+    const setServerFilter = (next: 'all' | 'unread') => {
+        setFilter(next);
+        const params = new URLSearchParams();
+        if (next === 'unread') params.set('filter', 'unread');
+        router.replace({ url: `/admin/notifications${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
+
+    const visitPage = (page: number) => {
+        const params = new URLSearchParams();
+        if (filter === 'unread') params.set('filter', 'unread');
+        if (page > 1) params.set('page', String(page));
+        router.replace({ url: `/admin/notifications${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
     };
 
     return (
@@ -55,7 +71,7 @@ export default function Notifications({ notifications }: Props) {
                                 key={value}
                                 type="button"
                                 aria-pressed={filter === value}
-                                onClick={() => setFilter(value)}
+                                onClick={() => setServerFilter(value)}
                                 className={cn(
                                     'rounded-xl px-3 py-2 text-xs font-bold capitalize',
                                     filter === value ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
@@ -155,6 +171,15 @@ export default function Notifications({ notifications }: Props) {
                             );
                         })}
                     </div>
+                )}
+                {pagination && pagination.last_page > 1 && (
+                    <nav className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3" aria-label="Notification pages">
+                        <span className="text-xs font-bold text-slate-500">Page {pagination.current_page} of {pagination.last_page}</span>
+                        <div className="flex gap-2">
+                            <button type="button" disabled={pagination.current_page <= 1} onClick={() => visitPage(pagination.current_page - 1)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-40">Previous</button>
+                            <button type="button" disabled={pagination.current_page >= pagination.last_page} onClick={() => visitPage(pagination.current_page + 1)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-40">Next</button>
+                        </div>
+                    </nav>
                 )}
             </div>
         </AdminLayout>

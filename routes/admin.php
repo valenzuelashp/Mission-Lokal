@@ -25,8 +25,27 @@ use App\Http\Controllers\ConcernClarificationController;
 use App\Http\Controllers\ExternalAgencyReferralController;
 use App\Http\Controllers\MissionChecklistController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Http\Request;
 
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->group(function () {
+    Route::get('/operations-status', function (Request $request) {
+        abort_unless($request->user()->canModifySystem(), 403);
+        $queued = Schema::hasTable('jobs') ? DB::table('jobs')->count() : null;
+        $failed = Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : null;
+        $smsSent = Schema::hasTable('mission_personnel')
+            ? DB::table('mission_personnel')->whereNotNull('sms_sent_at')->count()
+            : null;
+
+        return response()->json([
+            'database' => 'healthy',
+            'queued_jobs' => $queued,
+            'failed_jobs' => $failed,
+            'sms_sent_assignments' => $smsSent,
+            'sms_driver' => config('services.sms.driver'),
+        ], $failed === 0 ? 200 : 503);
+    })->name('operations-status');
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
@@ -83,9 +102,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::patch('/personnel/{id}/information', [AdminPersonnelController::class, 'updateInformation'])->name('personnel.information.update');
     Route::patch('/personnel/{id}/archive', [AdminPersonnelController::class, 'archive'])->name('personnel.archive');
 
-    Route::get('/view-id/{path}', [VerificationController::class, 'viewId'])
-        ->where('path', '.*')
-        ->name('view-id');
+    Route::get('/view-id/registration/{registration}', [VerificationController::class, 'viewRegistrationId'])
+        ->name('view-registration-id');
+    Route::get('/view-id/resident/{resident}', [VerificationController::class, 'viewResidentId'])
+        ->name('view-resident-id');
 
     Route::prefix('verifications')->name('verifications.')->group(function () {
         Route::get('/', [VerificationController::class, 'index'])->name('index');

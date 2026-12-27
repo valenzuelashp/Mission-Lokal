@@ -1,9 +1,9 @@
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-
 export async function downloadPdfAsPng(pdfUrl: string, fileName: string): Promise<void> {
+    const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
+    GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
     const response = await fetch(pdfUrl, {
         credentials: 'same-origin',
         headers: { Accept: 'application/pdf' },

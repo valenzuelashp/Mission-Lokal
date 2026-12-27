@@ -1,6 +1,6 @@
 import { Head, useForm, router, usePage, Link } from '@inertiajs/react';
 import { Pencil, ArchiveRestore, UserPlus, X, AlertCircle, ArrowLeft, Search, Mail, Phone, Building2, BriefcaseBusiness, IdCard, ShieldCheck, UserRound, UsersRound, Clock } from 'lucide-react';
-import { useState, FormEvent, useEffect, useMemo } from 'react';
+import { useState, FormEvent, useEffect } from 'react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -56,20 +56,23 @@ function formatDateInputForPH(date: Date) {
 }
 
 
-export default function PersonnelIndex({ personnel = [], next_account_id, departments = [], department_roles = {}, current_department, shift_options = [], current_shift = 'morning' }: { personnel: PersonnelMember[], next_account_id: string, departments: string[], department_roles: Record<string, PersonnelRoleOption[]>, current_department: string | null, shift_options: ShiftOption[], current_shift: string }) {
+export default function PersonnelIndex({ personnel = [], next_account_id, departments = [], department_roles = {}, current_department, shift_options = [], current_shift = 'morning', pagination, filters }: { personnel: PersonnelMember[], next_account_id: string, departments: string[], department_roles: Record<string, PersonnelRoleOption[]>, current_department: string | null, shift_options: ShiftOption[], current_shift: string, pagination?: { current_page: number; last_page: number; per_page: number; total: number }, filters?: { search?: string; department?: string | null } }) {
     const { flash } = usePage<PageProps>().props;
     const currentShiftLabel = shift_options.find((shift) => shift.value === current_shift)?.label ?? 'Current shift unavailable';
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingPersonnel, setEditingPersonnel] = useState<PersonnelMember | null>(null);
-    const [searchTerm, setSearchTerm] = useState('');
-    const filteredPersonnel = useMemo(() => {
-        const query = searchTerm.trim().toLowerCase();
-        if (!query) return personnel;
-        return personnel.filter((member) =>
-            [member.name, member.account_id, member.department, member.role, member.email, member.mobile, member.shift_label]
-                .some((value) => value?.toLowerCase().includes(query)),
-        );
-    }, [personnel, searchTerm]);
+    const [searchTerm, setSearchTerm] = useState(filters?.search ?? '');
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const params = new URLSearchParams();
+            if (searchTerm) params.set('search', searchTerm);
+            if (current_department) params.set('department', current_department);
+            params.delete('page');
+            router.replace({ url: `/admin/personnel${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+        }, 350);
+        return () => window.clearTimeout(timer);
+    }, [searchTerm, current_department]);
 
     const { data, setData, post, processing, errors, clearErrors } = useForm({
         account_id: next_account_id,
@@ -225,7 +228,7 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                                         <UsersRound className="h-3.5 w-3.5 text-blue-600" /> Team members
                                     </div>
-                                    <p className="mt-2 text-2xl font-black tracking-tight text-slate-950">{personnel.length}</p>
+                                    <p className="mt-2 text-2xl font-black tracking-tight text-slate-950">{pagination?.total ?? personnel.length}</p>
                                 </div>
                                 <div className="rounded-2xl border border-white/90 bg-white/75 p-4 shadow-sm backdrop-blur">
                                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -271,7 +274,7 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {filteredPersonnel.map((p) => (
+                                {personnel.map((p) => (
                                     <tr key={p.id} className="group transition hover:bg-sky-50/40">
                                         <td className="px-7 py-4">
                                             <div className="flex items-center gap-3">
@@ -328,7 +331,7 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                         </td>
                                     </tr>
                                 ))}
-                                {filteredPersonnel.length === 0 && (
+                                {personnel.length === 0 && (
                                     <tr>
                                         <td colSpan={6} className="px-6 py-16 text-center">
                                             <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400"><Search className="h-5 w-5" /></div>
@@ -341,7 +344,7 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                         </table>
                     </div>
                     <div className="space-y-3 p-4 lg:hidden">
-                        {filteredPersonnel.map((p) => (
+                        {personnel.map((p) => (
                             <article key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-sky-200 hover:shadow-md">
                                 <div className="flex items-start gap-3">
                                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-100 to-indigo-100 text-sm font-black text-sky-800 ring-1 ring-inset ring-sky-200/70">
@@ -403,7 +406,7 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                 </div>
                             </article>
                         ))}
-                        {filteredPersonnel.length === 0 && (
+                        {personnel.length === 0 && (
                             <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-12 text-center">
                                 <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400"><Search className="h-5 w-5" /></div>
                                 <p className="mt-4 text-sm font-bold text-slate-700">{searchTerm ? 'No matching personnel' : 'No personnel in this roster yet'}</p>
@@ -411,6 +414,19 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                             </div>
                         )}
                     </div>
+                    {pagination && pagination.last_page > 1 && (
+                        <nav className="flex items-center justify-between border-t border-slate-100 px-5 py-4" aria-label="Personnel pages">
+                            <span className="text-xs font-bold text-slate-500">Page {pagination.current_page} of {pagination.last_page}</span>
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page <= 1} onClick={() => {
+                                    const params = new URLSearchParams(); if (searchTerm) params.set('search', searchTerm); if (current_department) params.set('department', current_department); params.set('page', String(pagination.current_page - 1)); router.replace({ url: `/admin/personnel?${params.toString()}`, preserveState: true, preserveScroll: true });
+                                }}>Previous</Button>
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page >= pagination.last_page} onClick={() => {
+                                    const params = new URLSearchParams(); if (searchTerm) params.set('search', searchTerm); if (current_department) params.set('department', current_department); params.set('page', String(pagination.current_page + 1)); router.replace({ url: `/admin/personnel?${params.toString()}`, preserveState: true, preserveScroll: true });
+                                }}>Next</Button>
+                            </div>
+                        </nav>
+                    )}
                 </section>
             </div>
 

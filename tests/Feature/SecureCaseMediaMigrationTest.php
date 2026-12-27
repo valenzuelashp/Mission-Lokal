@@ -108,11 +108,55 @@ class SecureCaseMediaMigrationTest extends TestCase
         $reportPath = DB::table('concern_media')->where('id', $concernMediaId)->value('storage_key');
         $proofPath = DB::table('mission_proof_media')->where('id', $proofMediaId)->value('storage_key');
 
-        $this->assertStringStartsWith('private/concerns/', $reportPath);
-        $this->assertStringStartsWith('private/proofs/', $proofPath);
+        $this->assertStringStartsWith('concerns/', $reportPath);
+        $this->assertStringStartsWith('proofs/', $proofPath);
         Storage::disk('public')->assertMissing('concerns/old-report.jpg');
         Storage::disk('public')->assertMissing('proofs/old-proof.jpg');
         Storage::disk('local')->assertExists($reportPath);
         Storage::disk('local')->assertExists($proofPath);
+    }
+
+    public function test_it_normalizes_legacy_private_paths_without_deleting_sources(): void
+    {
+        $concernId = '00000000-0000-4000-8000-000000000011';
+        $concernMediaId = '00000000-0000-4000-8000-000000000012';
+        $proofId = '00000000-0000-4000-8000-000000000013';
+        $proofMediaId = '00000000-0000-4000-8000-000000000014';
+
+        DB::table('concerns')->insert([
+            'id' => $concernId,
+            'visibility' => 'private',
+            'title' => 'Private concern',
+            'description' => 'Private concern description.',
+        ]);
+        DB::table('concern_media')->insert([
+            'id' => $concernMediaId,
+            'concern_id' => $concernId,
+            'storage_key' => 'private/concerns/'.$concernId.'/legacy-concern.jpg',
+        ]);
+        DB::table('mission_proof_media')->insert([
+            'id' => $proofMediaId,
+            'proof_id' => $proofId,
+            'storage_key' => 'private/proofs/'.$proofId.'/legacy-proof.jpg',
+        ]);
+
+        Storage::disk('local')->put('private/concerns/'.$concernId.'/legacy-concern.jpg', 'legacy concern');
+        Storage::disk('local')->put('private/proofs/'.$proofId.'/legacy-proof.jpg', 'legacy proof');
+
+        $migration = require database_path('migrations/2026_12_27_000002_normalize_private_media_paths.php');
+        $migration->up();
+
+        $this->assertSame(
+            'concerns/'.$concernId.'/legacy-concern.jpg',
+            DB::table('concern_media')->where('id', $concernMediaId)->value('storage_key'),
+        );
+        $this->assertSame(
+            'proofs/'.$proofId.'/legacy-proof.jpg',
+            DB::table('mission_proof_media')->where('id', $proofMediaId)->value('storage_key'),
+        );
+        Storage::disk('local')->assertExists('private/concerns/'.$concernId.'/legacy-concern.jpg');
+        Storage::disk('local')->assertExists('concerns/'.$concernId.'/legacy-concern.jpg');
+        Storage::disk('local')->assertExists('private/proofs/'.$proofId.'/legacy-proof.jpg');
+        Storage::disk('local')->assertExists('proofs/'.$proofId.'/legacy-proof.jpg');
     }
 }

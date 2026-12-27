@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -26,9 +27,9 @@ class HandleInertiaRequests extends Middleware
     {
         $locale = $request->user()?->preferred_locale
             ?? $request->cookie('mission_lokal_locale')
-            ?? config('app.locale', 'fil');
+            ?? config('app.locale', 'en');
 
-        App::setLocale(in_array($locale, ['en', 'fil'], true) ? $locale : 'fil');
+        App::setLocale(in_array($locale, ['en', 'fil'], true) ? $locale : 'en');
 
         return parent::handle($request, $next);
     }
@@ -140,6 +141,9 @@ class HandleInertiaRequests extends Middleware
                                 ->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])
                                 ->count();
                         } catch (\Exception $exception) {
+                            Log::warning('Unable to load mission badge count for shared Inertia props.', [
+                                'exception' => $exception->getMessage(),
+                            ]);
                         }
 
                         try {
@@ -148,6 +152,9 @@ class HandleInertiaRequests extends Middleware
                                 ->where('status', 'pending')
                                 ->count();
                         } catch (\Exception $exception) {
+                            Log::warning('Unable to load blotter badge count for shared Inertia props.', [
+                                'exception' => $exception->getMessage(),
+                            ]);
                         }
 
                         try {
@@ -157,6 +164,9 @@ class HandleInertiaRequests extends Middleware
                                 ->where('profile_edit_requests.status', 'pending')
                                 ->count();
                         } catch (\Exception $exception) {
+                            Log::warning('Unable to load profile-edit badge count for shared Inertia props.', [
+                                'exception' => $exception->getMessage(),
+                            ]);
                         }
 
                         try {
@@ -166,6 +176,9 @@ class HandleInertiaRequests extends Middleware
                                 ->where('status', '!=', 'verified')
                                 ->count();
                         } catch (\Exception $exception) {
+                            Log::warning('Unable to load map-alert badge count for shared Inertia props.', [
+                                'exception' => $exception->getMessage(),
+                            ]);
                         }
 
                         return $counts;

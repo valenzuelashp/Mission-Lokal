@@ -22,7 +22,7 @@ export default function Login() {
 
     return (
         <>
-            <Head title="Login" />
+            <Head title="Resident Sign In | Mission-Lokal" />
             <div className="flex min-h-screen items-center justify-center bg-muted/30 px-4">
                 <Card className="w-full max-w-sm">
                     <CardHeader className="items-center text-center">
@@ -32,7 +32,7 @@ export default function Login() {
                             className="h-36 w-36 object-contain sm:h-44 sm:w-44"
                         />
                         <CardTitle>Mission-Lokal</CardTitle>
-                        <CardDescription>Resident &amp; admin sign in</CardDescription>
+                        <CardDescription>Resident sign in</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={submit} className="space-y-4">

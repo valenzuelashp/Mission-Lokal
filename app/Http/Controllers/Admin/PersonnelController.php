@@ -195,6 +195,13 @@ class PersonnelController extends Controller
     public function index(Request $request): Response
     {
         $barangayId =$request->user()->barangay_id;
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'department' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $perPage = (int) ($validated['per_page'] ?? 25);
 
         $personnelUsers = User::where('barangay_id',$barangayId)->where('role', 'personnel')->get();
         foreach ($personnelUsers as$user) {
@@ -212,11 +219,25 @@ class PersonnelController extends Controller
         if ($request->filled('department')) {
             $query->where('department',$request->department);
         }
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('department', 'like', "%{$search}%")
+                    ->orWhere('role', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($user) use ($search) {
+                        $user->where('first_name', 'like', "%{$search}%")
+                            ->orWhere('last_name', 'like', "%{$search}%")
+                            ->orWhere('account_id', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%");
+                    });
+            });
+        }
 
         $currentShift = PersonnelShift::current();
         $roster = app(PersonnelRosterService::class);
         $today = now(config('app.timezone'))->toDateString();
-        $personnel = $query->latest()->get()->map(function ($p) use ($roster, $today) {
+        $personnelPage = $query->orderByDesc('created_at')->orderBy('id')->paginate($perPage)->withQueryString();
+        $personnel = $personnelPage->getCollection()->map(function ($p) use ($roster, $today) {
             $middle = trim($p->user?->middle_name ?? '');
             $cleanMiddle = (!empty($middle) && strtoupper($middle) !== 'N/A') ? $middle : '';$fullName = trim(sprintf('%s %s %s %s', $p->user?->first_name ?? '', $cleanMiddle, $p->user?->last_name ?? '', $p->user?->name_extension ?? ''));
             $isActive = (bool) ($p->user?->is_active ?? $p->is_active);
@@ -256,7 +277,14 @@ class PersonnelController extends Controller
             'shift_options' => PersonnelShift::options(),
             'current_shift' => PersonnelShift::current()->value,
             'next_account_id' => $nextAccountId,
-            'current_department' => $request->department
+            'current_department' => $request->department,
+            'pagination' => [
+                'current_page' => $personnelPage->currentPage(),
+                'last_page' => max(1, $personnelPage->lastPage()),
+                'per_page' => $personnelPage->perPage(),
+                'total' => $personnelPage->total(),
+            ],
+            'filters' => ['search' => $search, 'department' => $validated['department'] ?? null, 'per_page' => $perPage],
         ]);
     }
 

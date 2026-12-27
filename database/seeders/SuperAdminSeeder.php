@@ -26,6 +26,8 @@ class SuperAdminSeeder extends Seeder
                 'first_name' => 'Super',
                 'last_name' => 'Admin',
                 'password' => Hash::make('SuperAdm'),
+                'must_change_password' => true,
+                'password_prompt_snoozed_on' => null,
                 'is_active' => true,
             ]
         );

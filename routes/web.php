@@ -208,7 +208,8 @@ Route::middleware('guest')->group(function () {
     // Secure Registration Routes (strictly for guests)
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
     Route::post('/register/identity', [RegisteredUserController::class, 'validateIdentity'])->name('register.identity');
-    Route::post('/register', [RegisteredUserController::class, 'store']);
+    Route::post('/register', [RegisteredUserController::class, 'store'])
+        ->middleware('throttle:10,1');
     Route::get('/api/location-options', [RegisteredUserController::class, 'getLocationOptions']);
 
     Route::get('/forgot-password', [ForgotPasswordController::class, 'showRequestForm'])->name('password.request');

@@ -9,6 +9,6 @@ class PrivacyPolicyController extends Controller
 {
     public function show(): Response
     {
-        return Inertia::render('Legal/Privacy');
+        return Inertia::render('Auth/Privacy');
     }
 }

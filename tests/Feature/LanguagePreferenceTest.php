@@ -46,12 +46,12 @@ class LanguagePreferenceTest extends TestCase
             ->assertSessionHas('preferred_locale', 'en');
     }
 
-    public function test_filipino_is_the_guest_default_locale(): void
+    public function test_english_is_the_guest_default_locale(): void
     {
-        config(['app.locale' => 'fil']);
+        config(['app.locale' => 'en']);
 
         $this->get('/')
-            ->assertInertia(fn (Assert $page) => $page->where('locale', 'fil'));
+            ->assertInertia(fn (Assert $page) => $page->where('locale', 'en'));
     }
 
     public function test_authenticated_language_preference_is_saved_to_the_account(): void
@@ -59,7 +59,7 @@ class LanguagePreferenceTest extends TestCase
         $user = User::query()->create([
             'role' => 'resident',
         ]);
-        $this->assertSame('fil', $user->fresh()->preferred_locale);
+        $this->assertSame('en', $user->fresh()->preferred_locale);
 
         $this->withoutMiddleware(HandleInertiaRequests::class)
             ->actingAs($user)

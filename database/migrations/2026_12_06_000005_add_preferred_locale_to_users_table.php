@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->string('preferred_locale', 3)->default('fil')->after('role');
+            $table->string('preferred_locale', 3)->default('en')->after('role');
         });
     }
 

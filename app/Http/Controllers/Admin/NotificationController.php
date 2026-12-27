@@ -15,14 +15,21 @@ class NotificationController extends Controller
     public function index(Request $request): Response|JsonResponse
     {
         $user = $request->user();
+        $validated = $request->validate([
+            'filter' => ['nullable', 'in:all,unread'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:50'],
+        ]);
+        $filter = $validated['filter'] ?? 'all';
+        $perPage = (int) ($validated['per_page'] ?? 20);
 
-        // 1. Fetch real database notifications for the logged-in admin user
-        $notificationsDb = Notification::where('user_id', $user->id)
-            ->latest('created_at')
-            ->get();
+        $notificationsQuery = Notification::query()
+            ->where('user_id', $user->id)
+            ->when($filter === 'unread', fn ($query) => $query->where('is_read', false))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
 
-        // 2. Format the data for React, extracting specific payload IDs
-        $notifications = $notificationsDb->map(function ($notif) {
+        $notificationsPage = $notificationsQuery->paginate($perPage)->withQueryString();
+        $notifications = $notificationsPage->getCollection()->map(function ($notif) {
             $payload = is_array($notif->payload) ? $notif->payload : json_decode($notif->payload ?? '{}', true);
             
             return [
@@ -38,10 +45,20 @@ class NotificationController extends Controller
                 'announcement_id' => $payload['announcement_id'] ?? null,
             ];
         });
-        $unreadCount = $notificationsDb->where('is_read', false)->count();
+        $unreadCount = Notification::query()
+            ->where('user_id', $user->id)
+            ->where('is_read', false)
+            ->count();
         $payload = [
             'notifications' => $notifications->values(),
             'unread_count' => $unreadCount,
+            'pagination' => [
+                'current_page' => $notificationsPage->currentPage(),
+                'last_page' => max(1, $notificationsPage->lastPage()),
+                'per_page' => $notificationsPage->perPage(),
+                'total' => $notificationsPage->total(),
+            ],
+            'filters' => ['filter' => $filter, 'per_page' => $perPage],
         ];
 
         if ($request->boolean('panel')) {

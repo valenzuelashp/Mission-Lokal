@@ -31,7 +31,8 @@ class AuditLogController extends Controller
                 'users.last_name',
                 'users.email'
             ])
-            ->latest('audit_logs.created_at')
+            ->orderByDesc('audit_logs.created_at')
+            ->orderByDesc('audit_logs.id')
             ->paginate(15)
             ->through(function ($log) {
                 // Safely format username strings

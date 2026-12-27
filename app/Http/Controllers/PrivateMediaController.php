@@ -30,9 +30,10 @@ class PrivateMediaController extends Controller
     private function stream(string $path, ?string $mimeType): StreamedResponse
     {
         $disk = Storage::disk('local');
-        abort_unless($disk->exists($path), 404);
+        $resolvedPath = $this->resolveStoredPath($disk, $path);
+        abort_unless($resolvedPath !== null, 404);
 
-        $stream = $disk->readStream($path);
+        $stream = $disk->readStream($resolvedPath);
         abort_unless(is_resource($stream), 404);
 
         $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -53,5 +54,24 @@ class PrivateMediaController extends Controller
             'Referrer-Policy' => 'no-referrer',
             'Content-Security-Policy' => "default-src 'none'; sandbox",
         ]);
+    }
+
+    private function resolveStoredPath($disk, string $path): ?string
+    {
+        $candidates = [$path];
+
+        if (str_starts_with($path, 'private/concerns/') || str_starts_with($path, 'private/proofs/')) {
+            $candidates[] = substr($path, strlen('private/'));
+        } elseif (str_starts_with($path, 'concerns/') || str_starts_with($path, 'proofs/')) {
+            $candidates[] = 'private/'.$path;
+        }
+
+        foreach ($candidates as $candidate) {
+            if ($disk->exists($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 }

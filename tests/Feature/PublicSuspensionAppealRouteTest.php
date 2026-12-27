@@ -14,4 +14,15 @@ class PublicSuspensionAppealRouteTest extends TestCase
 
         $this->assertContains('throttle:5,1', $route->middleware());
     }
+
+    public function test_public_suspension_appeal_is_not_csrf_exempt(): void
+    {
+        $bootstrap = file_get_contents(base_path('bootstrap/app.php'));
+
+        $this->assertIsString($bootstrap);
+        $this->assertDoesNotMatchRegularExpression(
+            '/[\'"]node-suspended\\/appeal[\'"]/',
+            $bootstrap,
+        );
+    }
 }

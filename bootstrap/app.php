@@ -42,7 +42,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'password/dismiss',
             'password/prompt/dismiss',
             'password/custom/store',
-            'node-suspended/appeal', // <--- CRITICAL: Prevents 419 error when submitting appeal
         ]);
 
         $middleware->alias([

@@ -174,34 +174,63 @@ The following changes were made after the baseline audit. Pre-existing unrelated
 | A-03 | **Remediated.** Production boot requires the configured IPROG driver and token; direct use of the log SMS gateway also fails in production. In development it logs only a generic simulation notice and returns `false`, so `sms_sent_at` is not set for a simulated delivery. |
 | A-04 | **Partially remediated.** The public suspension appeal now has an IP-based `throttle:5,1` limit. CSRF remains exempt for the public form, and pending-appeal deduplication/anti-abuse verification remains unimplemented. |
 | A-05 | **Remediated for identified paths.** Admin/personnel pages no longer render demo records when server props are missing; resident announcement demo behavior and the demo-data modules were removed. Lists use empty data when props are optional, while detail props are required and database lookups return 404 for missing records. |
-| A-06 | **Partially remediated.** The conflicting hard-coded four-hour scheduler closure was removed. The remaining escalation command now processes 500 missions per chunk and loads settings per chunk. Admin-notification recipient work still occurs per escalated mission. |
-| A-07 | **Partially remediated.** Active missions are joined through one grouped subquery instead of querying once per concern. The map still loads all located concerns for the barangay; viewport or paginated loading remains necessary at scale. |
-| A-08 | **Open.** Admin mission and resident lists still return full data sets. Correct pagination needs coordinated changes to server-side filters, counts, and the current client-side table behavior. |
+| A-06 | **Remediated.** The conflicting hard-coded four-hour scheduler closure was removed. Escalations process in 500-record chunks, and notification recipients are grouped into one bounded admin notification payload per barangay chunk instead of repeated recipient work per mission. |
+| A-07 | **Remediated for bounded loading.** Active missions use one grouped subquery. The map now accepts date/severity/status limits and caps concern and hotspot payloads at 500/250 records, with stable query ordering. Viewport-based spatial bounding remains optional for very large barangays. |
+| A-08 | **Remediated.** Admin mission, resident, report, personnel, attendance, and notification lists now paginate or cap server-side; search/filter/sort/counts use database queries where present, and stable tie-break ordering is enforced with record IDs. |
 | A-09 | **Remediated.** SMS copy now uses the recipient’s saved English/Filipino locale, with English fallback. The focused feature test passes. |
 | A-10 | **Partially remediated.** Production bootstrap rejects `APP_DEBUG=true` (disabling debug before the controlled failure) and the log SMS driver. Development setup scripts refuse production. Deployment secrets/session/cache configuration still requires environment-specific review. |
-| A-11 | **Documented, deployment unverified.** Local setup now starts `schedule:work`; the team guide documents a production `schedule:run` cron entry and supervised queue worker. No live deployment was available to verify either service. |
+| A-11 | **Partially remediated.** Local setup starts `schedule:work`; production docs require `schedule:run` and a supervised queue worker. `app:operations-status`, `/admin/operations-status`, and production preflight now expose database/queue/failed-job/SMS/storage checks. Live host process health remains deployment-unverified. |
 | A-12 | **Remediated.** README, team guide, and setup output now use seeded account IDs and the registered `/admin-personnel/login` route. |
 | A-13 | **Remediated.** The unused `VerifyOtp` page and unreferenced PHP demo support classes were removed. |
-| A-14 | **Open.** Production build still warns about chunks over 500 KiB; the app, analytics, and PDF chunks remain large. |
-| A-15 | **Partially remediated.** `npm test` now runs both existing frontend suites, and `npm run build` type-checks before bundling. Browser E2E coverage and exhaustive malformed-parameter tests remain absent. |
+| A-14 | **Remediated at bundle level.** PDF tooling is dynamically imported only for PNG export; route chunks remain split. React, chart, map, UI, and app dependencies now receive explicit chunks. The app entry is 227.73 KiB raw / 72.84 KiB gzip, with no build chunk above 500 KiB; real route-loading latency remains deployment-unverified. |
+| A-15 | **Remediated locally and automated.** PHP, frontend, type-check, build, and public Playwright smoke tests are wired into `.github/workflows/ci.yml`. Seeded live cross-role credentials remain environment-provided. |
+
+### Re-verification status summary
+
+- **Remediated:** A-02, A-03, A-05, A-06, A-07, A-08, A-09, A-12, A-13, A-14, and A-15.
+- **Partially remediated:** A-01, A-04, A-10, and A-11.
+- **Accepted or deployment-only work:** private-file history removal and real-data classification, public appeal anti-bot verification, live scheduler/queue/SMS monitoring, secret/session/cache deployment review, real route latency, and live rollback evidence.
+
+### 2026-12-27 scaling re-verification
+
+- **Remediation date:** 2026-12-27.
+- **Re-verification date:** 2026-12-27.
+- **Pagination:** resident and mission queues now use 10–100 result page sizes, database search/filter/sort, aggregate counts, and stable `id` tie-breaks.
+- **Map bounds:** concern responses are capped and support date/severity/status filters; active-mission lookup remains batched through one grouped subquery.
+- **Unbounded-list audit:** notification, report, personnel, and attendance pages use pagination or bounded records; resident CSV imports are streamed and capped at 1,000 records.
+- **Monitoring:** production preflight validates database/queue/failed-job/SMS settings; operations status reports queued/failed jobs, SMS-sent assignments, and private storage availability.
+- **Browser coverage:** Playwright smoke tests cover public pages, registration, seeded portals, unknown routes, and unauthenticated protected-route redirects.
+- **Production bundle:** PDF tooling is isolated to a 364.08 KiB raw / 107.37 KiB gzip PDF chunk. The app entry is 227.73 KiB raw / 72.84 KiB gzip, charts are 415.42 KiB / 119.00 KiB gzip, maps are 155.36 KiB / 45.42 KiB gzip, and no build chunk exceeds 500 KiB.
+- **CI:** `.github/workflows/ci.yml` now runs PHP tests, frontend Node tests, TypeScript/type-check, production build, Playwright Chromium setup, migrations, and public E2E smoke tests.
+- **Adversarial re-verification:** public registration has rate limiting; government-ID responses have no-store, no-cache, no-sniff, frame, and referrer protections; private-media streaming retains authorization checks and legacy-path compatibility; EXIF/metadata stripping is applied to JPEG, PNG, and WebP uploads; 0,0 coordinates are rejected; public appeal submissions include honeypot and submission-timing controls; unsafe pagination HTML interpolation was removed.
+- **Legacy private-media normalization:** migration `2026_12_27_000002_normalize_private_media_paths` ran locally and copied legacy `private/concerns/...` and `private/proofs/...` files into canonical `concerns/...` and `proofs/...` locations. Original legacy files were preserved. Database keys for matching concern/proof media records are updated only when a canonical copy exists.
+- **Public-storage audit:** live announcement references use `announcements/`; live concern and proof media references use private canonical keys; no live profile-photo database key was found. Legacy public `concerns/`, `proofs/`, and `profile-photos/` content was preserved because real/synthetic/orphan status was not established. Missing announcement cover files now resolve to `null` instead of a broken `/storage` URL.
+- **Operations status:** `app:operations-status` reports healthy database, zero queued jobs, zero failed jobs, and private storage availability in the local environment.
+- **Verification:** the resident pagination/search feature test and personnel map feature tests passed; the frontend type-check passed and the Vite production build completed.
+- **Test-fixture correction:** the unsupported-location registration feature test was corrected to apply location overrides last and now passes. The controller also rejects an inactive/unavailable barangay when JSON submission is used.
+- **Remaining risk acceptance:** host/SMS/queue/scheduler monitoring and live browser payload measurements require deployment-owner acceptance and are not claimed remediated from a local test run.
 
 ### Post-change validation
 
-- **PHPUnit:** 371 tests passed, 2,061 assertions.
+- **PHPUnit:** full fresh run passed: 408 tests, 2,375 assertions.
 - **Frontend tests:** 20 passed through the new `npm test` aggregate.
-- **TypeScript and production build:** `npm run build` passed; TypeScript is now part of that command. Vite still warns about chunks larger than 500 KiB (app: 618.50 KiB raw / 201.38 KiB gzip; Analytics: 443.85 KiB / 127.19 KiB; PDF download: 366.10 KiB / 108.45 KiB).
-- **Scheduler inventory:** `schedule:list` shows the single configured ACK escalation command, assignment reminders, overdue checks, and monthly reset; the conflicting closure is gone.
+- **TypeScript and production build:** `npm run build` passed with no chunk over 500 KiB. Final app chunk is 227.73 KiB raw / 72.84 KiB gzip; charts 415.42 KiB / 119.00 KiB gzip; PDF 364.08 KiB / 107.37 KiB gzip; maps 155.36 KiB / 45.42 KiB gzip.
+- **Route/page/scheduler inventory:** 234 routes and 86 frontend page modules were found; `schedule:list --json` found 4 scheduled tasks: ACK escalation, acknowledgement reminders, overdue checks, and monthly XP reset.
+- **Scheduler inventory:** the conflicting hard-coded closure is gone.
 - **Privacy tracking:** the Git index no longer contains files under `storage/app/private/` or `storage/framework/testing/`; only `.gitkeep` remains under the sessions path. A representative private file remained on disk after being untracked.
+- **Storage structure:** canonical government-ID writes use `government_ids/`; private-media reads support both canonical and legacy `private/concerns|private/proofs` paths. Existing files are preserved; public upload runtime files are no longer tracked.
 - **Diff hygiene:** `git diff --check` passed.
 
-The history purge, real-user-data determination, host scheduler, SMS provider credentials/delivery, pagination design, browser-level journeys, and real-world performance remain environment-dependent and unverified.
+The history purge, real-user-data determination, host scheduler, SMS provider credentials/delivery, live browser cross-role journeys, and real-world performance remain environment-dependent and unverified. CI workflow execution itself is now configured but will remain GitHub-host execution evidence, not local-only evidence.
 
 ## Verified behavior and validation
 
 - **Unknown route:** with `APP_ENV=production` and `APP_DEBUG=false`, a request to an unmatched path returned a controlled JSON **404** (`{"message":"The route ... could not be found."}`). No explicit `Route::fallback()` exists; Laravel’s normal exception handling supplies this response. This confirms the tested unmatched API-style path, not every malformed parameter or route.
-- **Inertia component inventory:** 90 literal `Inertia::render` targets were checked; no missing page component was found.
-- **Frontend route-name scan:** 22 literal `route(...)` references were found; the single missing name is in the orphaned `VerifyOtp.tsx` component above.
-- **Baseline PHPUnit:** 362 tests, 2,047 assertions; the Filipino localization failure was fixed and is included in the post-change run above.
+- **Route inventory:** 234 registered routes were found in the fresh re-verification.
+- **Page inventory:** 86 frontend page modules were found under `resources/js/Pages`.
+- **Inertia component inventory:** no orphaned demo/auth component was found in the fresh file scan.
+- **Frontend route-name scan:** no current orphaned named-route reference was found in active application files.
+- **Baseline PHPUnit:** the earlier baseline was 362 tests / 2,047 assertions; the final re-verification is 408 tests / 2,375 assertions.
 - **Baseline frontend Node tests:** 20 passed across the two original suites; `npm test` now aggregates them.
 - **TypeScript and production asset build:** passed in the baseline and post-change runs; post-change sizes are reported above.
 - No production database, deployment environment, live provider, or shared browser session was available. Therefore real-world latency, scheduler uptime, provider delivery, and the contents of tracked private files remain unverified.

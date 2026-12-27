@@ -22,7 +22,7 @@ const basisLabels: Record<AnswerBasis, string> = {
 
 const suggestions = [
     'What can I request online?',
-    'Paano mag-report ng problema sa barangay?',
+    'How do I report a barangay problem?',
     'Who can I call in an emergency?',
 ];
 const emptyMessages: HelpMessage[] = [];
@@ -239,7 +239,7 @@ export default function BarangayHelp({ messages: initialMessages = emptyMessages
 
                 <form onSubmit={(event) => { event.preventDefault(); send(question); }} className={cn('space-y-3 rounded-3xl border p-5 sm:p-6 shadow-sm', theme.cardBorder, theme.cardBg)}>
                     <label htmlFor="question" className={cn('text-xs font-black uppercase tracking-wider block', theme.textMain)}>Your question</label>
-                    <Textarea ref={inputRef} id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Halimbawa: Paano po kumuha ng barangay clearance?" maxLength={1000} required disabled={processing} aria-describedby="question-help" className={cn('resize-none rounded-2xl p-4 text-sm', theme.inputBg)} rows={3} />
+                    <Textarea ref={inputRef} id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Example: How do I request a barangay clearance?" maxLength={1000} required disabled={processing} aria-describedby="question-help" className={cn('resize-none rounded-2xl p-4 text-sm', theme.inputBg)} rows={3} />
                     <div className="flex items-center justify-between gap-3">
                         <p id="question-help" className={cn('text-[10px] sm:text-xs font-medium', theme.textMuted)}>Conversation expires after 30 minutes of inactivity.</p>
                         <Button type="submit" disabled={processing || !question.trim()} className={cn('shrink-0 text-white font-black text-xs px-5 rounded-2xl h-11', theme.primaryBg, theme.primaryHover)}>

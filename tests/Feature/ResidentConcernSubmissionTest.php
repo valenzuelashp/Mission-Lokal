@@ -135,9 +135,20 @@ class ResidentConcernSubmissionTest extends TestCase
         foreach (ConcernCategoryCode::options() as $option) {
             $this->post('/concerns', $this->payload(['category_id' => $option['value']]))->assertSessionHasNoErrors()->assertRedirect('/feed');
         }
+
         $this->assertSame(9, Concern::count());
-        $this->post('/concerns', $this->payload(['category_id' => 'fire']))->assertSessionHasErrors('category_id');
+        $this
+            ->post('/concerns', $this->payload(['category_id' => 'fire']))
+            ->assertSessionHasErrors('category_id');
         $this->post('/concerns', $this->payload(['category_id' => 'invented']))->assertSessionHasErrors('category_id');
+    }
+
+    public function test_null_island_coordinates_are_rejected(): void
+    {
+        $this->post('/concerns', $this->payload(['lat' => 0, 'lng' => 0]))
+            ->assertSessionHasErrors(['lat', 'lng']);
+
+        $this->assertDatabaseCount('concerns', 0);
     }
 
     public function test_selecting_vawc_forces_private_despite_a_forged_public_visibility(): void

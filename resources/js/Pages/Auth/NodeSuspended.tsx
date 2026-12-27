@@ -29,6 +29,8 @@ export default function NodeSuspended() {
         barangay_id: '',
         contact_email: '',
         reason: '',
+        website: '',
+        appeal_started_at: Math.floor(Date.now() / 1000),
     });
 
     useEffect(() => {
@@ -135,6 +137,16 @@ export default function NodeSuspended() {
                                     </div>
                                 ) : (
                                     <form onSubmit={handleAppealSubmit} className="space-y-4 animate-in fade-in duration-200">
+                                        <input
+                                            type="text"
+                                            name="website"
+                                            value={appealForm.data.website}
+                                            onChange={(event) => appealForm.setData('website', event.target.value)}
+                                            tabIndex={-1}
+                                            autoComplete="off"
+                                            aria-hidden="true"
+                                            className="hidden"
+                                        />
                                         <div className="flex items-center justify-between border-b pb-2">
                                             <h3 className="text-xs font-black uppercase text-slate-700 tracking-wider">Node Reactivation Appeal</h3>
                                             <button 

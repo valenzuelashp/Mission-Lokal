@@ -155,6 +155,8 @@ class VerificationController extends Controller
             'mobile' => $registration->mobile,
             'parent_name' => $registration->parent_name,
             'parent_contact' => $registration->parent_contact,
+            'is_minor' => Carbon::parse($registration->birthday)->age < 18,
+            'guardian_consent_attested_at' => $registration->guardian_consent_attested_at,
             'resident_profile' => [
                 'government_id_storage_key' => $registration->government_id_path,
             ],
@@ -223,6 +225,13 @@ class VerificationController extends Controller
         $validated = $this->validatedResidentFields($request);
         $barangayId = $request->user()->barangay_id;
         $registration = $this->registrationForAdmin($request, $id);
+        $isMinor = Carbon::parse($registration->birthday)->age < 18;
+        if ($isMinor) {
+            $request->validate([
+                'guardian_consent_verified' => ['accepted'],
+                'guardian_consent_verification_method' => ['required', 'in:phone_call,email,in_person'],
+            ]);
+        }
         $verificationEmail = $registration->email;
 
         DB::beginTransaction();
@@ -279,6 +288,9 @@ class VerificationController extends Controller
                     'province' => $validated['province'],
                     'government_id_storage_key' => $registration->government_id_path,
                     'digital_id_code' => $accountId,
+                    'guardian_consent_attested_at' => $isMinor ? $registration->guardian_consent_attested_at : null,
+                    'guardian_consent_verified_at' => $isMinor ? now() : null,
+                    'guardian_consent_verification_method' => $isMinor ? $request->guardian_consent_verification_method : null,
                 ]
             );
 
@@ -390,35 +402,56 @@ class VerificationController extends Controller
             ->with('success', 'Registration rejected and applicant notified.');
     }
 
-    public function viewId(Request $request, string $path)
+    public function viewRegistrationId(Request $request, string $registration)
     {
-        $userRole = Auth::user()->role;
-        $roleValue = $userRole instanceof \UnitEnum ? $userRole->value : $userRole;
+        $record = ResidentRegistration::query()->whereKey($registration)->firstOrFail();
+        $this->authorizeBarangayRecord($request, $record->barangay_id);
 
-        if (! Auth::check() || $roleValue !== 'admin') {
-            abort(403, 'Unauthorized access.');
+        return $this->streamGovernmentId($record->government_id_path);
+    }
+
+    public function viewResidentId(Request $request, string $resident)
+    {
+        $user = User::query()->whereKey($resident)->where('role', 'resident')->firstOrFail();
+        $this->authorizeBarangayRecord($request, $user->barangay_id);
+        $profile = $user->residentProfile()->firstOrFail();
+
+        return $this->streamGovernmentId($profile->government_id_storage_key);
+    }
+
+    private function authorizeBarangayRecord(Request $request, ?string $recordBarangayId): void
+    {
+        $adminBarangayId = $request->user()?->barangay_id;
+        if ($adminBarangayId && $recordBarangayId !== $adminBarangayId) {
+            abort(404);
+        }
+    }
+
+    private function streamGovernmentId(?string $path)
+    {
+        if (! $path || str_contains($path, '..')) {
+            abort(404);
         }
 
-        $path = ltrim(urldecode($path), '/');
-        if ($path === '' || str_contains($path, '..')) {
-            abort(404, 'File missing from server.');
+        $disk = Storage::disk('local');
+        if (! $disk->exists($path)) {
+            abort(404);
         }
 
-        if (! Storage::disk('public')->exists($path) && ! Storage::disk('local')->exists($path)) {
-            abort(404, 'File missing from server.');
-        }
-
-        $disk = Storage::disk('public')->exists($path) ? 'public' : 'local';
-        $fileContent = Storage::disk($disk)->get($path);
-
+        $fileContent = $disk->get($path);
         if (Str::endsWith($path, '.enc')) {
             $fileContent = Crypt::decrypt($fileContent);
         }
 
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $type = $finfo->buffer($fileContent);
-
-        return response($fileContent, 200)->header('Content-Type', $type);
+        $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer($fileContent);
+        return response($fileContent, 200)
+            ->header('Content-Type', $type)
+            ->header('Content-Disposition', 'inline')
+            ->header('Cache-Control', 'private, no-store, max-age=0')
+            ->header('Pragma', 'no-cache')
+            ->header('X-Content-Type-Options', 'nosniff')
+            ->header('X-Frame-Options', 'DENY')
+            ->header('Referrer-Policy', 'no-referrer');
     }
 
     private function registrationForAdmin(Request $request, string $id): ResidentRegistration

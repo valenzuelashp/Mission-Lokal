@@ -9,6 +9,7 @@ use App\Models\Notification;
 use App\Models\ResidentDocument;
 use App\Services\LocalIdentifier;
 use App\Services\ResidentReportWarningService;
+use App\Services\GovernmentIdStorage;
 use App\Support\MapHelpers;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Enums\VerificationStatus;
@@ -21,7 +22,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Crypt;
+use Illuminate\Validation\ValidationException;
 
 class ResidentController extends Controller
 {
@@ -109,11 +110,21 @@ class ResidentController extends Controller
     public function index(Request $request): Response
     {
         $barangayId = $request->user()->barangay_id;
-        $search = $request->input('search');
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'filter' => ['nullable', 'in:all,approved,in_progress,pending,rejected,unverified'],
+            'sort' => ['nullable', 'in:civic_xp,name,joined'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
+
+        $search = trim((string) ($validated['search'] ?? ''));
+        $filter = $validated['filter'] ?? 'all';
+        $sort = $validated['sort'] ?? 'civic_xp';
+        $perPage = (int) ($validated['per_page'] ?? 25);
 
         $query = User::where('barangay_id', $barangayId)
             ->where('role', 'resident')
-            ->with('residentProfile')
+            ->with(['residentProfile.badges'])
             ->withCount('concerns');
 
         if ($search) {
@@ -125,7 +136,27 @@ class ResidentController extends Controller
             });
         }
 
-        $residents = $query->latest()->get()->map(function ($user) {
+        if ($filter !== 'all') {
+            $query->whereHas('residentProfile', function ($q) use ($filter) {
+                $q->where('verification_status', $filter);
+            });
+        }
+
+        if ($sort === 'name') {
+            $query->orderBy('last_name')->orderBy('first_name')->orderBy('id');
+        } elseif ($sort === 'joined') {
+            $query->orderByDesc('created_at')->orderBy('id');
+        } else {
+            $query->leftJoin('resident_profiles', 'resident_profiles.user_id', '=', 'users.id')
+                ->select('users.*')
+                ->orderByDesc('resident_profiles.civic_xp')
+                ->orderByDesc('users.created_at')
+                ->orderBy('users.id');
+        }
+
+        $residentPage = $query->paginate($perPage)->withQueryString();
+
+        $residents = $residentPage->getCollection()->map(function ($user) {
             $profileStatus = $user->residentProfile?->verification_status;
             $status = $profileStatus?->value ?? $profileStatus ?? 'unverified';
             if ($status === 'verified') {
@@ -152,24 +183,57 @@ class ResidentController extends Controller
                 'address' => $user->residentProfile?->address ?? $user->address ?? 'No address listed',
                 'verification_status' => $status,
                 'civic_xp' => (int)($user->residentProfile?->civic_xp ?? 0),
-                'badge_count' => (int)($user->badge_count ?? 0),
+                'badge_count' => (int)($user->residentProfile?->badges->count() ?? 0),
                 'reports_count' => (int)($user->concerns_count ?? 0),
                 'joined_at' => $user->created_at ? $user->created_at->format('M d, Y') : 'Unknown',
             ];
         });
 
+        $countBase = User::query()
+            ->where('barangay_id', $barangayId)
+            ->where('role', 'resident');
+
+        if ($search) {
+            $countBase->where(function ($q) use ($search) {
+                $q->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhere('account_id', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        $countFor = function (string $status) use ($countBase) {
+            $countQuery = (clone $countBase);
+            if ($status === 'all') {
+                return $countQuery->count();
+            }
+            return $countQuery->whereHas('residentProfile', fn ($q) => $q->where('verification_status', $status))->count();
+        };
+
         $counts = [
-            'all' => $residents->count(),
-            'approved' => $residents->where('verification_status', 'approved')->count(),
-            'in_progress' => $residents->where('verification_status', 'in_progress')->count(),
-            'pending' => $residents->where('verification_status', 'pending')->count(),
-            'rejected' => $residents->where('verification_status', 'rejected')->count(),
+            'all' => $countFor('all'),
+            'approved' => $countFor('approved'),
+            'in_progress' => $countFor('in_progress'),
+            'pending' => $countFor('pending'),
+            'rejected' => $countFor('rejected'),
+            'unverified' => $countFor('unverified'),
         ];
 
         return Inertia::render('Admin/Residents/Index', [
             'residents' => $residents->values(),
             'counts' => $counts,
-            'filters' => $request->only(['search']),
+            'pagination' => [
+                'current_page' => $residentPage->currentPage(),
+                'last_page' => max(1, $residentPage->lastPage()),
+                'per_page' => $residentPage->perPage(),
+                'total' => $residentPage->total(),
+            ],
+            'filters' => [
+                'search' => $search,
+                'filter' => $filter,
+                'sort' => $sort,
+                'per_page' => $perPage,
+            ],
         ]);
     }
 
@@ -206,13 +270,7 @@ class ResidentController extends Controller
 
         $idPath = null;
         if ($request->hasFile('government_id')) {
-            $file = $request->file('government_id');
-            $extension = $file->getClientOriginalExtension();
-            $cleanName = time() . '_' . Str::random(10) . '.' . $extension . '.enc';
-            $idPath = 'government_ids/' . $cleanName;
-
-            $encryptedContent = Crypt::encrypt(file_get_contents($file->getRealPath() ?: $file->getPathname()));
-            Storage::disk('local')->put($idPath, $encryptedContent);
+            $idPath = app(GovernmentIdStorage::class)->storeEncrypted($request->file('government_id'));
         }
 
         $cleanLastName = preg_replace('/[^a-zA-Z0-9]/', '', (string) $request->last_name);
@@ -297,14 +355,23 @@ class ResidentController extends Controller
         $barangayId = $request->user()->barangay_id;
         $file = $request->file('file');
         $path = $file->getRealPath() ?: $file->getPathname();
-        $data = array_map('str_getcsv', file($path));
-        array_shift($data);
 
         DB::beginTransaction();
         try {
             $importedCount = 0;
-            foreach ($data as $row) {
-                if (count($row) < 10) continue; 
+            $handle = fopen($path, 'rb');
+            if (! $handle) {
+                throw new \RuntimeException('Could not open resident CSV upload.');
+            }
+            fgetcsv($handle);
+            while (($row = fgetcsv($handle)) !== false) {
+                if ($importedCount >= 1000) {
+                    throw ValidationException::withMessages([
+                        'file' => 'CSV imports are limited to 1,000 resident records per upload.',
+                    ]);
+                }
+                if (count($row) < 10) continue;
+                if (count($row) < 11) continue;
 
                 $accountId = LocalIdentifier::next($request->user()->barangay, LocalIdentifier::RES);
                 
@@ -347,6 +414,7 @@ class ResidentController extends Controller
 
                 $importedCount++;
             }
+            fclose($handle);
 
             DB::table('audit_logs')->insert([
                 'barangay_id' => $barangayId,
@@ -455,7 +523,7 @@ class ResidentController extends Controller
             })->toArray(),
             'documents' => $documents,
             'government_id_url' => $profile?->government_id_storage_key
-                ? '/admin/view-id/'.collect(explode('/', $profile->government_id_storage_key))->map(fn ($part) => rawurlencode($part))->implode('/')
+                ? '/admin/view-id/resident/'.rawurlencode((string) $user->id)
                 : null,
             'government_id_label' => $user->governmentIdFileLabel(),
             'government_id_is_pdf' => (bool) preg_match('/\.pdf(\.enc)?$/i', (string) ($profile?->government_id_storage_key ?? '')),

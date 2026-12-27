@@ -5,6 +5,7 @@ namespace App\Services\Concerns;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Support\ImageSanitizer;
 
 class FileUploadService
 {
@@ -18,7 +19,8 @@ class FileUploadService
      */
     public function upload(UploadedFile $file, string $folder = 'general', string $type = 'image', bool $private = false): string
     {
-        $mime = $file->getMimeType();
+        $sanitized = app(ImageSanitizer::class)->sanitize($file);
+        $mime = $sanitized['mime'];
         $allowed = $this->allowedMimes[$type] ?? $this->allowedMimes['image'];
 
         if (!in_array($mime, $allowed)) {
@@ -29,11 +31,10 @@ class FileUploadService
             throw new \InvalidArgumentException("File package boundaries exceed maximum 4MB capacity parameters.");
         }
 
-        $extension = $file->getClientOriginalExtension();
+        $extension = $sanitized['extension'];
         $cleanName = time() . '_' . Str::random(10) . '.' . $extension;
 
-        $source = $file->getRealPath() ?: $file->getPathname();
-        $bytes = ($source !== '' && $source !== false) ? file_get_contents($source) : false;
+        $bytes = $sanitized['bytes'];
         if ($bytes === false) {
             throw new \InvalidArgumentException('The uploaded file could not be read.');
         }

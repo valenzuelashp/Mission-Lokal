@@ -27,5 +27,18 @@ class ResidentRegistration extends Model
         'government_id_path',
         'parent_name',
         'parent_contact',
+        'consent_given_at',
+        'guardian_consent_attested_at',
+        'guardian_consent_verified_at',
+        'guardian_consent_verification_method',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'consent_given_at' => 'datetime',
+            'guardian_consent_attested_at' => 'datetime',
+            'guardian_consent_verified_at' => 'datetime',
+        ];
+    }
 }

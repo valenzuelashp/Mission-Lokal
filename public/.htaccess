@@ -5,6 +5,8 @@
 
     RewriteEngine On
 
+    RewriteRule ^storage/(government_ids|government-ids|private|proofs)(/|$) - [R=404,L]
+
     RewriteCond %{REQUEST_FILENAME} -d [OR]
     RewriteCond %{REQUEST_FILENAME} -f
     RewriteRule ^ - [L]

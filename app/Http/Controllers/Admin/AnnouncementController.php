@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use App\Support\ImageSanitizer;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -99,7 +101,11 @@ class AnnouncementController extends Controller
         // Process incoming cover photo files safely
         $imagePath = null;
         if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('announcements', 'public');
+            $sanitized = app(ImageSanitizer::class)->sanitize($request->file('image'));
+            $imagePath = 'announcements/'.(string) Str::uuid().'.'.$sanitized['extension'];
+            if (! Storage::disk('public')->put($imagePath, $sanitized['bytes'])) {
+                return back()->withErrors(['image' => 'The announcement image could not be saved.']);
+            }
         }
 
         $announcement = Announcement::create([
@@ -215,7 +221,11 @@ class AnnouncementController extends Controller
             if ($announcement->cover_image_url) {
                 Storage::disk('public')->delete($announcement->cover_image_url);
             }
-            $imagePath = $request->file('image')->store('announcements', 'public');
+            $sanitized = app(ImageSanitizer::class)->sanitize($request->file('image'));
+            $imagePath = 'announcements/'.(string) Str::uuid().'.'.$sanitized['extension'];
+            if (! Storage::disk('public')->put($imagePath, $sanitized['bytes'])) {
+                return back()->withErrors(['image' => 'The announcement image could not be saved.']);
+            }
         }
 
         $announcement->update([

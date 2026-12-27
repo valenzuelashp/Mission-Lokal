@@ -29,7 +29,17 @@ export default function LoginActivity({ logs, filters }: Props) {
                     </tr>)}{logs.data.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-slate-500">No sign-ins match these filters.</td></tr>}</tbody>
                 </table>
             </div>
-            <nav aria-label="Login activity pages" className="flex flex-wrap gap-2">{logs.links.map((link, index) => link.url ? <Link key={index} href={link.url} className={`rounded-lg border px-3 py-2 text-sm ${link.active ? 'bg-blue-700 text-white' : ''}`} dangerouslySetInnerHTML={{ __html: link.label }} /> : <span key={index} className="rounded-lg border px-3 py-2 text-sm opacity-40" dangerouslySetInnerHTML={{ __html: link.label }} />)}</nav>
+            <nav aria-label="Login activity pages" className="flex flex-wrap gap-2">
+                {logs.links.map((link, index) => link.url ? (
+                    <Link key={index} href={link.url} className={`rounded-lg border px-3 py-2 text-sm ${link.active ? 'bg-blue-700 text-white' : ''}`}>
+                        {link.label.replace(/<[^>]*>/g, '').replace(/&laquo;|&raquo;/g, '')}
+                    </Link>
+                ) : (
+                    <span key={index} className="rounded-lg border px-3 py-2 text-sm opacity-40">
+                        {link.label.replace(/<[^>]*>/g, '').replace(/&laquo;|&raquo;/g, '')}
+                    </span>
+                ))}
+            </nav>
         </div>
     </AdminLayout>;
 }

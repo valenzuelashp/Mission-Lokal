@@ -37,6 +37,16 @@ class MissionController extends Controller
     {
         $barangayId = $request->user()->barangay_id;
         $archivedView = $request->boolean('archived');
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'filter' => ['nullable', 'in:all,assigned,in_progress,completed,verified,overdue,past_due,merged'],
+            'sort' => ['nullable', 'in:priority,newest,due_date'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $filter = $validated['filter'] ?? 'all';
+        $sort = $validated['sort'] ?? 'priority';
+        $perPage = (int) ($validated['per_page'] ?? 25);
 
         $concerns = Concern::where('barangay_id', $barangayId)
             ->whereNull('duplicate_of_id')
@@ -46,18 +56,58 @@ class MissionController extends Controller
                 fn ($query) => $query->whereNull('archived_at'),
             )
             ->whereHas('mission', fn ($mission) => $mission->where('barangay_id', $barangayId))
-            ->with(['votes', 'category', 'duplicates.reporter', 'duplicateOf'])
-            ->get();
+            ->with(['votes', 'category', 'duplicates.reporter', 'duplicateOf', 'mission.personnel.user']);
 
-        $realMissions = Mission::with('personnel.user')
-            ->where('barangay_id', $barangayId)
-            ->whereIn('concern_id', $concerns->pluck('id'))
-            ->get()
-            ->keyBy('concern_id');
+        if ($search !== '') {
+            $concerns->where(function ($query) use ($search) {
+                $query->where('title', 'like', "%{$search}%")
+                    ->orWhere('address_text', 'like', "%{$search}%")
+                    ->orWhereHas('mission', function ($mission) use ($search) {
+                        $mission->where('id', 'like', "%{$search}%")
+                            ->orWhereHas('personnel.user', function ($user) use ($search) {
+                                $user->where('first_name', 'like', "%{$search}%")
+                                    ->orWhere('last_name', 'like', "%{$search}%");
+                            });
+                    });
+            });
+        }
+
+        if ($filter === 'assigned') {
+            $concerns->whereHas('mission', fn ($q) => $q->whereIn('status', ['assigned', 'acknowledged']));
+        } elseif ($filter === 'in_progress') {
+            $concerns->whereHas('mission', fn ($q) => $q->where('status', 'in_progress'));
+        } elseif ($filter === 'completed') {
+            $concerns->whereHas('mission', fn ($q) => $q->where('status', 'completed'));
+        } elseif ($filter === 'verified') {
+            $concerns->whereHas('mission', fn ($q) => $q->where('status', 'verified'));
+        } elseif ($filter === 'overdue') {
+            $concerns->whereHas('mission', fn ($q) => $q->where(function ($overdue) {
+                $overdue->where('is_overdue', true)->orWhere('is_escalated', true);
+            })->where('status', '!=', 'verified'));
+        } elseif ($filter === 'past_due') {
+            $concerns->whereHas('mission', fn ($q) => $q->whereNotNull('due_date')->whereDate('due_date', '<', now()));
+        } elseif ($filter === 'merged') {
+            $concerns->whereHas('duplicates');
+        }
+
+        if ($sort === 'newest') {
+            $concerns->orderByDesc('created_at')->orderBy('id');
+        } elseif ($sort === 'due_date') {
+            $concerns->orderByRaw('(select min(missions.due_date) from missions where missions.concern_id = concerns.id and missions.barangay_id = ?) asc', [$barangayId])
+                ->orderByDesc('created_at')
+                ->orderBy('id');
+        } else {
+            $concerns->orderByRaw("CASE severity WHEN 'critical' THEN 400 WHEN 'high' THEN 300 WHEN 'medium' THEN 200 WHEN 'low' THEN 100 ELSE 150 END DESC")
+                ->orderByDesc('created_at')
+                ->orderBy('id');
+        }
+
+        $concernPage = $concerns->paginate($perPage)->withQueryString();
+        $concerns = $concernPage->getCollection();
 
         $deadlinePolicy = app(ConcernResolutionDeadline::class);
-        $mappedMissions = $concerns->map(function ($concern) use ($realMissions, $deadlinePolicy) {
-            $mission = $realMissions->get($concern->id);
+        $mappedMissions = $concerns->map(function ($concern) use ($deadlinePolicy) {
+            $mission = $concern->mission;
 
             $rawId = $mission ? $mission->id : $concern->id;
 
@@ -111,25 +161,72 @@ class MissionController extends Controller
                 'has_merged_duplicates' => $mergedCount > 0,
                 'archived_at' => $concern->archived_at?->format('M d, Y g:i A'),
             ];
-        })->sortByDesc('priority_score')->values();
+        })->values();
 
         // Assign numerical Rank (1, 2, 3...)
-        $missions = $mappedMissions->map(function ($m, $index) {
-            $m['rank'] = $index + 1;
+        $rankOffset = ($concernPage->currentPage() - 1) * $concernPage->perPage();
+        $missions = $mappedMissions->map(function ($m, $index) use ($rankOffset) {
+            $m['rank'] = $rankOffset + $index + 1;
 
             return $m;
         });
 
+        $countBase = Concern::query()
+            ->where('barangay_id', $barangayId)
+            ->whereNull('duplicate_of_id')
+            ->when(
+                $archivedView,
+                fn ($query) => $query->whereNotNull('archived_at'),
+                fn ($query) => $query->whereNull('archived_at'),
+            )
+            ->whereHas('mission', fn ($mission) => $mission->where('barangay_id', $barangayId));
+
+        if ($search !== '') {
+            $countBase->where(function ($query) use ($search) {
+                $query->where('title', 'like', "%{$search}%")
+                    ->orWhere('address_text', 'like', "%{$search}%")
+                    ->orWhereHas('mission', function ($mission) use ($search) {
+                        $mission->where('id', 'like', "%{$search}%")
+                            ->orWhereHas('personnel.user', function ($user) use ($search) {
+                                $user->where('first_name', 'like', "%{$search}%")
+                                    ->orWhere('last_name', 'like', "%{$search}%");
+                            });
+                    });
+            });
+        }
+
+        $countFor = function (string $status) use ($countBase) {
+            $query = (clone $countBase);
+            if ($status === 'all') {
+                return $query->count();
+            }
+            if ($status === 'assigned') {
+                return $query->whereHas('mission', fn ($q) => $q->whereIn('status', ['assigned', 'acknowledged']))->count();
+            }
+            if ($status === 'overdue') {
+                return $query->whereHas('mission', fn ($q) => $q->where(function ($overdue) {
+                    $overdue->where('is_overdue', true)->orWhere('is_escalated', true);
+                })->where('status', '!=', 'verified'))->count();
+            }
+            if ($status === 'past_due') {
+                return $query->whereHas('mission', fn ($q) => $q->whereNotNull('due_date')->whereDate('due_date', '<', now()))->count();
+            }
+            if ($status === 'merged') {
+                return $query->whereHas('duplicates')->count();
+            }
+            return $query->whereHas('mission', fn ($q) => $q->where('status', $status))->count();
+        };
+
         $counts = [
-            'all' => $missions->count(),
-            'assigned' => $missions->where('has_mission', true)->whereIn('status', ['assigned', 'acknowledged'])->count(),
-            'acknowledged' => $missions->where('status', 'acknowledged')->count(),
-            'in_progress' => $missions->where('status', 'in_progress')->count(),
-            'completed' => $missions->where('status', 'completed')->count(),
-            'verified' => $missions->where('status', 'verified')->count(),
-            'overdue' => $missions->filter(fn ($mission) => ($mission['is_overdue'] || $mission['is_escalated']) && $mission['status'] !== 'verified')->count(),
-            'past_due' => $missions->where('is_past_due', true)->count(),
-            'merged' => $missions->where('has_merged_duplicates', true)->count(),
+            'all' => $countFor('all'),
+            'assigned' => $countFor('assigned'),
+            'acknowledged' => $countFor('acknowledged'),
+            'in_progress' => $countFor('in_progress'),
+            'completed' => $countFor('completed'),
+            'verified' => $countFor('verified'),
+            'overdue' => $countFor('overdue'),
+            'past_due' => $countFor('past_due'),
+            'merged' => $countFor('merged'),
         ];
 
         User::where('barangay_id', $barangayId)
@@ -167,6 +264,18 @@ class MissionController extends Controller
             'archived_view' => $archivedView,
             'counts' => $counts,
             'personnel' => $personnelList,
+            'pagination' => [
+                'current_page' => $concernPage->currentPage(),
+                'last_page' => max(1, $concernPage->lastPage()),
+                'per_page' => $concernPage->perPage(),
+                'total' => $concernPage->total(),
+            ],
+            'filters' => [
+                'search' => $search,
+                'filter' => $filter,
+                'sort' => $sort,
+                'per_page' => $perPage,
+            ],
         ]);
     }
 

@@ -12,7 +12,8 @@
         .eyebrow { color: #24765b; font-size: 14px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 16px; }
         h1 { font-family: DejaVu Serif, serif; font-size: 34px; margin: 0 0 16px; }
         .intro-text { font-size: 13px; margin: 0 0 16px; }
-        .name { border-bottom: 1px solid #9aa8a0; display: block; font-family: DejaVu Serif, serif; font-size: 28px; margin: 0 auto 20px; max-width: 220mm; padding: 0 12px 10px; }
+        .name { border-bottom: 1px solid #9aa8a0; display: block; font-family: DejaVu Serif, serif; font-size: 28px; margin: 0 auto 20px; max-width: 220mm; padding: 0 12px 10px; overflow-wrap: anywhere; word-break: break-word; }
+        .award, .reason-text, .meta { overflow-wrap: anywhere; word-break: break-word; }
         .reason-text { font-size: 13px; margin: 0 0 18px; }
         .award { color: #24765b; font-size: 22px; font-weight: bold; margin: 0 0 24px; }
         .meta-group { margin-top: 16px; }

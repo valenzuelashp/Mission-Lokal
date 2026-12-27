@@ -62,11 +62,13 @@ export default function AttendanceIndex({
     requests = [],
     shift_options = [],
     today,
+    pagination,
 }: {
     personnel: PersonnelRow[];
     requests: ScheduleRequest[];
     shift_options: { value: string; label: string }[];
     today: string;
+    pagination?: { current_page: number; last_page: number; per_page: number; total: number };
 }) {
     useEffect(() => {
         const timer = window.setInterval(() => {
@@ -169,6 +171,15 @@ export default function AttendanceIndex({
                             </tbody>
                         </table>
                     </div>
+                    {pagination && pagination.last_page > 1 && (
+                        <nav className="flex items-center justify-between border-t border-slate-100 px-5 py-4" aria-label="Attendance pages">
+                            <span className="text-xs font-bold text-slate-500">Page {pagination.current_page} of {pagination.last_page}</span>
+                            <div className="flex gap-2">
+                                <button type="button" disabled={pagination.current_page <= 1} onClick={() => router.replace({ url: `/admin/attendance?page=${pagination.current_page - 1}`, preserveState: true, preserveScroll: true })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-40">Previous</button>
+                                <button type="button" disabled={pagination.current_page >= pagination.last_page} onClick={() => router.replace({ url: `/admin/attendance?page=${pagination.current_page + 1}`, preserveState: true, preserveScroll: true })} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-40">Next</button>
+                            </div>
+                        </nav>
+                    )}
                 </section>
 
                 <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.8fr)]">

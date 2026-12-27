@@ -153,6 +153,10 @@ class Announcement extends Model
             return $key;
         }
 
+        if (! Storage::disk('public')->exists($key)) {
+            return null;
+        }
+
         return Storage::url($key);
     }
 

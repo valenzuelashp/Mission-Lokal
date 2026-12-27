@@ -1,6 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Archive, ClipboardPlus, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import ReportQueueTable from '@/Components/admin/ReportQueueTable';
 import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
@@ -27,6 +27,11 @@ const tabs: { key: FilterKey; label: string }[] = [
 export default function Index(props: Partial<AdminReportQueuePageProps & { counts?: Record<string, number> }>) {
     const rawReports = props.reports ?? [];
     const archivedView = Boolean(props.archived_view);
+    const initialFilters = (props as any).filters ?? {};
+    const pagination = (props as any).pagination as { current_page: number; last_page: number; per_page: number; total: number } | undefined;
+    const { url } = usePage();
+    const queryParams = new URLSearchParams(url.split('?')[1] ?? '');
+    const requestedFilter = queryParams.get('filter');
     
     const reports = useMemo(() => {
         return rawReports.map((r, idx) => ({
@@ -48,8 +53,8 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
         withdrawal_requests: reports.filter((r: any) => r.has_pending_withdrawal_request).length,
     };
 
-    const [filter, setFilter] = useState<FilterKey>('all');
-    const [search, setSearch] = useState('');
+    const [filter, setFilter] = useState<FilterKey>(tabs.some(tab => tab.key === requestedFilter) ? requestedFilter as FilterKey : 'all');
+    const [search, setSearch] = useState(initialFilters.search ?? '');
     const [scoreDisplay, setScoreDisplay] = useState<ScoreDisplay>('severity');
     const maxUpvotes = reports.reduce(
         (maxCount, report) => Math.max(maxCount, report.upvotes_count ?? 0),
@@ -66,37 +71,29 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
             .map((report, index) => ({ ...report, rank: index + 1 }));
     }, [reports, scoreDisplay]);
 
-    const filtered = useMemo(() => {
-        return rankedReports.filter((row: any) => {
-            let matchesFilter = true;
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const params = new URLSearchParams(url.split('?')[1] ?? '');
+            if (search) params.set('search', search); else params.delete('search');
+            params.delete('page');
+            router.replace({ url: `/admin/reports${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+        }, 350);
+        return () => window.clearTimeout(timer);
+    }, [search]);
 
-            if (filter === 'all') {
-                matchesFilter = true;
-            } else if (filter === 'rejected') {
-                matchesFilter = row.queue_status === 'rejected' || row.queue_status === 'spam';
-            } else if (filter === 'candidates') {
-                matchesFilter = Boolean(row.has_duplicate_candidate && !row.is_duplicate);
-            } else if (filter === 'merged') {
-                matchesFilter = Boolean(row.is_duplicate);
-            } else if (filter === 'withdrawal_requests') {
-                matchesFilter = Boolean(row.has_pending_withdrawal_request);
-            } else {
-                matchesFilter = row.queue_status === filter;
-            }
+    const setServerFilter = (next: FilterKey) => {
+        setFilter(next);
+        const params = new URLSearchParams(url.split('?')[1] ?? '');
+        if (next !== 'all') params.set('filter', next); else params.delete('filter');
+        params.delete('page');
+        router.replace({ url: `/admin/reports${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
 
-            const q = search.toLowerCase();
-            const matchesSearch =
-                !q ||
-                row.id?.toLowerCase().includes(q) ||
-                row.incident_type?.toLowerCase().includes(q) ||
-                row.location?.toLowerCase().includes(q) ||
-                row.ai_category?.toLowerCase().includes(q) ||
-                (row.duplicate_of_title && row.duplicate_of_title.toLowerCase().includes(q)) ||
-                (row.duplicate_candidate_title && row.duplicate_candidate_title.toLowerCase().includes(q));
-
-            return matchesFilter && matchesSearch;
-        });
-    }, [rankedReports, filter, search]);
+    const visitPage = (page: number) => {
+        const params = new URLSearchParams(url.split('?')[1] ?? '');
+        if (page > 1) params.set('page', String(page)); else params.delete('page');
+        router.replace({ url: `/admin/reports${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
 
     return (
         <AdminLayout title={`Mission-Lokal Admin: ${archivedView ? 'Archived Concerns' : 'Concern triage'}`}>
@@ -135,7 +132,7 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                                 <button
                                     key={tab.key}
                                     type="button"
-                                    onClick={() => setFilter(tab.key)}
+                                    onClick={() => setServerFilter(tab.key)}
                                     className={cn(
                                         'rounded-xl px-4 py-2.5 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-2xs',
                                         filter === tab.key
@@ -183,16 +180,25 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                 {/* Main Data Table Section */}
                 <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{reports.length}</strong> {archivedView ? 'archived Concerns' : 'incoming Concerns'}</span>
+                        <span>Showing <strong className="text-slate-900">{reports.length}</strong> on page {pagination?.current_page ?? 1} of <strong className="text-slate-900">{pagination?.total ?? reports.length}</strong> {archivedView ? 'archived Concerns' : 'incoming Concerns'}</span>
                         <span className="text-[11px] text-slate-400 font-normal normal-case">Updates automatically</span>
                     </div>
                     <div className="overflow-x-auto">
                         <ReportQueueTable
-                            reports={filtered}
+                            reports={rankedReports}
                             scoreDisplay={scoreDisplay}
                             maxUpvotes={maxUpvotes}
                         />
                     </div>
+                    {pagination && pagination.last_page > 1 && (
+                        <nav className="flex items-center justify-between pt-2" aria-label="Report pages">
+                            <span className="text-xs font-bold text-slate-500">Page {pagination.current_page} of {pagination.last_page}</span>
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page <= 1} onClick={() => visitPage(pagination.current_page - 1)}>Previous</Button>
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page >= pagination.last_page} onClick={() => visitPage(pagination.current_page + 1)}>Next</Button>
+                            </div>
+                        </nav>
+                    )}
                 </section>
             </div>
         </AdminLayout>

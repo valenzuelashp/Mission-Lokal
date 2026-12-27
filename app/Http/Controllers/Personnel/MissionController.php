@@ -31,6 +31,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\UnableToWriteFile;
+use App\Support\ImageSanitizer;
 
 class MissionController extends Controller
 {
@@ -69,10 +70,12 @@ class MissionController extends Controller
                     ->whereColumn('concerns.id', 'missions.concern_id')
                     ->limit(1),
             ])
-            ->latest()
-            ->get();
+            ->latest('missions.created_at')
+            ->orderByDesc('missions.id')
+            ->paginate(25)
+            ->withQueryString();
 
-        $missions = $missionsQuery
+        $missions = $missionsQuery->getCollection()
             ->filter(fn (Mission $mission) => $access->canView($personnel, $mission))
             ->map(function ($mission) use ($personnel) {
                 $concern = $mission->concern;
@@ -119,6 +122,12 @@ class MissionController extends Controller
         return Inertia::render('Personnel/Missions/Index', [
             'missions' => $missions->values(),
             'counts' => $counts,
+            'pagination' => [
+                'current_page' => $missionsQuery->currentPage(),
+                'last_page' => max(1, $missionsQuery->lastPage()),
+                'per_page' => $missionsQuery->perPage(),
+                'total' => $missionsQuery->total(),
+            ],
         ]);
     }
 
@@ -1044,15 +1053,17 @@ class MissionController extends Controller
                 ]);
 
                 foreach ($request->file('photos') as $photo) {
-                    $source = $photo->getRealPath() ?: $photo->getPathname();
-                    $bytes = is_string($source) && $source !== '' ? file_get_contents($source) : false;
-                    if ($bytes === false) {
+                    try {
+                        $sanitized = app(ImageSanitizer::class)->sanitize($photo);
+                        $bytes = $sanitized['bytes'];
+                        $extension = $sanitized['extension'];
+                    } catch (\Throwable $exception) {
                         throw ValidationException::withMessages([
-                            'photos' => 'We could not read the proof photos. Your mission is still in progress. Please try again.',
+                            'photos' => 'Use valid JPG, PNG, or WebP proof photos.',
                         ]);
                     }
 
-                    $filePath = 'proofs/'.$photo->hashName();
+                    $filePath = 'proofs/'.(string) Str::uuid().'.'.$extension;
                     try {
                         if (Storage::disk('local')->put($filePath, $bytes) === false) {
                             throw UnableToWriteFile::atLocation($filePath, 'Private storage did not accept a photo for mission '.$lockedMission->id.'.');

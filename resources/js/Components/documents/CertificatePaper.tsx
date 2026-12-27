@@ -64,6 +64,7 @@ export default function CertificatePaper({
                         header, nav, aside, .no-print { display: none !important; }
                         main { padding: 0 !important; background: white !important; max-width: none !important; }
                         .certificate-sheet { width: 100% !important; max-width: none !important; aspect-ratio: auto !important; border: 0 !important; box-shadow: none !important; }
+                        .certificate-sheet, .certificate-sheet * { break-inside: avoid !important; page-break-inside: avoid !important; overflow-wrap: anywhere; }
                     }
                 `}</style>
             )}

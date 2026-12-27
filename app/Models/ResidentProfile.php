@@ -31,7 +31,18 @@ class ResidentProfile extends Model
         'government_id_storage_key',
         'digital_id_code',
         'digital_id_verification_token',
+        'guardian_consent_attested_at',
+        'guardian_consent_verified_at',
+        'guardian_consent_verification_method',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'guardian_consent_attested_at' => 'datetime',
+            'guardian_consent_verified_at' => 'datetime',
+        ];
+    }
 
     protected $casts = [
         'civic_xp' => 'integer',

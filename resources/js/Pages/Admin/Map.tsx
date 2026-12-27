@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Layers, Radio } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import AdminFullMap from '@/Components/admin/AdminFullMap';
@@ -10,6 +10,10 @@ import type { AdminMapPageProps, IncidentTypeIcon, MapPinStatus, Severity } from
 export default function MapPage(props: Partial<AdminMapPageProps>) {
     const allPins = props.pins ?? [];
     const hotspots = props.hotspots ?? [];
+    const { url } = usePage();
+    const queryParams = new URLSearchParams(url.split('?')[1] ?? '');
+    const [serverFrom, setServerFrom] = useState(queryParams.get('from') ?? '');
+    const [serverTo, setServerTo] = useState(queryParams.get('to') ?? '');
 
     const [severity, setSeverity] = useState<'all' | Severity>('all');
     const [status, setStatus] = useState<'all' | MapPinStatus>('all');
@@ -37,6 +41,13 @@ export default function MapPage(props: Partial<AdminMapPageProps>) {
 
     const counts = useMemo(() => mapFilterCounts(allPins), [allPins]);
     const activeCount = allPins.filter((p) => p.status === 'active').length;
+
+    const visitMapBounds = (from: string, to: string) => {
+        const params = new URLSearchParams(url.split('?')[1] ?? '');
+        if (from) params.set('from', from); else params.delete('from');
+        if (to) params.set('to', to); else params.delete('to');
+        router.replace({ url: `/admin/map${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
 
     return (
         <AdminLayout title="Mission-Lokal Admin: Map">
@@ -67,6 +78,15 @@ export default function MapPage(props: Partial<AdminMapPageProps>) {
                             <strong className="text-rose-600">{hotspots.length}</strong> risk zones
                         </span>
                     </div>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
+                    <label className="text-xs font-bold text-slate-600">From
+                        <input type="date" value={serverFrom} onChange={(event) => { setServerFrom(event.target.value); visitMapBounds(event.target.value, serverTo); }} className="ml-2 h-9 rounded-xl border border-slate-200 px-3 text-xs" />
+                    </label>
+                    <label className="text-xs font-bold text-slate-600">To
+                        <input type="date" value={serverTo} onChange={(event) => { setServerTo(event.target.value); visitMapBounds(serverFrom, event.target.value); }} className="ml-2 h-9 rounded-xl border border-slate-200 px-3 text-xs" />
+                    </label>
                 </div>
 
                 {/* Responsive Container: Full vertical view on desktop, stacked on mobile with no clipped borders */}

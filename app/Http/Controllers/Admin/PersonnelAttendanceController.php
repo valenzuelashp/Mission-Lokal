@@ -23,11 +23,24 @@ class PersonnelAttendanceController extends Controller
     {
         $barangayId = $request->user()->barangay_id;
         $today = now(config('app.timezone'))->toDateString();
-        $personnel = Personnel::with(['user', 'attendances' => fn ($query) => $query->whereDate('shift_date', $today)])
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $perPage = (int) ($validated['per_page'] ?? 25);
+        $personnelPage = Personnel::with(['user', 'attendances' => fn ($query) => $query->whereDate('shift_date', $today)])
             ->whereHas('user', fn ($query) => $query->where('barangay_id', $barangayId)->where('role', 'personnel'))
+            ->when($search !== '', fn ($query) => $query->whereHas('user', function ($user) use ($search) {
+                $user->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhere('account_id', 'like', "%{$search}%");
+            }))
             ->orderBy('department')
-            ->get()
-            ->map(function (Personnel $member) use ($roster, $today) {
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->withQueryString()
+            ->through(function (Personnel $member) use ($roster, $today) {
                 $duty = $roster->currentDuty($member);
                 $schedule = $duty['schedule'] ?? $roster->scheduleFor($member, $today);
                 $scheduledToday = $schedule && (
@@ -80,6 +93,7 @@ class PersonnelAttendanceController extends Controller
             ->where('status', 'pending')
             ->whereHas('personnel.user', fn ($query) => $query->where('barangay_id', $barangayId))
             ->latest()
+            ->limit(100)
             ->get()
             ->map(fn (PersonnelScheduleChangeRequest $change) => [
                 'id' => $change->id,
@@ -98,10 +112,17 @@ class PersonnelAttendanceController extends Controller
             ]);
 
         return Inertia::render('Admin/Attendance/Index', [
-            'personnel' => $personnel,
+            'personnel' => $personnelPage->getCollection()->values(),
             'requests' => $requests,
             'shift_options' => PersonnelShift::options(),
             'today' => Carbon::parse($today)->format('l, F j, Y'),
+            'pagination' => [
+                'current_page' => $personnelPage->currentPage(),
+                'last_page' => max(1, $personnelPage->lastPage()),
+                'per_page' => $personnelPage->perPage(),
+                'total' => $personnelPage->total(),
+            ],
+            'filters' => ['search' => $search, 'per_page' => $perPage],
         ]);
     }
 

@@ -102,6 +102,14 @@ class ReportController extends Controller
     {
         $barangayId = $request->user()->barangay_id;
         $archivedView = $request->boolean('archived');
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'filter' => ['nullable', 'string', 'max:30'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $filter = $validated['filter'] ?? 'all';
+        $perPage = (int) ($validated['per_page'] ?? 25);
         $concerns = Concern::where('barangay_id', $barangayId)
             ->when(
                 $archivedView,
@@ -125,8 +133,43 @@ class ReportController extends Controller
             ])
             ->withExists([
                 'withdrawalRequests as has_pending_withdrawal_request' => fn ($query) => $query->where('status', 'pending'),
-            ])
-            ->get();
+            ]);
+
+        if ($search !== '') {
+            $concerns->where(function ($query) use ($search) {
+                $query->where('title', 'like', "%{$search}%")
+                    ->orWhere('address_text', 'like', "%{$search}%")
+                    ->orWhere('id', 'like', "%{$search}%");
+            });
+        }
+
+        if ($filter === 'rejected') {
+            $concerns->whereIn('status', ['rejected', 'spam']);
+        } elseif ($filter === 'under_review') {
+            $concerns->where('status', 'under_review');
+        } elseif ($filter === 'active') {
+            $concerns->where('status', 'active');
+        } elseif ($filter === 'ai_pending') {
+            $concerns->whereIn('status', ['submitted']);
+        } elseif ($filter === 'ai_processed') {
+            $concerns->where('status', 'ai_processed');
+        } elseif ($filter === 'analysis_missing') {
+            $concerns->where('status', 'ai_processed')->whereDoesntHave('currentAiAnalysis');
+        } elseif ($filter === 'candidates') {
+            $concerns->whereHas('currentAiAnalysis', fn ($q) => $q->whereNotNull('duplicate_candidate_id'));
+        } elseif ($filter === 'merged') {
+            $concerns->whereNotNull('duplicate_of_id');
+        } elseif ($filter === 'withdrawal_requests') {
+            $concerns->whereHas('withdrawalRequests', fn ($q) => $q->where('status', 'pending'));
+        }
+
+        $concernPage = $concerns
+            ->orderByRaw("CASE severity WHEN 'critical' THEN 400 WHEN 'high' THEN 300 WHEN 'medium' THEN 200 WHEN 'low' THEN 100 ELSE 150 END DESC")
+            ->orderByDesc('created_at')
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->withQueryString();
+        $concerns = $concernPage->getCollection();
 
         $reports = $concerns->map(function ($c) {
             $status = $c->status->value ?? $c->status;
@@ -185,22 +228,47 @@ class ReportController extends Controller
             ];
         })->sortByDesc('priority_score')->values();
 
+        $countBase = Concern::query()
+            ->where('barangay_id', $barangayId)
+            ->when(
+                $archivedView,
+                fn ($query) => $query->whereNotNull('archived_at'),
+                fn ($query) => $query->whereNull('archived_at'),
+            );
+        if ($search !== '') {
+            $countBase->where(function ($query) use ($search) {
+                $query->where('title', 'like', "%{$search}%")
+                    ->orWhere('address_text', 'like', "%{$search}%")
+                    ->orWhere('id', 'like', "%{$search}%");
+            });
+        }
+        $countForStatus = function (array $statuses) use ($countBase) {
+            return (clone $countBase)->whereIn('status', $statuses)->count();
+        };
+
         return Inertia::render('Admin/Reports/Index', [
             'reports' => $reports,
             'archived_view' => $archivedView,
             'counts' => [
-                'all' => $reports->count(),
-                'ai_pending' => $reports->where('queue_status', 'ai_pending')->count(),
-                'ai_processed' => $reports->where('queue_status', 'ai_processed')->count(),
-                'analysis_missing' => $reports->where('queue_status', 'analysis_missing')->count(),
-                'under_review' => $reports->where('queue_status', 'under_review')->count(),
-                'active' => $reports->where('queue_status', 'active')->count(),
-                'rejected' => $reports->where('queue_status', 'rejected')->count(),
-                'duplicates' => $reports->filter(fn ($r) => $r['is_duplicate'] || $r['is_merged_master'] || $r['has_duplicate_candidate'])->count(),
-                'candidates' => $reports->where('has_duplicate_candidate', true)->where('is_duplicate', false)->count(),
-                'merged' => $reports->where('is_duplicate', true)->count(),
-                'withdrawal_requests' => $reports->where('has_pending_withdrawal_request', true)->count(),
+                'all' => (clone $countBase)->count(),
+                'ai_pending' => $countForStatus(['submitted']),
+                'ai_processed' => $countForStatus(['ai_processed']),
+                'analysis_missing' => (clone $countBase)->where('status', 'ai_processed')->whereDoesntHave('currentAiAnalysis')->count(),
+                'under_review' => $countForStatus(['under_review']),
+                'active' => $countForStatus(['active']),
+                'rejected' => $countForStatus(['rejected', 'spam']),
+                'duplicates' => (clone $countBase)->where(fn ($q) => $q->whereNotNull('duplicate_of_id')->orWhereHas('duplicates'))->count(),
+                'candidates' => (clone $countBase)->whereHas('currentAiAnalysis', fn ($q) => $q->whereNotNull('duplicate_candidate_id'))->count(),
+                'merged' => (clone $countBase)->whereNotNull('duplicate_of_id')->count(),
+                'withdrawal_requests' => (clone $countBase)->whereHas('withdrawalRequests', fn ($q) => $q->where('status', 'pending'))->count(),
             ],
+            'pagination' => [
+                'current_page' => $concernPage->currentPage(),
+                'last_page' => max(1, $concernPage->lastPage()),
+                'per_page' => $concernPage->perPage(),
+                'total' => $concernPage->total(),
+            ],
+            'filters' => ['search' => $search, 'filter' => $filter, 'per_page' => $perPage],
         ]);
     }
 

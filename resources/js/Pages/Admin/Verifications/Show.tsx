@@ -28,6 +28,8 @@ interface User {
     mobile: string;
     parent_name?: string;
     parent_contact?: string;
+    is_minor?: boolean;
+    guardian_consent_attested_at?: string | null;
     resident_profile: ResidentProfile | null;
 }
 
@@ -46,6 +48,8 @@ export default function Show({
     const [showApproveBox, setShowApproveBox] = useState(false);
     const [physicalRecordChecked, setPhysicalRecordChecked] = useState(false);
     const [recordWarning, setRecordWarning] = useState(false);
+    const [guardianConsentVerified, setGuardianConsentVerified] = useState(false);
+    const [guardianConsentWarning, setGuardianConsentWarning] = useState(false);
 
     const approveForm = useForm({
         first_name: resident.first_name,
@@ -58,6 +62,8 @@ export default function Show({
         city: resident.city,
         province: resident.province,
         mobile: resident.mobile || '',
+        guardian_consent_verified: false,
+        guardian_consent_verification_method: '',
     });
 
     const { data: rejectData, setData: setRejectData, post: postReject, processing: rejecting, errors: rejectErrors } = useForm({
@@ -70,12 +76,18 @@ export default function Show({
             setRecordWarning(true);
             return;
         }
+        if (resident.is_minor && (!guardianConsentVerified || !approveForm.data.guardian_consent_verification_method)) {
+            setGuardianConsentWarning(true);
+            return;
+        }
         setRecordWarning(false);
+        setGuardianConsentWarning(false);
         setShowRejectBox(false);
         setShowApproveBox(true);
     };
 
     const confirmApprove = () => {
+        approveForm.setData('guardian_consent_verified', guardianConsentVerified);
         approveForm.post(route('admin.verifications.approve', resident.id));
     };
 
@@ -86,11 +98,9 @@ export default function Show({
         });
     };
 
-    const getImageUrl = (path: string) => {
-        if (!path) return '';
-        if (path.startsWith('http')) return path;
-        return `/admin/view-id/${path.split('/').map(encodeURIComponent).join('/')}`;
-    };
+    const getImageUrl = () => canDecide
+        ? `/admin/view-id/registration/${encodeURIComponent(resident.id)}`
+        : `/admin/view-id/resident/${encodeURIComponent(resident.id)}`;
 
     const idPath = resident.resident_profile?.government_id_storage_key || '';
     const isPdfId = /\.pdf(\.enc)?$/i.test(idPath);
@@ -240,6 +250,54 @@ export default function Show({
                                 </label>
                             </div>}
 
+                            {canDecide && resident.is_minor && (
+                                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-3">
+                                    <p className="text-xs font-black text-amber-950">Minor guardian consent verification</p>
+                                    <p className="text-xs leading-relaxed text-amber-900">
+                                        Attestation recorded: {resident.guardian_consent_attested_at ? 'Yes' : 'No / unavailable'}.
+                                        Verify consent directly with the listed parent or guardian before approval.
+                                    </p>
+                                    <label className="flex items-start gap-3 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={guardianConsentVerified}
+                                            onChange={(event) => {
+                                                setGuardianConsentVerified(event.target.checked);
+                                                approveForm.setData('guardian_consent_verified', event.target.checked);
+                                                setGuardianConsentWarning(false);
+                                            }}
+                                            className="mt-0.5 h-4 w-4"
+                                        />
+                                        <span className="text-xs font-bold text-amber-950">
+                                            I verified the parent/guardian consent for this minor account.
+                                        </span>
+                                    </label>
+                                    <div>
+                                        <label htmlFor="guardian_consent_verification_method" className="mb-1 block text-xs font-bold text-amber-950">Verification method</label>
+                                        <select
+                                            id="guardian_consent_verification_method"
+                                            value={approveForm.data.guardian_consent_verification_method}
+                                            onChange={(event) => {
+                                                approveForm.setData('guardian_consent_verification_method', event.target.value);
+                                                setGuardianConsentWarning(false);
+                                            }}
+                                            className="h-10 w-full rounded-lg border border-amber-300 bg-white px-3 text-xs"
+                                        >
+                                            <option value="">Select method</option>
+                                            <option value="phone_call">Phone call</option>
+                                            <option value="email">Email</option>
+                                            <option value="in_person">In person</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
+
+                            {canDecide && guardianConsentWarning && (
+                                <p role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
+                                    Confirm guardian consent and select a verification method before approving this minor account.
+                                </p>
+                            )}
+
                             {canDecide && recordWarning && (
                                 <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
                                     Confirm that you have checked the physical barangay records before approving.
@@ -307,13 +365,13 @@ export default function Show({
                                     {idPath ? (
                                         isPdfId ? (
                                             <iframe
-                                                src={getImageUrl(idPath)}
+                                                src={getImageUrl()}
                                                 title="Resident Government ID"
                                                 className="h-[550px] w-full rounded-2xl border border-slate-700 bg-white shadow-xl"
                                             />
                                         ) : (
                                             <img 
-                                                src={getImageUrl(idPath)} 
+                                                src={getImageUrl()}
                                                 alt="Resident Government ID" 
                                                 className="max-w-full max-h-[550px] object-contain rounded-2xl border border-slate-700 shadow-2xl bg-white"
                                             />

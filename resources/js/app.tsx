@@ -23,7 +23,7 @@ function applyRouteTheme(component?: string) {
         return;
     }
 
-    if (component === 'Home' || component.startsWith('Auth/') || component === 'Legal/Privacy') {
+    if (component === 'Home' || component.startsWith('Auth/')) {
         document.documentElement.classList.remove('dark');
         return;
     }

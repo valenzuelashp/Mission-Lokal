@@ -1,6 +1,6 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Search, Users, UserPlus, X, ShieldAlert, Copy, ArrowRight, ChevronDown, ChevronUp, FolderKanban } from 'lucide-react';
-import { useMemo, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import ResidentsTable from '@/Components/admin/ResidentsTable';
 import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
@@ -24,9 +24,12 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
     const residents = props.residents ?? [];
     const counts = props.counts ?? residentCounts(residents);
     const { flash } = usePage().props as any;
+    const initialFilters = (props as any).filters ?? {};
+    const pagination = (props as any).pagination as { current_page: number; last_page: number; per_page: number; total: number } | undefined;
 
-    const [filter, setFilter] = useState<FilterKey>('all');
-    const [search, setSearch] = useState('');
+    const [filter, setFilter] = useState<FilterKey>((initialFilters.filter ?? 'all') as FilterKey);
+    const [search, setSearch] = useState(initialFilters.search ?? '');
+    const [sort, setSort] = useState(initialFilters.sort ?? 'civic_xp');
     const [showAddForm, setShowAddForm] = useState(false);
     const [credentialsData, setCredentialsData] = useState<any>(null);
     const [isManualMinor, setIsManualMinor] = useState(false);
@@ -102,28 +105,34 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
         setTimeout(() => setCopied(false), 2000);
     };
 
-    const filtered = useMemo(() => {
-        const q = search.toLowerCase();
+    const visitWithFilters = (next: { search?: string; filter?: FilterKey; sort?: string; page?: number }) => {
+        const params = new URLSearchParams();
+        const nextSearch = next.search ?? search;
+        const nextFilter = next.filter ?? filter;
+        const nextSort = next.sort ?? sort;
+        if (nextSearch) params.set('search', nextSearch);
+        if (nextFilter !== 'all') params.set('filter', nextFilter);
+        if (nextSort !== 'civic_xp') params.set('sort', nextSort);
+        if (next.page && next.page > 1) params.set('page', String(next.page));
+        router.replace({ url: `/admin/residents${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
 
-        return residents
-            .filter((row) => {
-                const matchesFilter = filter === 'all' || row.verification_status === filter;
-                const matchesSearch =
-                    !q ||
-                    row.full_name.toLowerCase().includes(q) ||
-                    row.account_id.toLowerCase().includes(q) ||
-                    row.address.toLowerCase().includes(q) ||
-                    (row.email?.toLowerCase().includes(q) ?? false) ||
-                    (row.mobile?.includes(q) ?? false);
+    useEffect(() => {
+        const timer = window.setTimeout(() => visitWithFilters({ search }), 350);
+        return () => window.clearTimeout(timer);
+    }, [search]);
 
-                return matchesFilter && matchesSearch;
-            })
-            .sort((a, b) => b.civic_xp - a.civic_xp);
-    }, [residents, filter, search]);
+    const setServerFilter = (next: FilterKey) => {
+        setFilter(next);
+        visitWithFilters({ filter: next, page: 1 });
+    };
 
-    const pendingReview = residents.filter(
-        (r) => r.verification_status === 'pending' || r.verification_status === 'in_progress',
-    ).length;
+    const setServerSort = (next: string) => {
+        setSort(next);
+        visitWithFilters({ sort: next, page: 1 });
+    };
+
+    const pendingReview = (counts.pending ?? 0) + (counts.in_progress ?? 0);
 
     return (
         <AdminLayout title="Mission-Lokal Admin: Residents">
@@ -368,7 +377,7 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
                                 <button
                                     key={tab.key}
                                     type="button"
-                                    onClick={() => setFilter(tab.key)}
+                                    onClick={() => setServerFilter(tab.key)}
                                     className={cn(
                                         'rounded-xl px-4 py-2.5 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-2xs',
                                         filter === tab.key
@@ -399,16 +408,39 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
                             />
                         </div>
                     </div>
+                    <div className="flex justify-end">
+                        <label className="text-xs font-bold text-slate-600">
+                            Sort:
+                            <select
+                                value={sort}
+                                onChange={(event) => setServerSort(event.target.value)}
+                                className="ml-2 h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                            >
+                                <option value="civic_xp">Civic XP</option>
+                                <option value="name">Name</option>
+                                <option value="joined">Newest joined</option>
+                            </select>
+                        </label>
+                    </div>
                 </div>
 
                 {/* Main Data Table Section */}
                 <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-2xs sm:p-6 space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        <span>Showing <strong className="text-slate-900">{filtered.length}</strong> of <strong className="text-slate-900">{residents.length}</strong> residents · sorted by Civic XP</span>
+                        <span>Showing <strong className="text-slate-900">{residents.length}</strong> on page {pagination?.current_page ?? 1} of <strong className="text-slate-900">{pagination?.total ?? residents.length}</strong> residents</span>
                     </div>
                     <div className="overflow-x-auto">
-                        <ResidentsTable residents={filtered} />
+                        <ResidentsTable residents={residents} />
                     </div>
+                    {pagination && pagination.last_page > 1 && (
+                        <nav className="flex flex-wrap items-center justify-between gap-3 pt-2" aria-label="Resident pages">
+                            <span className="text-xs font-bold text-slate-500">Page {pagination.current_page} of {pagination.last_page}</span>
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page <= 1} onClick={() => visitWithFilters({ page: pagination.current_page - 1 })}>Previous</Button>
+                                <Button type="button" variant="outline" size="sm" disabled={pagination.current_page >= pagination.last_page} onClick={() => visitWithFilters({ page: pagination.current_page + 1 })}>Next</Button>
+                            </div>
+                        </nav>
+                    )}
                 </section>
             </div>
         </AdminLayout>

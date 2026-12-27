@@ -55,7 +55,7 @@ return new class extends Migration
                         continue;
                     }
 
-                    $target = 'private/concerns/'.$media->concern_id.'/'.$media->id.'-'.basename(str_replace('\\', '/', $source));
+                    $target = 'concerns/'.$media->concern_id.'/'.$media->id.'-'.basename(str_replace('\\', '/', $source));
                     $stream = Storage::disk('public')->readStream($source);
                     if (! is_resource($stream)) {
                         throw new RuntimeException("Unable to read sensitive concern media: {$source}");
@@ -84,7 +84,7 @@ return new class extends Migration
                         continue;
                     }
 
-                    $target = 'private/proofs/'.$media->proof_id.'/'.$media->id.'-'.basename(str_replace('\\', '/', $source));
+                    $target = 'proofs/'.$media->proof_id.'/'.$media->id.'-'.basename(str_replace('\\', '/', $source));
                     $stream = Storage::disk('public')->readStream($source);
                     if (! is_resource($stream)) {
                         throw new RuntimeException("Unable to read sensitive mission proof: {$source}");

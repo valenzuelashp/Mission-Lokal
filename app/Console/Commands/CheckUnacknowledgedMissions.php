@@ -36,6 +36,7 @@ class CheckUnacknowledgedMissions extends Command
             ->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])
             ->where('is_escalated', false)
             ->chunkById(500, function ($missions) use (&$escalatedCount) {
+                $escalatedMissionsByBarangay = [];
                 $settings = BarangaySetting::query()
                     ->whereIn('barangay_id', $missions->pluck('barangay_id')->unique())
                     ->get()
@@ -78,20 +79,30 @@ class CheckUnacknowledgedMissions extends Command
                             'Escalated after an active personnel assignment exceeded its acknowledgment timeout.',
                         );
 
-                        Notification::notifyBarangayAdmins(
-                            $mission->barangay_id,
-                            'mission_escalated',
-                            'Mission Unacknowledged',
-                            'Mission '.substr($mission->id, 0, 8).' exceeded its '.$timeoutHours.'-hour acknowledgment window.',
-                            ['mission_id' => $mission->id],
-                        );
-
                         return true;
                     });
 
                     if ($escalated) {
                         $escalatedCount++;
+                        $escalatedMissionsByBarangay[$mission->barangay_id][] = [
+                            'mission_id' => $mission->id,
+                            'timeout_hours' => $timeoutHours,
+                        ];
                     }
+                }
+
+                foreach ($escalatedMissionsByBarangay as $barangayId => $escalations) {
+                    $count = count($escalations);
+                    Notification::notifyBarangayAdmins(
+                        $barangayId,
+                        'mission_escalated',
+                        'Missions Unacknowledged',
+                        "{$count} mission".($count === 1 ? '' : 's').' exceeded their acknowledgment window.',
+                        [
+                            'mission_ids' => array_column($escalations, 'mission_id'),
+                            'escalation_count' => $count,
+                        ],
+                    );
                 }
             });
 

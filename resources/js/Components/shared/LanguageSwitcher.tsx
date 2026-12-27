@@ -6,7 +6,7 @@ import type { PageProps } from '@/Types';
 import { setAppLocale, type AppLocale } from '@/Lib/i18n';
 
 export default function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
-    const { locale = 'fil' } = usePage<PageProps & { locale?: 'en' | 'fil' }>().props;
+    const { locale = 'en' } = usePage<PageProps & { locale?: 'en' | 'fil' }>().props;
     const [selectedLocale, setSelectedLocale] = useState<AppLocale>(locale);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -50,7 +50,7 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500">
                     <Globe2 className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <span>Language / Wika</span>
+                <span>Language</span>
             </label>
             <div className="relative">
                 {!compact && (
@@ -69,7 +69,7 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
                             void changeLanguage(nextLocale);
                         }
                     }}
-                    aria-label="Select language / Pumili ng wika"
+                    aria-label="Select language"
                     className={compact
                         ? 'h-9 w-[3.75rem] appearance-none rounded-xl border border-slate-200/90 bg-white/95 py-0 pl-2.5 pr-6 text-[11px] font-black text-slate-700 shadow-sm outline-none transition-all hover:border-slate-300 hover:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:cursor-wait disabled:opacity-60'
                         : 'h-11 w-[10.5rem] appearance-none rounded-2xl border border-slate-200 bg-slate-50 py-0 pl-9 pr-9 text-xs font-black text-slate-700 shadow-sm outline-none transition-all hover:border-slate-300 hover:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:cursor-wait disabled:opacity-60'}

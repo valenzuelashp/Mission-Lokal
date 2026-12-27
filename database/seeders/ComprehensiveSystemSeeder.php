@@ -215,6 +215,8 @@ class ComprehensiveSystemSeeder extends Seeder
             'first_name' => 'System',
             'last_name' => 'Admin',
             'password' => Hash::make('password'),
+            'must_change_password' => true,
+            'password_prompt_snoozed_on' => null,
             'profile_edit_status' => 'none',
             'is_active' => true,
             'last_login_at' => now(),
@@ -230,6 +232,8 @@ class ComprehensiveSystemSeeder extends Seeder
             'first_name' => 'Triage',
             'last_name' => 'Admin',
             'password' => Hash::make('password'),
+            'must_change_password' => true,
+            'password_prompt_snoozed_on' => null,
             'profile_edit_status' => 'none',
             'is_active' => true,
         ]);
@@ -352,6 +356,8 @@ class ComprehensiveSystemSeeder extends Seeder
                 'email' => $pu['email'],
                 'mobile' => $pu['mobile'],
                 'password' => Hash::make('password'),
+                'must_change_password' => true,
+                'password_prompt_snoozed_on' => null,
                 'is_active' => true,
             ])->save();
 
@@ -461,6 +467,8 @@ class ComprehensiveSystemSeeder extends Seeder
                 'email' => $ru['email'],
                 'mobile' => $ru['mobile'],
                 'password' => Hash::make('password'),
+                'must_change_password' => true,
+                'password_prompt_snoozed_on' => null,
                 'is_active' => true,
             ])->save();
 

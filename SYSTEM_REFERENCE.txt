@@ -1,10 +1,13 @@
-MISSION-LOKAL - COMPLETE IMPLEMENTED SYSTEM REFERENCE
+﻿MISSION-LOKAL - COMPLETE IMPLEMENTED SYSTEM REFERENCE
+Product title: Mission-Lokal: AI-Enabled Barangay Residents’ Concern Management and Response System
 Generated from executable application code, migrations, routes, controllers, layouts, pages, jobs, scheduled tasks, and project documentation.
 Repository documentation is retained as background design intent, but executable code is authoritative where they differ.
 
 1. PRODUCT PURPOSE
 ------------------
-Mission-Lokal is a Laravel/Inertia React Progressive Web App for barangay-level incident reporting, response coordination, resident identity verification, administrative operations, field personnel mission execution, blotters, announcements, documents, library resources, and inter-role notifications.
+Mission-Lokal is a Laravel/Inertia React Progressive Web App for barangay-level resident concern management and response coordination, resident identity verification, administrative operations, field personnel mission execution, blotters, announcements, document requests, library resources, calendar/attendance, civic recognition, and inter-role notifications.
+
+Mission-Lokal: AI-Enabled Barangay Residents’ Concern Management and Response System. AI is decision support; implemented safeguards, local fallback analysis, and staff review remain authoritative for report disposition.
 
 The core process is:
 1. Resident registers and uploads a government ID.
@@ -69,6 +72,8 @@ Separate admin/personnel login:
 Registration:
 - /register accepts first name, optional middle name, last name, name extension, house/street, barangay/city/province, birthday, email, mobile, government ID, optional parent or guardian information, and privacy consent.
 - Residents must be at least 12 years old.
+- Applicants under 18 must provide parent/guardian details and attest guardian consent. Minor consent attestation is recorded; approval requires an authorized barangay staff member to record direct guardian-consent verification and a verification method (phone call, email, or in person).
+- The system’s guardian-consent workflow is an application safeguard, not evidence by itself that legal, institutional, or regulatory consent requirements have been met for every deployment.
 - Parent name and parent contact are required when age is below 18.
 - Government ID supports JPG, JPEG, PNG, or PDF up to 2 MB.
 - The system rejects duplicate approved identity records based on normalized first name, last name, and birthday.
@@ -110,7 +115,7 @@ Authenticated root redirects by role:
 - resident with approved verification -> /feed
 - unapproved resident -> /verification/waiting
 
-The application exposes 214 application routes in route:list, grouped below. Closure-rendered and controller-backed routes are both included. Verify this count with `php artisan route:list --json` when routes change.
+The application exposes 232 application routes in route:list at the time of this reference audit. Closure-rendered and controller-backed routes are both included. The exact route inventory is appended in section 23 and should be regenerated/verified with `php artisan route:list --json` when routes change.
 
 6. RESIDENT MODULES AND ACTIONS
 --------------------------------
@@ -230,7 +235,7 @@ Personnel/departments:
 - /admin/departments lists/creates barangay departments.
 - /admin/personnel lists personnel.
 - /admin/attendance shows schedule and attendance states, schedule history, and pending schedule-change requests; it has no separate availability toggle or leave tracker.
-- Admin assigns effective-dated workdays and hours for all personnel. Peace & Order Tanods can be assigned one of three fixed daily windows: 08:00–16:00, 16:00–00:00, or 00:00–08:00.
+- Admin assigns effective-dated workdays and hours for all personnel. Peace & Order Tanods can be assigned one of three fixed daily windows: 08:00â€“16:00, 16:00â€“00:00, or 00:00â€“08:00.
 - Tanod schedules are assigned per person; the system does not automatically rotate staff or guarantee minimum coverage for every shift.
 - Admin approves or rejects personnel schedule-change requests; schedule history is retained.
 - Admin creates personnel accounts and assigns department, role, shift, zone/location, contact, and credentials.
@@ -333,7 +338,7 @@ Attendance and schedule:
 Proof:
 - /personnel/missions/{mission}/proof renders proof upload.
 - Personnel can submit only for an in-progress mission after every prescribed checklist item is complete.
-- Submission requires a 20–2,000 character work summary and 1–5 JPG/PNG photos, each at least 720 × 480 pixels in either orientation (landscape or portrait) and no larger than 5 MB.
+- Submission requires a 20â€“2,000 character work summary and 1â€“5 JPG/PNG photos, each at least 720 Ã— 480 pixels in either orientation (landscape or portrait) and no larger than 5 MB.
 - The assigned mission location is recorded by default; work-site GPS is optional. If work happened earlier, personnel should include when it happened in the summary; there is no separate work-date field.
 - Proof drafts and queued offline photos stay in browser storage on that device and upload when connectivity returns. A successful submission completes the mission and notifies the admin for verification.
 - Proof submission stores mission proof and media.
@@ -692,3 +697,340 @@ Attendance, Missions Index/Show/Proof, Calendar, Notifications.
 
 Super admin:
 Dashboard, Barangays Index/Appeals, ProfileEdits Index, ClearanceRequests Index.
+23. CURRENT COMPLETENESS AUDIT AND EXACT ROUTE INVENTORY
+---------------------------------------------------
+Audit date: 2026-12-26
+Verified route count: 232
+Verified Inertia page count: 86
+Verified controller count: 59
+
+CURRENT SYSTEM SCOPE (not exhaustive by itself):
+- Public Home and guest/Auth flows: login, resident/admin-personnel login, registration, account-status/resubmission, password reset, report appeal, privacy, suspended-barangay appeal, digital-ID verification, login approval, trusted-device pairing, session lock, and trusted-device management.
+- Resident portal: feed, concern submission/tracking/edit/withdrawal/archive/vote/clarification, resolutions, blotters, announcements/volunteer, calendar, documents, library, Barangay Help, profile/edit/photo/civic certificates, login activity, notifications, and security OTP/password/PIN flows.
+- Admin: dashboard, analytics, map, DILG report preview/export, report queue/intake/review/reanalysis/verdict/merge/spam/appeal/withdrawal actions, missions/checklists/referrals/proof verification/resolution posts, departments/personnel/attendance, resident verification/profile edits/resident management/civic recognition, blotters, calendar, announcements, documents/templates/signatures/library, audit, login activity, and settings.
+- Personnel: mission queue/detail/status/checklist/turnover/proof, attendance/check-in/check-out/schedule requests, calendar, and notifications.
+- Super admin: platform dashboard, barangay CRUD/admin creation/suspension/appeals, profile edits, and security clearances.
+- Shared: English/Filipino global language preference, resident/admin/personnel/super-admin layouts, PWA/service worker/offline-oriented behavior, web push and email login approval fallbacks, session PIN lock, notifications, private media/Government-ID access, audit and background jobs.
+- AI scope: Gemini concern analysis and Barangay Help/chat when configured; local/rule-based fallback; AI recommendations are not autonomous approval, rejection, merge, dispatch, or dismissal decisions.
+
+EXACT ROUTE:list INVENTORY (method/URI/name):
+GET|HEAD | / | -
+GET|HEAD | account-status | account.status
+GET|HEAD | account-status/resubmit-form/{id} | account.resubmit.form
+POST | account-status/resubmit-form/{id} | account.resubmit.store
+GET|HEAD | admin | admin.dashboard
+GET|HEAD | admin-personnel/login | admin-personnel.login
+POST | admin-personnel/login | -
+GET|HEAD | admin/analytics | admin.analytics
+GET|HEAD | admin/announcements | admin.announcements.index
+POST | admin/announcements | admin.announcements.store
+GET|HEAD | admin/announcements/create | admin.announcements.create
+PUT | admin/announcements/{announcement} | admin.announcements.update
+DELETE | admin/announcements/{announcement} | admin.announcements.destroy
+GET|HEAD | admin/announcements/{announcement}/edit | admin.announcements.edit
+GET|HEAD | admin/attendance | admin.attendance.index
+POST | admin/attendance/requests/{id}/resolve | admin.attendance.requests.resolve
+POST | admin/attendance/schedules | admin.attendance.schedules.assign
+GET|HEAD | admin/audit | admin.audit
+GET|HEAD | admin/audit-logs | admin.audit-logs
+GET|HEAD | admin/blotters | admin.blotters.index
+GET|HEAD | admin/blotters/{blotter} | admin.blotters.show
+POST | admin/blotters/{blotter}/approve | admin.blotters.approve
+GET|HEAD | admin/calendar | admin.calendar
+GET|HEAD | admin/civic-recognition | admin.civic-recognition.index
+GET|HEAD | admin/civic-recognition/{userId}/certificate | admin.civic-recognition.certificate
+GET|HEAD | admin/departments | admin.departments.index
+POST | admin/departments | admin.departments.store
+GET|HEAD | admin/documents | admin.documents.index
+GET|HEAD | admin/documents/requests/{documentRequest} | admin.documents.requests.show
+POST | admin/documents/requests/{documentRequest}/status | admin.documents.requests.status
+POST | admin/documents/signature | admin.documents.signature
+POST | admin/documents/templates | admin.documents.store
+GET|HEAD | admin/documents/templates/create | admin.documents.create
+PUT | admin/documents/templates/{template} | admin.documents.update
+DELETE | admin/documents/templates/{template} | admin.documents.destroy
+GET|HEAD | admin/documents/templates/{template}/edit | admin.documents.edit
+GET|HEAD | admin/library | admin.library.index
+POST | admin/library | admin.library.store
+PUT | admin/library/{id} | admin.library.update
+DELETE | admin/library/{id} | admin.library.destroy
+GET|HEAD | admin/library/{id}/edit | admin.library.edit
+GET|HEAD | admin/login-activity | admin.login-activity
+GET|HEAD | admin/map | admin.map.index
+GET|HEAD | admin/mission-board | admin.missions.board
+GET|HEAD | admin/missions | admin.missions.index
+POST | admin/missions | admin.missions.store
+GET|HEAD | admin/missions/{mission} | admin.missions.show
+POST | admin/missions/{mission}/checklist-items | admin.missions.checklist-items.store
+POST | admin/missions/{mission}/external-referrals | admin.missions.external-referrals.store
+POST | admin/missions/{mission}/external-referrals/{referral}/updates | admin.missions.external-referrals.updates.store
+POST | admin/missions/{mission}/personnel | admin.missions.personnel.add
+POST | admin/missions/{mission}/personnel/{personnel}/resend-sms | admin.missions.personnel.resend-sms
+POST | admin/missions/{mission}/resolution-post | admin.missions.resolution-post.publish
+POST | admin/missions/{mission}/review-requests/{reviewRequest}/resolve | admin.missions.review-requests.resolve
+POST | admin/missions/{mission}/verify | admin.missions.verify
+GET|HEAD | admin/notifications | admin.notifications.index
+POST | admin/notifications/read-all | admin.notifications.read-all
+GET|HEAD | admin/personnel | admin.personnel.index
+POST | admin/personnel | admin.personnel.store
+PATCH | admin/personnel/{id}/archive | admin.personnel.archive
+PATCH | admin/personnel/{id}/information | admin.personnel.information.update
+PATCH | admin/personnel/{id}/role | admin.personnel.role.update
+GET|HEAD | admin/profile-edits | admin.profile-edits.index
+POST | admin/profile-edits/{id}/approve | admin.profile-edits.approve
+POST | admin/profile-edits/{id}/reject | admin.profile-edits.reject
+GET|HEAD | admin/reports | admin.reports.index
+GET|HEAD | admin/reports/dilg | admin.reports.dilg
+GET|HEAD | admin/reports/dilg/pdf | admin.reports.dilg.pdf
+GET|HEAD | admin/reports/intake | admin.reports.intake.create
+POST | admin/reports/intake | admin.reports.intake.store
+GET|HEAD | admin/reports/queue | admin.reports.queue
+GET|HEAD | admin/reports/{concern} | admin.reports.show
+PUT | admin/reports/{concern} | admin.reports.update
+POST | admin/reports/{concern}/appeal/resolve | admin.reports.appeal.resolve
+POST | admin/reports/{concern}/archive | admin.reports.archive
+POST | admin/reports/{concern}/clarifications | admin.reports.clarifications.store
+POST | admin/reports/{concern}/reanalyse | admin.reports.reanalyse
+POST | admin/reports/{concern}/withdrawal/{withdrawalRequest}/resolve | admin.reports.withdrawal.resolve
+POST | admin/reports/{id}/confirm-ai | admin.reports.confirm-ai
+POST | admin/reports/{id}/confirm-ai-verdict | admin.reports.confirm-ai-verdict
+POST | admin/reports/{id}/escalate | admin.reports.escalate
+POST | admin/reports/{id}/merge | admin.reports.merge
+POST | admin/reports/{id}/reject | admin.reports.reject
+POST | admin/reports/{id}/review-scope | admin.reports.review-scope
+GET|HEAD | admin/residents | admin.residents.index
+POST | admin/residents | admin.residents.store
+POST | admin/residents/import-csv | admin.residents.import-csv
+GET|HEAD | admin/residents/{user} | admin.residents.show
+PUT | admin/residents/{user} | admin.residents.update
+POST | admin/residents/{user}/documents | admin.residents.documents.upload
+POST | admin/residents/{user}/message | admin.residents.message
+POST | admin/residents/{user}/reinstate | admin.residents.reinstate
+POST | admin/residents/{user}/suspend | admin.residents.suspend
+GET|HEAD | admin/settings | admin.settings
+PUT | admin/settings/profile | admin.settings.profile
+PUT | admin/settings/security | admin.settings.security
+POST | admin/settings/security/request-clearance | admin.settings.security.request_clearance
+POST | admin/settings/security/request-otp | admin.settings.security.request_otp
+GET|HEAD | admin/verifications | admin.verifications.index
+GET|HEAD | admin/verifications/{user} | admin.verifications.show
+POST | admin/verifications/{user}/approve | admin.verifications.approve
+POST | admin/verifications/{user}/reject | admin.verifications.reject
+GET|HEAD | admin/view-id/{path} | admin.view-id
+GET|HEAD | announcements | announcements
+GET|HEAD | announcements/{announcement} | announcements.show
+POST | announcements/{announcement}/volunteer | announcements.volunteer
+GET|HEAD | api/check-barangay | -
+GET|HEAD | api/location-options | -
+GET|HEAD | api/suspended-barangay-options | -
+POST | blotter | blotter.store
+GET|HEAD | blotter/new | blotter.create
+GET|HEAD | blotter/new/{type} | blotter.form
+GET|HEAD | blotters | blotters.index
+GET|HEAD | blotters/{blotter} | blotters.show
+GET|HEAD | calendar | calendar
+POST | concerns | concerns.store
+GET|HEAD | concerns/archived | concerns.archived
+GET|HEAD | concerns/new | concerns.create
+GET|HEAD | concerns/{concern} | concerns.show
+PUT | concerns/{concern} | concerns.update
+DELETE | concerns/{concern} | concerns.destroy
+POST | concerns/{concern}/clarifications/{clarification}/reply | concerns.clarifications.reply
+GET|HEAD | concerns/{concern}/edit | concerns.edit
+POST | concerns/{concern}/vote | concerns.vote
+POST | concerns/{concern}/withdrawal | concerns.withdrawal
+GET|HEAD | documents | documents.index
+GET|HEAD | documents/{documentRequest} | documents.show
+POST | documents/{template} | documents.store
+GET|HEAD | feed | feed
+GET|HEAD | forgot-password | password.request
+POST | forgot-password/reset | password.update
+POST | forgot-password/send-otp | password.email
+POST | forgot-password/verify-otp | password.verify
+GET|HEAD | help | help
+POST | help | help.ask
+DELETE | help | help.clear
+POST | language | language.update
+GET|HEAD | library | library
+GET|HEAD | login | login
+POST | login | -
+GET|HEAD | login-approval/{token} | login.approval.show
+POST | login-approval/{token} | login.approval.decide
+GET|HEAD | login/confirmation | login.confirmation
+POST | login/confirmation/complete | -
+POST | login/confirmation/email-code | -
+GET|HEAD | login/confirmation/status | -
+POST | login/confirmation/verify-email | -
+POST | logout | logout
+GET|HEAD | node-suspended | node.suspended
+POST | node-suspended/appeal | -
+GET|HEAD | notifications | notifications.index
+POST | notifications/read-all | notifications.read-all
+POST | password/custom | password.custom.store
+POST | password/prompt/dismiss | password.prompt.dismiss
+GET|HEAD | personnel/attendance | personnel.attendance
+POST | personnel/attendance/check-in | personnel.attendance.check-in
+POST | personnel/attendance/check-out | personnel.attendance.check-out
+POST | personnel/attendance/schedule-requests | personnel.attendance.schedule-requests.store
+GET|HEAD | personnel/calendar | personnel.calendar
+GET|HEAD | personnel/missions | personnel.missions.index
+GET|HEAD | personnel/missions/{mission} | personnel.missions.show
+PATCH | personnel/missions/{mission}/checklist | personnel.missions.checklist
+POST | personnel/missions/{mission}/checklist-items | personnel.missions.checklist-items.store
+POST | personnel/missions/{mission}/external-referrals | personnel.missions.external-referrals.store
+POST | personnel/missions/{mission}/external-referrals/{referral}/updates | personnel.missions.external-referrals.updates.store
+GET|HEAD | personnel/missions/{mission}/proof | personnel.missions.proof
+PATCH | personnel/missions/{mission}/proof | personnel.missions.proof.update
+POST | personnel/missions/{mission}/proof | personnel.missions.proof.store
+GET|HEAD | personnel/missions/{mission}/proof/edit | personnel.missions.proof.edit
+GET|HEAD | personnel/missions/{mission}/proof/status | personnel.missions.proof.status
+POST | personnel/missions/{mission}/review-request | personnel.missions.review-request
+PATCH | personnel/missions/{mission}/status | personnel.missions.status
+POST | personnel/missions/{mission}/turnover | personnel.missions.turnover
+GET|HEAD | personnel/notifications | personnel.notifications
+POST | personnel/notifications/read-all | personnel.notifications.read-all
+GET|HEAD | privacy | privacy
+GET|HEAD | private-media/concerns/{media} | private-media.concern
+GET|HEAD | private-media/proofs/{media} | private-media.proof
+GET|HEAD | profile | profile
+POST | profile-photo | profile-photo.update
+DELETE | profile-photo | profile-photo.destroy
+GET|HEAD | profile/civic-certificate | profile.civic-certificate
+GET|HEAD | profile/civic-certificates/{badgeId} | profile.civic-certificates.show
+GET|HEAD | profile/edit | profile.edit
+POST | profile/edit | profile.edit.store
+GET|HEAD | profile/login-activity | profile.login-activity
+GET|HEAD | profile/security | profile.security
+PUT | profile/security | profile.security.update
+GET|HEAD | profile/security/request | profile.security.request.form
+POST | profile/security/request | profile.security.request
+GET|HEAD | profile/security/verify | profile.security.verify.form
+POST | profile/security/verify | profile.security.verify
+GET|HEAD | register | register
+POST | register | -
+POST | register/identity | register.identity
+GET|HEAD | report-appeal | report-appeal
+POST | report-appeal | report-appeal.store
+GET|HEAD | resolutions | resolutions.index
+GET|HEAD | sanctum/csrf-cookie | sanctum.csrf-cookie
+POST | session/away | session.away
+GET|HEAD | session/events | session.events
+GET|HEAD | session/lock | session.lock
+POST | session/lock | session.lock.store
+PUT | session/pin | session.pin.update
+POST | session/resume | session.resume
+GET|HEAD | session/status | session.status
+GET|HEAD | session/trusted-devices | session.trusted-devices
+POST | session/trusted-devices/current | session.trusted-devices.register-current
+POST | session/trusted-devices/pair | session.trusted-devices.pair
+DELETE | session/trusted-devices/{id} | session.trusted-devices.destroy
+POST | session/unlock | session.unlock
+GET|HEAD | storage/{path} | storage.local
+GET|HEAD | super-admin/barangay-appeals | super_admin.appeals.index
+POST | super-admin/barangay-appeals/{appealId}/resolve | super_admin.appeals.resolve
+GET|HEAD | super-admin/barangays | super_admin.barangays.index
+POST | super-admin/barangays | super_admin.barangays.store
+POST | super-admin/barangays/radio-room-admin | super_admin.barangays.radio_room_admin
+POST | super-admin/barangays/view-only-admin | super_admin.barangays.view_only
+PUT | super-admin/barangays/{barangay} | super_admin.barangays.update
+GET|HEAD | super-admin/clearances | super_admin.clearances.index
+POST | super-admin/clearances/{id}/approve | super_admin.clearances.approve
+POST | super-admin/clearances/{id}/reject | super_admin.clearances.reject
+GET|HEAD | super-admin/dashboard | super_admin.dashboard
+GET|HEAD | super-admin/profile-edits | super_admin.profile_edits.index
+POST | super-admin/profile-edits/{id}/approve | super_admin.profile_edits.approve
+POST | super-admin/profile-edits/{id}/reject | super_admin.profile_edits.reject
+GET|HEAD | sw.js | -
+GET|HEAD | trusted-device/pair/{token} | trusted-device.pair.show
+POST | trusted-device/pair/{token} | trusted-device.pair.register
+GET|HEAD | up | -
+GET|HEAD | verification/waiting | verification.waiting
+GET|HEAD | verify-id/{token} | digital-id.verify
+
+IMPLEMENTED INERTIA PAGE INVENTORY:
+- resources/js/Pages/Home.tsx
+- resources/js/Pages/VerifyDigitalId.tsx
+- resources/js/Pages/Admin/Analytics.tsx
+- resources/js/Pages/Admin/AuditLog.tsx
+- resources/js/Pages/Admin/Calendar.tsx
+- resources/js/Pages/Admin/Dashboard.tsx
+- resources/js/Pages/Admin/LoginActivity.tsx
+- resources/js/Pages/Admin/Map.tsx
+- resources/js/Pages/Admin/Notifications.tsx
+- resources/js/Pages/Admin/Settings.tsx
+- resources/js/Pages/Admin/Announcements/Create.tsx
+- resources/js/Pages/Admin/Announcements/Edit.tsx
+- resources/js/Pages/Admin/Announcements/Index.tsx
+- resources/js/Pages/Admin/Attendance/Index.tsx
+- resources/js/Pages/Admin/Blotters/Index.tsx
+- resources/js/Pages/Admin/Blotters/Show.tsx
+- resources/js/Pages/Admin/CivicRecognition/Index.tsx
+- resources/js/Pages/Admin/DilgReports/Index.tsx
+- resources/js/Pages/Admin/Documents/Form.tsx
+- resources/js/Pages/Admin/Documents/Index.tsx
+- resources/js/Pages/Admin/Documents/Show.tsx
+- resources/js/Pages/Admin/Library/Edit.tsx
+- resources/js/Pages/Admin/Library/Index.tsx
+- resources/js/Pages/Admin/Missions/Index.tsx
+- resources/js/Pages/Admin/Missions/Show.tsx
+- resources/js/Pages/Admin/Personnel/Departments.tsx
+- resources/js/Pages/Admin/Personnel/Index.tsx
+- resources/js/Pages/Admin/ProfileEdits/Index.tsx
+- resources/js/Pages/Admin/Reports/Index.tsx
+- resources/js/Pages/Admin/Reports/Intake.tsx
+- resources/js/Pages/Admin/Reports/Show.tsx
+- resources/js/Pages/Admin/Residents/Index.tsx
+- resources/js/Pages/Admin/Residents/Show.tsx
+- resources/js/Pages/Admin/Verifications/Index.tsx
+- resources/js/Pages/Admin/Verifications/Show.tsx
+- resources/js/Pages/Auth/AccountStatus.tsx
+- resources/js/Pages/Auth/AdminPersonnelLogin.tsx
+- resources/js/Pages/Auth/ForgotPassword.tsx
+- resources/js/Pages/Auth/Login.tsx
+- resources/js/Pages/Auth/LoginConfirmation.tsx
+- resources/js/Pages/Auth/NodeSuspended.tsx
+- resources/js/Pages/Auth/PasswordPromptModal.tsx
+- resources/js/Pages/Auth/PhoneLoginApproval.tsx
+- resources/js/Pages/Auth/Privacy.tsx
+- resources/js/Pages/Auth/Register.tsx
+- resources/js/Pages/Auth/ReportAppeal.tsx
+- resources/js/Pages/Auth/ResetPassword.tsx
+- resources/js/Pages/Auth/ResubmitRegistration.tsx
+- resources/js/Pages/Auth/SessionLock.tsx
+- resources/js/Pages/Auth/TrustedDevices.tsx
+- resources/js/Pages/Auth/TrustedPhonePair.tsx
+- resources/js/Pages/Auth/VerificationWaiting.tsx
+- resources/js/Pages/Personnel/Attendance.tsx
+- resources/js/Pages/Personnel/Calendar.tsx
+- resources/js/Pages/Personnel/Notifications.tsx
+- resources/js/Pages/Personnel/Missions/EditProof.tsx
+- resources/js/Pages/Personnel/Missions/Index.tsx
+- resources/js/Pages/Personnel/Missions/Proof.tsx
+- resources/js/Pages/Personnel/Missions/Show.tsx
+- resources/js/Pages/Resident/Announcements.tsx
+- resources/js/Pages/Resident/BarangayHelp.tsx
+- resources/js/Pages/Resident/Calendar.tsx
+- resources/js/Pages/Resident/Feed.tsx
+- resources/js/Pages/Resident/Library.tsx
+- resources/js/Pages/Resident/Notifications.tsx
+- resources/js/Pages/Resident/Resolutions.tsx
+- resources/js/Pages/Resident/Announcements/Show.tsx
+- resources/js/Pages/Resident/Blotter/Form.tsx
+- resources/js/Pages/Resident/Blotter/Index.tsx
+- resources/js/Pages/Resident/Blotter/Show.tsx
+- resources/js/Pages/Resident/Blotter/TypeSelect.tsx
+- resources/js/Pages/Resident/Concerns/Archived.tsx
+- resources/js/Pages/Resident/Concerns/New.tsx
+- resources/js/Pages/Resident/Concerns/Show.tsx
+- resources/js/Pages/Resident/Documents/Index.tsx
+- resources/js/Pages/Resident/Documents/Show.tsx
+- resources/js/Pages/Resident/Profile/Edit.tsx
+- resources/js/Pages/Resident/Profile/Index.tsx
+- resources/js/Pages/Resident/Profile/LoginActivity.tsx
+- resources/js/Pages/Resident/Security/Security.tsx
+- resources/js/Pages/Resident/Security/SecurityVerify.tsx
+- resources/js/Pages/SuperAdmin/Dashboard.tsx
+- resources/js/Pages/SuperAdmin/Barangays/Appeals.tsx
+- resources/js/Pages/SuperAdmin/Barangays/Index.tsx
+- resources/js/Pages/SuperAdmin/ClearanceRequests/Index.tsx
+- resources/js/Pages/SuperAdmin/ProfileEdits/Index.tsx

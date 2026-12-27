@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -139,15 +140,35 @@ class BarangayManagementController extends Controller
     public function storeAppeal(Request $request)
     {
         $validated = $request->validate([
-            'barangay_id' => ['required', 'exists:barangays,id'],
-            'contact_email' => ['required', 'email', 'max:255'],
+            'barangay_id' => ['required', Rule::exists('barangays', 'id')->where(fn ($query) => $query->where('is_active', false))],
+            'contact_email' => ['required', 'email:rfc', 'max:255'],
             'reason' => ['required', 'string', 'max:2000'],
+            'website' => ['nullable', 'string', 'max:0'],
+            'appeal_started_at' => ['nullable', 'integer'],
         ]);
+
+        $startedAt = (int) ($validated['appeal_started_at'] ?? 0);
+        if ($startedAt > 0 && now()->timestamp - $startedAt < 3) {
+            abort(422, 'Please review the appeal before submitting.');
+        }
+
+        $contactEmail = strtolower(trim($validated['contact_email']));
+        $pendingAppealExists = DB::table('barangay_appeals')
+            ->where('barangay_id', $validated['barangay_id'])
+            ->whereRaw('LOWER(TRIM(contact_email)) = ?', [$contactEmail])
+            ->where('status', 'pending')
+            ->exists();
+
+        if ($pendingAppealExists) {
+            return back()->withErrors([
+                'barangay_id' => 'A pending appeal already exists for this barangay and email.',
+            ]);
+        }
 
         DB::table('barangay_appeals')->insert([
             'id' => (string) Str::uuid(),
             'barangay_id' => $validated['barangay_id'],
-            'contact_email' => $validated['contact_email'],
+            'contact_email' => $contactEmail,
             'reason' => $validated['reason'],
             'status' => 'pending',
             'created_at' => now(),

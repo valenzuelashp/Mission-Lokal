@@ -151,13 +151,14 @@ export default function AuditLog({ logs }: Props) {
                                 preserveState
                                 only={['logs']}
                                 disabled={!link.url}
-                                dangerouslySetInnerHTML={{ __html: link.label }}
                                 className={`px-4 py-2 text-xs font-bold rounded-xl border transition-all ${
                                     link.active 
                                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm' 
                                         : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200 disabled:opacity-40 disabled:pointer-events-none'
                                 }`}
-                            />
+                            >
+                                {link.label.replace(/<[^>]*>/g, '').replace(/&laquo;|&raquo;/g, '')}
+                            </Link>
                         ))}
                     </div>
                 )}

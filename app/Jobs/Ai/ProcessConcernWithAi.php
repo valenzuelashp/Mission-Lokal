@@ -217,7 +217,6 @@ class ProcessConcernWithAi implements ShouldQueue
         } catch (\Throwable $e) {
             Log::error('AI Processing Exception.', [
                 'concern_id' => $this->concern->id,
-                'message' => $e->getMessage(),
                 'trace_class' => get_class($e),
             ]);
             $this->applyHeuristicAnalysis();

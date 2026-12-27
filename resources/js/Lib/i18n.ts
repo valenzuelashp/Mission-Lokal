@@ -1880,8 +1880,10 @@ const filipinoTranslations: Record<string, string> = {
     'Step ': 'Hakbang ',
     ' of ': ' sa ',
     '% complete': '% kumpleto',
-    'Sign in': 'Mag-log in',
-    'Resident & admin sign in': 'Pag-log in ng residente at administrador',
+    'Sign in': 'Sign in',
+    'Resident Sign In | Mission-Lokal': 'Resident Sign In | Mission-Lokal',
+    'Resident sign in': 'Resident sign in',
+    'Resident & admin sign in': 'Resident sign in',
     'Already submitted?': 'Naisumite na ba?',
     'Check registration status': 'Tingnan ang katayuan ng pagpaparehistro',
     'Appeal a false/spam report decision': 'Iapela ang desisyong maling ulat o spam',
@@ -2155,7 +2157,150 @@ const filipinoTranslations: Record<string, string> = {
     'e.g. Metro Manila': 'hal. Metro Manila',
 };
 
-let currentLocale: AppLocale = 'fil';
+let currentLocale: AppLocale = 'en';
+
+// Resident-friendly fallback for text that does not yet have an exact entry.
+// Exact dictionary translations above always win.
+const simpleFilipinoGlossary: ReadonlyArray<readonly [RegExp, string]> = [
+    [/\bverification\b/gi, 'pag-verify'],
+    [/\bverify\b/gi, 'i-verify'],
+    [/\bverified\b/gi, 'na-verify'],
+    [/\bregistration\b/gi, 'pagpaparehistro'],
+    [/\bresidents\b/gi, 'mga residente'],
+    [/\bresident\b/gi, 'residente'],
+    [/\baccounts\b/gi, 'mga account'],
+    [/\baccount\b/gi, 'account'],
+    [/\bpassword\b/gi, 'password'],
+    [/\bnotifications\b/gi, 'mga abiso'],
+    [/\bnotification\b/gi, 'abiso'],
+    [/\bprivacy\b/gi, 'privacy'],
+    [/\bconsent\b/gi, 'pagpayag'],
+    [/\bconcerns\b/gi, 'mga ulat'],
+    [/\bconcern\b/gi, 'ulat'],
+    [/\breports\b/gi, 'mga ulat'],
+    [/\breport\b/gi, 'ulat'],
+    [/\bsubmitted\b/gi, 'ipinasang'],
+    [/\bsubmit\b/gi, 'ipasa'],
+    [/\bupload\b/gi, 'mag-upload'],
+    [/\buploaded\b/gi, 'na-upload'],
+    [/\bdownload\b/gi, 'i-download'],
+    [/\bpending\b/gi, 'nakabinbin'],
+    [/\bapprove\b/gi, 'aprubahan'],
+    [/\bapproved\b/gi, 'inaprubahan'],
+    [/\breject\b/gi, 'tanggihan'],
+    [/\brejected\b/gi, 'tinanggihan'],
+    [/\barchive\b/gi, 'i-archive'],
+    [/\barchived\b/gi, 'naka-archive'],
+    [/\bstatus\b/gi, 'status'],
+    [/\bdetails\b/gi, 'detalye'],
+    [/\binformation\b/gi, 'impormasyon'],
+    [/\bdocuments\b/gi, 'mga dokumento'],
+    [/\bdocument\b/gi, 'dokumento'],
+    [/\baddresses\b/gi, 'mga tirahan'],
+    [/\baddress\b/gi, 'tirahan'],
+    [/\bemail\b/gi, 'email'],
+    [/\bphone\b/gi, 'telepono'],
+    [/\bmobile\b/gi, 'mobile'],
+    [/\bprofile\b/gi, 'profile'],
+    [/\bsettings\b/gi, 'mga setting'],
+    [/\bdashboard\b/gi, 'dashboard'],
+    [/\badministrative\b/gi, 'admin'],
+    [/\badministrator\b/gi, 'admin'],
+    [/\bdepartment\b/gi, 'department'],
+    [/\bpersonnel\b/gi, 'tauhan'],
+    [/\bmunicipality\b/gi, 'munisipyo'],
+    [/\bmunicipal\b/gi, 'munisipyo'],
+    [/\binsufficient\b/gi, 'hindi sapat'],
+    [/\brequired\b/gi, 'kailangan'],
+    [/\boptional\b/gi, 'opsyonal'],
+    [/\binvalid\b/gi, 'hindi tama'],
+    [/\bexpired\b/gi, 'paso na'],
+    [/\bavailable\b/gi, 'mayroon'],
+    [/\bunavailable\b/gi, 'wala'],
+    [/\bsuccessful\b/gi, 'matagumpay'],
+    [/\bfailed\b/gi, 'nabigo'],
+    [/\berror\b/gi, 'may problema'],
+    [/\bwarning\b/gi, 'babala'],
+    [/\bconfirm\b/gi, 'kumpirmahin'],
+    [/\bconfirmation\b/gi, 'kumpirmasyon'],
+    [/\bcontinue\b/gi, 'magpatuloy'],
+    [/\bnext\b/gi, 'susunod'],
+    [/\bprevious\b/gi, 'nakaraan'],
+    [/\bsearch\b/gi, 'hanapin'],
+    [/\bfilter\b/gi, 'salain'],
+    [/\bclear\b/gi, 'tanggalin'],
+    [/\brefresh\b/gi, 'i-refresh'],
+    [/\bview\b/gi, 'tingnan'],
+    [/\bshow\b/gi, 'ipakita'],
+    [/\bhide\b/gi, 'itago'],
+    [/\bclose\b/gi, 'isara'],
+    [/\bopen\b/gi, 'buksan'],
+    [/\bloading\b/gi, 'naglo-load'],
+    [/\bplease\b/gi, 'pakisuyo'],
+];
+
+function translateFallback(text: string): string {
+    let translated = text;
+    for (const [pattern, replacement] of simpleFilipinoGlossary) {
+        translated = translated.replace(pattern, (match) => {
+            if (match[0] !== match[0].toLowerCase()) {
+                return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+            }
+            return replacement;
+        });
+    }
+    return translated;
+}
+
+const simpleFilipinoReplacements: ReadonlyArray<readonly [RegExp, string]> = [
+    [/\bBeripikasyon\b/g, 'Pag-verify'],
+    [/\bberipikasyon\b/g, 'pag-verify'],
+    [/\bBeripika\b/g, 'I-verify'],
+    [/\bberipika\b/g, 'i-verify'],
+    [/\bNaberipika\b/g, 'Na-verify'],
+    [/\bnaberipika\b/g, 'na-verify'],
+    [/\bPribasiya\b/g, 'Privacy'],
+    [/\bpribasiya\b/g, 'privacy'],
+    [/\bTagapangasiwa\b/g, 'Admin'],
+    [/\btagapangasiwa\b/g, 'admin'],
+    [/\bAdministrador\b/g, 'Admin'],
+    [/\badministrador\b/g, 'admin'],
+    [/\bAdministratibo\b/g, 'Admin'],
+    [/\badministratibo\b/g, 'admin'],
+    [/\bPang-administratibo\b/g, 'Admin'],
+    [/\bpang-administratibo\b/g, 'admin'],
+    [/\bPangkalahatang-ideya\b/g, 'Overview'],
+    [/\bpangkalahatang-ideya\b/g, 'overview'],
+    [/\bMga Kahilingan\b/g, 'Mga Request'],
+    [/\bkahilingan\b/g, 'request'],
+    [/\bKahilingan\b/g, 'Request'],
+    [/\bMunisipalidad\b/g, 'Munisipyo'],
+    [/\bmunisipalidad\b/g, 'munisipyo'],
+    [/\bMga Kagawaran\b/g, 'Mga Department'],
+    [/\bKagawaran\b/g, 'Department'],
+    [/\bkagawaran\b/g, 'department'],
+    [/\bTungkulin\b/g, 'Role'],
+    [/\btungkulin\b/g, 'role'],
+    [/\bKatayuan\b/g, 'Status'],
+    [/\bkatayuan\b/g, 'status'],
+    [/\bPagsusuri\b/g, 'Pag-check'],
+    [/\bpagsusuri\b/g, 'pag-check'],
+    [/\bAwtorisado\b/g, 'May pahintulot'],
+    [/\bawtorisado\b/g, 'may pahintulot'],
+    [/\bAwtomatikong\b/g, 'Automatic'],
+    [/\bawtomatikong\b/g, 'automatic'],
+    [/\bPansamantalang\b/g, 'Temporary'],
+    [/\bpansamantalang\b/g, 'temporary'],
+    [/\bDobleng brace\b/g, 'double brace'],
+];
+
+function simplifyFilipino(text: string): string {
+    let simplified = text;
+    for (const [pattern, replacement] of simpleFilipinoReplacements) {
+        simplified = simplified.replace(pattern, replacement);
+    }
+    return simplified;
+}
 
 function subscribeToAppLocale(subscriber: () => void): () => void {
     if (typeof window === 'undefined') {
@@ -2168,14 +2313,17 @@ function subscribeToAppLocale(subscriber: () => void): () => void {
 
 function getCurrentLocale(): AppLocale {
     if (typeof document !== 'undefined') {
-        return document.documentElement.lang === 'en' ? 'en' : 'fil';
+        if (document.documentElement.lang === 'fil') {
+            return 'fil';
+        }
+        return 'en';
     }
 
     return currentLocale;
 }
 
 export function setAppLocale(locale: unknown): void {
-    const nextLocale = locale === 'en' ? 'en' : 'fil';
+    const nextLocale = locale === 'fil' ? 'fil' : 'en';
     const changed = nextLocale !== currentLocale
         || (typeof document !== 'undefined' && document.documentElement.lang !== nextLocale);
     currentLocale = nextLocale;
@@ -2192,7 +2340,9 @@ export function useAppLocale(): AppLocale {
 }
 
 export function translate(text: string): string {
-    return getCurrentLocale() === 'en' ? text : filipinoTranslations[text] ?? text;
+    if (getCurrentLocale() === 'en') return text;
+    const translated = filipinoTranslations[text] ?? translateFallback(text);
+    return simplifyFilipino(translated);
 }
 
 export function translateTemplate(template: string, values: Record<string, string | number>): string {

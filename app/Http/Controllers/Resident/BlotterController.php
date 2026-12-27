@@ -18,10 +18,12 @@ class BlotterController extends Controller
     public function index(Request $request): Response
     {
         $userId = $request->user()->id;
-        $blotters = Blotter::where('complainant_id', $userId)
-            ->latest()
-            ->get()
-            ->map(function ($blotter) {
+        $blotterPage = Blotter::where('complainant_id', $userId)
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->paginate(12)
+            ->withQueryString();
+        $blotters = $blotterPage->getCollection()->map(function ($blotter) {
                 return [
                     'id' => (string) $blotter->id,
                     'ticket_number' => $blotter->ticket_number ?? 'Pending Review',
@@ -30,7 +32,7 @@ class BlotterController extends Controller
                     'status' => $blotter->status,
                     'created_at' => $blotter->created_at->format('M d, Y'),
                 ];
-            });
+            })->values();
 
         $concerns = Concern::query()
             ->where('reporter_id', $userId)
@@ -54,6 +56,12 @@ class BlotterController extends Controller
         return Inertia::render('Resident/Blotter/Index', [
             'blotters' => $blotters,
             'concerns' => $concerns,
+            'pagination' => [
+                'current_page' => $blotterPage->currentPage(),
+                'last_page' => max(1, $blotterPage->lastPage()),
+                'per_page' => $blotterPage->perPage(),
+                'total' => $blotterPage->total(),
+            ],
         ]);
     }
 

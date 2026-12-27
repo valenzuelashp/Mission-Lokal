@@ -114,8 +114,21 @@ export default function New({ categories = [], initialConcern, mapCenter = TAMBO
                                 <CardTitle className="text-sm font-black uppercase tracking-wider" id="details-heading">Incident Details</CardTitle>
                             )}
                         </CardHeader>
-                        <CardContent className={modal ? 'grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-4 sm:p-5 md:min-h-0 md:flex-1 md:content-start md:gap-y-3 md:overflow-y-auto md:p-4' : 'space-y-5 p-6 sm:p-8'} aria-labelledby="details-heading">
-                            <div className={modal ? 'col-span-1 min-w-0 space-y-2 sm:col-span-2' : 'space-y-2'}>
+                        <CardContent className={modal ? 'flex w-full flex-col gap-1 p-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:p-4' : 'space-y-5 p-6 sm:p-8'} aria-labelledby="details-heading">
+                            <div className={modal ? 'w-full min-w-0 space-y-1' : 'space-y-2'}>
+                                <Label htmlFor="title">{modal ? 'Short title' : 'Issue Title'} <span aria-hidden="true" className="text-red-500">*</span></Label>
+                                <Input
+                                    id="title"
+                                    value={data.title}
+                                    onChange={(e) => setData('title', e.target.value)}
+                                    placeholder={modal ? 'e.g. Clogged drain' : 'e.g. Clogged drainage on Mabini St.'}
+                                    required
+                                    className={`${theme.inputBg} h-11 w-full rounded-2xl text-sm`}
+                                />
+                                {errors.title && <p id="title-error" role="alert" className="text-xs font-medium text-destructive">{errors.title}</p>}
+                            </div>
+
+                            <div className={modal ? 'w-full min-w-0 space-y-2' : 'space-y-2'}>
                                 <Label htmlFor="description">{modal ? "What's happening in your neighborhood?" : 'Detailed Description'} <span aria-hidden="true" className="text-red-500">*</span></Label>
                                 <Textarea
                                     id="description"
@@ -129,20 +142,7 @@ export default function New({ categories = [], initialConcern, mapCenter = TAMBO
                                 {errors.description && <p id="description-error" role="alert" className="text-xs font-medium text-destructive">{errors.description}</p>}
                             </div>
 
-                            <div className={modal ? 'col-span-1 min-w-0 space-y-1' : 'space-y-2'}>
-                                <Label htmlFor="title">{modal ? 'Short title' : 'Issue Title'} <span aria-hidden="true" className="text-red-500">*</span></Label>
-                                <Input
-                                    id="title"
-                                    value={data.title}
-                                    onChange={(e) => setData('title', e.target.value)}
-                                    placeholder={modal ? 'e.g. Clogged drain' : 'e.g. Clogged drainage on Mabini St.'}
-                                    required
-                                    className={`${theme.inputBg} h-11 rounded-2xl text-sm`}
-                                />
-                                {errors.title && <p id="title-error" role="alert" className="text-xs font-medium text-destructive">{errors.title}</p>}
-                            </div>
-
-                            <div className={modal ? 'col-span-1 min-w-0 space-y-1' : 'space-y-2'}>
+                            <div className={modal ? 'w-full min-w-0 space-y-1' : 'space-y-2'}>
                                 <Label htmlFor="category_id">{modal ? 'Issue type' : 'Category'} <span aria-hidden="true" className="text-red-500">*</span></Label>
                                 <select
                                     id="category_id"
@@ -166,7 +166,7 @@ export default function New({ categories = [], initialConcern, mapCenter = TAMBO
                                 {errors.category_id && <p id="category-error" role="alert" className="text-xs font-medium text-destructive">{errors.category_id}</p>}
                             </div>
 
-                            <div className={`${modal ? 'col-span-1 sm:col-span-2' : ''} space-y-3`}>
+                            <div className="w-full space-y-3">
                                 {selectedCategory?.description && (
                                     <p className={`text-xs italic leading-relaxed ${theme.textMuted}`}>
                                         <span className="not-italic font-semibold">Examples: </span>{selectedCategory.description}
@@ -181,7 +181,7 @@ export default function New({ categories = [], initialConcern, mapCenter = TAMBO
                                 </div>
                             </div>
 
-                            <div className={modal ? 'col-span-1 min-w-0 space-y-2 sm:col-span-2' : 'space-y-2'}>
+                            <div className={modal ? 'w-full min-w-0 space-y-2' : 'space-y-2'}>
                                 <ConcernPhotoPicker files={data.images} existingCount={initialConcern?.existing_photo_count ?? 0} disabled={processing}
                                     error={Object.entries(errors).filter(([field]) => field === 'images' || field.startsWith('images.')).map(([, message]) => message).join(' ')}
                                     onChange={images => {
