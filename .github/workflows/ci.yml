@@ -42,12 +42,31 @@ jobs:
 
   e2e-smoke:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: mission_lokal
+          MYSQL_USER: mission_lokal
+          MYSQL_PASSWORD: test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     needs: [php-tests, frontend]
     env:
       APP_ENV: testing
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      DB_CONNECTION: sqlite
-      DB_DATABASE: /tmp/mission-lokal-e2e.sqlite
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: mission_lokal
+      DB_USERNAME: mission_lokal
+      DB_PASSWORD: test-password
       CACHE_STORE: array
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
@@ -59,14 +78,13 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: mbstring, pdo_sqlite, sqlite3
+          extensions: mbstring, pdo_mysql
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: npm
       - run: composer install --no-interaction --prefer-dist
       - run: npm ci
-      - run: touch "$DB_DATABASE"
       - run: php artisan migrate --force
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test tests/e2e/critical-smoke.spec.ts
