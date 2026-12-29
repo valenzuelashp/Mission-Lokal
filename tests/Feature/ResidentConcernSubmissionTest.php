@@ -26,6 +26,7 @@ class ResidentConcernSubmissionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         Queue::fake();
         $this->withoutMiddleware([HandleInertiaRequests::class, EnsureBarangayIsActive::class, EnsureResidentIsVerified::class]);
         DB::connection()->getPdo()->sqliteCreateFunction('ST_GeomFromText', fn (string $point) => $point, -1);

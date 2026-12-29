@@ -40,6 +40,7 @@ class PersonnelMissionProofTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         $this->withoutMiddleware([EnsureBarangayIsActive::class, EnsureUserHasRole::class, HandleInertiaRequests::class]);
         $this->proofStoragePath = storage_path('framework/testing/disks/personnel-proof-'.Str::uuid());
         config(['filesystems.disks.local.root' => $this->proofStoragePath]);
