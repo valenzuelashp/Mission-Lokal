@@ -20,6 +20,7 @@ class SecurityOtpVerificationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
 
         Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');
