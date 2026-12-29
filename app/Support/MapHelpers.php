@@ -8,6 +8,15 @@ use PDO;
 
 class MapHelpers
 {
+    private const TYPE_ICON_KEYWORDS = [
+        'flood' => ['flood', 'water'],
+        'drainage' => ['drain'],
+        'waste' => ['waste', 'dump', 'garbage', 'trash'],
+        'noise' => ['noise'],
+        'fire' => ['fire', 'hazard'],
+        'light' => ['light', 'lamp'],
+    ];
+
     /**
      * Standard MariaDB/MySQL GIS WKT: POINT(longitude latitude)
      * ST_X() represents Longitude, ST_Y() represents Latitude.
@@ -105,15 +114,30 @@ class MapHelpers
     {
         $haystack = strtolower(implode(' ', array_filter($parts)));
 
-        return match (true) {
-            str_contains($haystack, 'flood') || str_contains($haystack, 'water') => 'flood',
-            str_contains($haystack, 'drain') => 'drainage',
-            str_contains($haystack, 'waste') || str_contains($haystack, 'dump') || str_contains($haystack, 'garbage') || str_contains($haystack, 'trash') => 'waste',
-            str_contains($haystack, 'noise') => 'noise',
-            str_contains($haystack, 'fire') || str_contains($haystack, 'hazard') => 'fire',
-            str_contains($haystack, 'light') || str_contains($haystack, 'lamp') => 'light',
-            default => 'drainage',
-        };
+        foreach (self::TYPE_ICON_KEYWORDS as $icon => $keywords) {
+            foreach ($keywords as $keyword) {
+                if (str_contains($haystack, $keyword)) {
+                    return $icon;
+                }
+            }
+        }
+
+        return 'drainage';
+    }
+
+    public static function typeIconSqlExpression(): string
+    {
+        $text = DB::getDriverName() === 'mysql'
+            ? "LOWER(CONCAT(COALESCE(title, ''), ' ', COALESCE(address_text, '')))"
+            : "LOWER(COALESCE(title, '') || ' ' || COALESCE(address_text, ''))";
+        $cases = [];
+
+        foreach (self::TYPE_ICON_KEYWORDS as $icon => $keywords) {
+            $matches = array_map(fn (string $keyword) => "{$text} LIKE '%{$keyword}%'", $keywords);
+            $cases[] = 'WHEN '.implode(' OR ', $matches)." THEN '{$icon}'";
+        }
+
+        return 'CASE '.implode(' ', $cases)." ELSE 'drainage' END";
     }
 
     public static function activityIcon(?string $action): string

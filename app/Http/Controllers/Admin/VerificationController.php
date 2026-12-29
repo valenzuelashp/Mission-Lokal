@@ -241,7 +241,12 @@ class VerificationController extends Controller
             
             $cleanLastName = preg_replace('/[^a-zA-Z0-9]/', '', (string) $validated['last_name']);
             $readableLastName = ucfirst(strtolower($cleanLastName ?: 'Resident'));
-            $rawPassword = $accountId.'!'.$readableLastName;
+            $shouldSetTemporaryPassword = ! $userAccount
+                || ! $userAccount->password
+                || $userAccount->usesLegacyResidentPassword();
+            $rawPassword = $shouldSetTemporaryPassword
+                ? $accountId.'!'.$readableLastName
+                : null;
 
             $parentUserId = null;
             if (! empty($registration->parent_contact)) {
@@ -256,25 +261,34 @@ class VerificationController extends Controller
                 }
             }
 
-            $user = User::updateOrCreate(
-                ['email' => $registration->email],
-                [
-                    'barangay_id' => $barangayId ?? $registration->barangay_id,
-                    'account_id' => $accountId,
-                    'role' => 'resident',
-                    'first_name' => $validated['first_name'],
-                    'middle_name' => $validated['middle_name'],
-                    'last_name' => $validated['last_name'],
-                    'name_extension' => $validated['name_extension'],
-                    'mobile' => $validated['mobile'],
-                    'password' => $rawPassword,
-                    'is_active' => true,
-                    'password_prompt_snoozed_on' => null,
-                    'parent_name' => $registration->parent_name,
-                    'parent_contact' => $registration->parent_contact,
-                    'parent_user_id' => $parentUserId,
-                ]
-            );
+            $userAttributes = [
+                'barangay_id' => $barangayId ?? $registration->barangay_id,
+                'account_id' => $accountId,
+                'role' => 'resident',
+                'first_name' => $validated['first_name'],
+                'middle_name' => $validated['middle_name'],
+                'last_name' => $validated['last_name'],
+                'name_extension' => $validated['name_extension'],
+                'mobile' => $validated['mobile'],
+                'email_verified_at' => null,
+                'is_active' => filled($verificationEmail),
+                'parent_name' => $registration->parent_name,
+                'parent_contact' => $registration->parent_contact,
+                'parent_user_id' => $parentUserId,
+            ];
+            if ($rawPassword !== null) {
+                $userAttributes['password'] = $rawPassword;
+                $userAttributes['must_change_password'] = true;
+                $userAttributes['password_prompt_snoozed_on'] = null;
+            }
+
+            $user = User::updateOrCreate(['email' => $registration->email], $userAttributes);
+            $user->forceFill([
+                'active_session_token' => filled($verificationEmail) ? Str::random(64) : null,
+                'session_locked_at' => null,
+                'session_away_at' => null,
+                'remember_token' => Str::random(60),
+            ])->save();
 
             ResidentProfile::updateOrCreate(
                 ['user_id' => $user->id],
@@ -309,30 +323,43 @@ class VerificationController extends Controller
                 'created_at' => now(),
             ]);
 
-            DB::commit();
-
-            if ($verificationEmail) {
-                Mail::to($verificationEmail)->send(new VerificationApproved($user, $rawPassword));
-            }
-
             Notification::create([
                 'user_id' => $user->id,
                 'channel' => 'in_app',
                 'event_type' => 'verification_approved',
                 'title' => 'Your account was approved',
-                'body' => 'Your registration was verified. Log in with the credentials sent to your email, then change your temporary password.',
+                'body' => $rawPassword
+                    ? 'Your registration was verified. Sign in with the emailed temporary password, verify your email with a code, and set a new password.'
+                    : 'Your registration was verified. Use your existing password, then verify your email with a sign-in code.',
                 'payload' => ['account_id' => $user->account_id],
                 'is_read' => false,
                 'sent_at' => now(),
             ]);
 
-            return redirect()->route('admin.verifications.index')
-                ->with('success', "Resident verified. Login credentials were emailed to {$verificationEmail}.");
-        } catch (\Exception $e) {
+            DB::commit();
+        } catch (\Throwable $e) {
             DB::rollBack();
 
             return redirect()->back()->withErrors(['error' => 'Approval transaction failed: '.$e->getMessage()]);
         }
+
+        if ($verificationEmail) {
+            try {
+                Mail::to($verificationEmail)->send(new VerificationApproved($user, $rawPassword));
+            } catch (\Throwable $exception) {
+                report($exception);
+
+                return redirect()->route('admin.verifications.index')
+                    ->with('error', 'Resident was approved, but the account email could not be sent. Verify mail delivery before asking the resident to sign in.');
+            }
+        }
+
+        return redirect()->route('admin.verifications.index')
+            ->with('success', $verificationEmail
+                ? ($rawPassword
+                    ? "Resident verified. Temporary credentials were emailed to {$verificationEmail}."
+                    : "Resident verified. Their existing password was preserved; sign-in verification was emailed to {$verificationEmail}.")
+                : 'Resident verified, but portal access remains disabled until a verified email is added.');
     }
 
     public function reject(Request $request, string $id)

@@ -219,7 +219,6 @@ class ComprehensiveSystemSeeder extends Seeder
             'password_prompt_snoozed_on' => null,
             'profile_edit_status' => 'none',
             'is_active' => true,
-            'last_login_at' => now(),
         ]);
 
         $admin2 = User::updateOrCreate(['email' => 'admin@missionlokal.test'], [
@@ -482,7 +481,7 @@ class ComprehensiveSystemSeeder extends Seeder
                 'province' => 'Metro Manila',
                 'address' => $ru['address'],
                 'digital_id_code' => $ru['digital_id_code'],
-                'government_id_storage_key' => 'demo/ids/gov_id.jpg',
+                'government_id_storage_key' => null,
             ]);
 
             $residentObjects[] = $u;

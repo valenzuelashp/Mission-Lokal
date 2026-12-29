@@ -14,9 +14,9 @@ class VerificationApproved extends Mailable
     use Queueable, SerializesModels;
 
     public $user;
-    public $rawPassword;
+    public ?string $rawPassword;
 
-    public function __construct(User $user, string $rawPassword)
+    public function __construct(User $user, ?string $rawPassword)
     {
         $this->user = $user;
         $this->rawPassword = $rawPassword;

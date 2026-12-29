@@ -253,6 +253,61 @@ class ConcernClarificationTest extends TestCase
         $this->assertSame(2, $this->concern->clarifications()->count());
     }
 
+    public function test_report_queue_sorts_priority_and_community_support_before_pagination(): void
+    {
+        $routineReports = [];
+        for ($index = 0; $index < 11; $index++) {
+            $routineReports[] = Concern::create([
+                'barangay_id' => $this->barangayId,
+                'title' => 'Routine street maintenance',
+                'description' => 'A routine maintenance report.',
+                'status' => 'submitted',
+                'severity' => 'medium',
+            ]);
+        }
+
+        $urgentReport = Concern::create([
+            'barangay_id' => $this->barangayId,
+            'title' => 'Fire flood live wire electrical collapse injury danger gas leak outbreak',
+            'description' => 'Immediate safety response required.',
+            'status' => 'submitted',
+            'severity' => 'medium',
+        ]);
+        DB::table('concerns')->where('id', $urgentReport->id)->update([
+            'created_at' => now()->subDays(2),
+            'updated_at' => now()->subDays(2),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get('/admin/reports?per_page=10', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.reports.0.concern_id', $urgentReport->id)
+            ->assertJsonPath('props.reports.0.rank', 1)
+            ->assertJsonPath('props.reports.0.priority_score', 473)
+            ->assertJsonPath('props.pagination.total', 13);
+
+        $upvotedReport = $routineReports[0];
+        foreach (range(1, 3) as $vote) {
+            DB::table('concern_votes')->insert([
+                'id' => (string) Str::uuid(),
+                'concern_id' => $upvotedReport->id,
+                'user_id' => (string) Str::uuid(),
+                'vote' => 1,
+            ]);
+        }
+
+        $this->actingAs($this->admin)
+            ->get('/admin/reports?sort=community&per_page=10', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.reports.0.concern_id', $upvotedReport->id)
+            ->assertJsonPath('props.filters.sort', 'community');
+
+        $this->actingAs($this->admin)
+            ->get('/admin/reports?sort=community&per_page=10&page=2', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.reports.0.rank', 11);
+    }
+
     public function test_only_one_unanswered_request_can_be_sent(): void
     {
         $this->entry();

@@ -116,11 +116,11 @@ routes/
 - PHP 8.2 or higher with common extensions (`mbstring`, `openssl`, `pdo`, `tokenizer`, `xml`, `ctype`, `json`, `bcmath`)
 - Composer
 - Node.js 18+ and npm
-- MySQL (or compatible database)
+- MySQL 8.0+ (PostgreSQL and other database engines are not currently supported)
 
 ## Quick start (new teammates)
 
-**Prerequisites:** PHP 8.2+, Composer, Node 18+, MySQL 8+. See [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md) for full details.
+**Prerequisites:** PHP 8.2+, Composer, Node 18+, MySQL 8.0+ with the `mission_lokal` database created. The setup scripts run migrations and local sample seeders but do not create the database. See [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md) for full details.
 
 ```powershell
 # Windows
@@ -141,6 +141,8 @@ Then run four terminals: `php artisan serve`, `npm run dev`, `php artisan queue:
 | Admin | `TAMBO_ADM_0001` | `/admin-personnel/login` |
 | Personnel | `TAMBO_PER_0001` | `/admin-personnel/login` |
 | Resident | `TAMBO_RES_0001` | `/login` |
+
+The seeded resident must verify an email OTP and change the initial password before using the portal. With the example `MAIL_MAILER=log` configuration, inspect `storage/logs/laravel.log` for the code; if you configure a real mail provider, use only a demo account whose inbox you control.
 
 Department portal demos (all use password `password`):
 
@@ -185,6 +187,8 @@ Department portal demos (all use password `password`):
    DB_USERNAME=root
    DB_PASSWORD=
    ```
+
+   Create the `mission_lokal` database in MySQL before running migrations; the setup scripts do not create it.
 
 4. **Set up the database**
 

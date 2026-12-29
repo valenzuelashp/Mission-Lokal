@@ -309,7 +309,7 @@ export default function Show({
                                     <div>
                                         <h3 className="text-sm font-black text-emerald-950">Approve this resident?</h3>
                                         <p className="mt-1 text-xs font-medium leading-relaxed text-emerald-900">
-                                            This generates their secure credentials and emails the login details to {resident.email}.
+                                            If needed, this emails a temporary password to {resident.email}. The resident must verify the email with a one-time code and change the temporary password before portal access.
                                         </p>
                                     </div>
                                     <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">

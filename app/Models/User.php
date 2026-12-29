@@ -32,6 +32,7 @@ class User extends Authenticatable
         'birthday',
         'address',
         'email',
+        'email_verified_at',
         'mobile',
         'profile_photo_path',
         'password',
@@ -68,6 +69,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'password_prompt_snoozed_on' => 'date',
             'must_change_password' => 'boolean',
+            'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'birthday' => 'date',
             'suspended_at' => 'datetime',
@@ -136,6 +138,29 @@ class User extends Authenticatable
             || ! $this->is_active
             || Hash::check('password', $this->password)
             || $this->usesProvisionedAdminPassword();
+    }
+
+    public function usesLegacyResidentPassword(): bool
+    {
+        $role = $this->role instanceof \BackedEnum ? $this->role->value : $this->role;
+        if ($role !== UserRole::Resident->value || ! $this->password || ! $this->account_id) {
+            return false;
+        }
+
+        $lastName = (string) $this->last_name;
+        $cleanLastName = preg_replace('/[^a-zA-Z0-9]/', '', $lastName);
+        $candidates = array_unique([
+            $this->account_id.'!'.ucfirst(strtolower($cleanLastName ?: 'Resident')),
+            $this->account_id.'!'.ucfirst(strtolower($lastName)),
+        ]);
+
+        foreach ($candidates as $candidate) {
+            if (Hash::check($candidate, $this->password)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function usesProvisionedAdminPassword(): bool

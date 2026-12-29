@@ -19,7 +19,11 @@ class LoginApprovalService
 
     public function begin(Request $request, User $user): array
     {
-        $canPush = $this->webPush->configured() && $this->webPush->subscriptionsExist($user);
+        $role = $user->role instanceof \BackedEnum ? $user->role->value : $user->role;
+        $requiresEmailVerification = $role === 'resident' && ! $user->email_verified_at;
+        $canPush = ! $requiresEmailVerification
+            && $this->webPush->configured()
+            && $this->webPush->subscriptionsExist($user);
         $canEmail = filled($user->email);
         if (! $canPush && ! $canEmail) {
             throw ValidationException::withMessages([

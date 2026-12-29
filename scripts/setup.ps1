@@ -22,7 +22,7 @@ Write-Host ""
 
 if (-not (Test-Path "vendor")) {
     Write-Host "Installing PHP dependencies..." -ForegroundColor Yellow
-    composer install --no-interaction --no-security-blocking
+    composer install --no-interaction
 }
 
 if (-not (Test-Path "node_modules")) {
@@ -42,18 +42,6 @@ if ($env:APP_ENV -eq "production" -or (Select-String -Path ".env" -Pattern '^\s*
 if (-not (Select-String -Path ".env" -Pattern "^APP_KEY=base64:" -Quiet)) {
     Write-Host "Generating application key..." -ForegroundColor Yellow
     php artisan key:generate
-}
-
-$dbName = "mission_lokal"
-$dbUser = "root"
-$dbPass = ""
-
-if (Test-Path ".env") {
-    foreach ($line in Get-Content ".env") {
-        if ($line -match "^DB_DATABASE=(.+)$") { $dbName = $Matches[1] }
-        if ($line -match "^DB_USERNAME=(.+)$") { $dbUser = $Matches[1] }
-        if ($line -match "^DB_PASSWORD=(.*)$") { $dbPass = $Matches[1] }
-    }
 }
 
 Write-Host "Running migrations and seeders..." -ForegroundColor Yellow
@@ -79,5 +67,7 @@ Write-Host "Local development demo logins only (password: password):" -Foregroun
 Write-Host "  Admin     TAMBO_ADM_0001  -> /admin-personnel/login"
 Write-Host "  Personnel TAMBO_PER_0001  -> /admin-personnel/login"
 Write-Host "  Resident  TAMBO_RES_0001  -> /login"
+Write-Host "  Resident first sign-in requires email OTP verification and a password change."
+Write-Host "  With MAIL_MAILER=log, check storage\logs\laravel.log for the verification code."
 Write-Host ""
 Write-Host "Full guide: docs/TEAM_GUIDE.md" -ForegroundColor Gray

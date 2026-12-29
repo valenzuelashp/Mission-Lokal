@@ -128,7 +128,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::post('/residents/{user}/suspend', [ResidentController::class, 'suspend'])->name('residents.suspend');
     Route::post('/residents/{user}/reinstate', [ResidentController::class, 'reinstate'])->name('residents.reinstate');
     Route::post('/residents/{user}/message', [ResidentController::class, 'message'])->name('residents.message');
-    Route::post('/residents/{user}/documents', [ResidentController::class, 'uploadDocument'])->name('residents.documents.upload');
 
     Route::get('/blotters', [BlotterController::class, 'index'])->name('blotters.index');
     Route::get('/blotters/{blotter}', [BlotterController::class, 'show'])->name('blotters.show');

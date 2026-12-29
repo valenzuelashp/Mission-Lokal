@@ -12,30 +12,30 @@ class DocumentCatalog
     public static function fields(): array
     {
         return [
+            'first_name' => 'First Name',
+            'middle_name' => 'Middle Name',
+            'last_name' => 'Last Name',
+            'surname' => 'Surname',
+            'name' => 'Name',
+            'alias' => 'Alias',
+            'address' => 'Address',
+            'age' => 'Age',
+            'length_of_stay' => 'Length of Stay',
+            'education_attainment' => 'Education Attainment',
+            'contact_number' => 'Contact Number',
+            'facebook_account' => 'Facebook Account',
+            'birthday' => 'Birthday',
+            'birth_place' => 'Place of Birth',
+            'birthplace' => 'Birthplace',
+            'gender' => 'Gender',
+            'civil_status' => 'Status',
+            'citizenship' => 'Citizenship',
             'purpose' => 'Purpose of the request',
             'requesting_office' => 'Office or school asking for the certificate',
             'business_name' => 'Business name',
             'business_nature' => 'Nature of business',
             'business_address' => 'Business address',
             'years_of_residency' => 'Years living in the barangay',
-            'first_name' => 'First Name',
-            'middle_name' => 'Middle Name',
-            'last_name' => 'Last Name',
-            'surname' => 'Surname',
-            'address' => 'Address',
-            'age' => 'Age',
-            'length_of_stay' => 'Length of Stay',
-            'education_attainment' => 'Educational Attainment',
-            'contact_number' => 'Contact Number',
-            'facebook_account' => 'Facebook Account',
-            'birthday' => 'Birthday',
-            'birthplace' => 'Birth Place',
-            'birth_place' => 'Birth Place',
-            'alias' => 'Alias',
-            'gender' => 'Gender',
-            'civil_status' => 'Status',
-            'citizenship' => 'Citizenship',
-            'name' => 'Name',
             'position' => 'Position',
         ];
     }
@@ -55,27 +55,36 @@ class DocumentCatalog
                 continue;
             }
 
-            $requiredFields = $template['resident_fields'];
-            $currentFields = $existing->resident_fields ?? [];
-            $mergedFields = array_values(array_unique([
-                ...$requiredFields,
-                ...array_diff($currentFields, $requiredFields),
-            ]));
-            if ($mergedFields !== $currentFields) {
-                $existing->update(['resident_fields' => $mergedFields]);
-            }
-
+            $updates = [];
             $previous = self::previousBodies()[$template['key']] ?? [];
-            if (! in_array($existing->body, $previous, true)) {
-                continue;
+            $hasPreviousBody = in_array($existing->body, $previous, true);
+            if ($hasPreviousBody) {
+                $updates = [
+                    'name' => $template['name'],
+                    'body' => $template['body'],
+                    'signatory_title' => $template['signatory_title'],
+                ];
+
+                $previousFields = self::previousResidentFields()[$template['key']] ?? null;
+                if ($previousFields !== null && $existing->resident_fields === $previousFields) {
+                    $updates['resident_fields'] = $template['resident_fields'];
+                }
             }
 
-            $existing->update([
-                'name' => $template['name'],
-                'body' => $template['body'],
-                'signatory_title' => $template['signatory_title'],
-            ]);
+            if ($updates !== []) {
+                $existing->update($updates);
+            }
         }
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function previousResidentFields(): array
+    {
+        return [
+            'barangay_clearance' => ['purpose'],
+        ];
     }
 
     /**
@@ -157,34 +166,38 @@ class DocumentCatalog
                 'is_system' => true,
                 'is_enabled' => true,
                 'signatory_title' => 'Barangay Chairman',
-                'resident_fields' => [
-                    'first_name', 'middle_name', 'surname', 'alias', 'address', 'gender',
-                    'birthday', 'age', 'birthplace', 'civil_status', 'citizenship', 'purpose',
-                ],
-                'body' => "This is to certify that a Barangay Clearance Certificate is hereby granted and issued to {{resident_name}}, a resident of {{address}}, {{barangay_name}}.\n\nThis certification is being issued upon the request of {{resident_name}} for {{purpose}}.\n\nFurthermore, this barangay interposes no objection for this purpose.",
+                'resident_fields' => ['first_name', 'middle_name', 'surname', 'alias', 'address', 'gender', 'birthday', 'age', 'birthplace', 'civil_status', 'citizenship', 'purpose'],
+                'body' => "This is to certify that {{resident_name}}, also known as {{alias}}, of {{address}}, {{barangay_name}}, is a {{gender}}, {{age}} years old, born on {{birthday}}.\n\nThis clearance is issued upon the request of {{resident_name}} for {{purpose}}. Civil status: {{civil_status}}. Citizenship: {{citizenship}}.",
             ],
             [
                 'key' => 'first_time_jobseeker',
-                'name' => 'First Time Jobseeker Certificate',
+                'name' => 'First-Time Jobseeker Certificate',
                 'sort_order' => 6,
                 'is_system' => true,
                 'is_enabled' => true,
                 'signatory_title' => 'Barangay Chairman',
-                'resident_fields' => [
-                    'first_name', 'middle_name', 'last_name', 'address', 'age', 'length_of_stay',
-                    'education_attainment', 'contact_number', 'facebook_account', 'birthday',
-                ],
-                'body' => "This certifies that {{resident_name}}, a resident of {{address}}, {{barangay_name}}, has requested a First Time Jobseeker Certificate.",
+                'resident_fields' => ['first_name', 'middle_name', 'last_name', 'address', 'age', 'length_of_stay', 'education_attainment', 'contact_number', 'facebook_account', 'birthday'],
+                'body' => "This is to certify that {{resident_name}} is a resident of {{address}}, {{barangay_name}}, and has been residing in this barangay for {{length_of_stay}}.\n\nThis certificate is issued upon the request of {{resident_name}} in support of a first-time jobseeker application. Date of birth: {{birthday}}. Age: {{age}}. Education attainment: {{education_attainment}}. Contact number: {{contact_number}}. Facebook account: {{facebook_account}}.",
             ],
             [
                 'key' => 'barangay_id',
-                'name' => 'Barangay ID Application',
+                'name' => 'Barangay Identification Certificate',
                 'sort_order' => 7,
                 'is_system' => true,
                 'is_enabled' => true,
                 'signatory_title' => 'Barangay Chairman',
                 'resident_fields' => ['first_name', 'middle_name', 'last_name', 'address', 'birthday', 'birth_place'],
-                'body' => "This records the Barangay ID application of {{resident_name}}, a resident of {{address}}, {{barangay_name}}.",
+                'body' => 'This is to certify that {{resident_name}}, born on {{birthday}} at {{birth_place}}, is a resident of {{address}}, {{barangay_name}}.',
+            ],
+            [
+                'key' => 'working_permit',
+                'name' => 'Working Permit',
+                'sort_order' => 9,
+                'is_system' => true,
+                'is_enabled' => true,
+                'signatory_title' => 'Barangay Chairman',
+                'resident_fields' => ['name', 'middle_name', 'surname', 'address', 'position'],
+                'body' => 'This is to certify that {{resident_name}}, residing at {{address}}, {{barangay_name}}, is issued this working permit for the position of {{position}}.',
             ],
             [
                 'key' => 'certification',
@@ -195,16 +208,6 @@ class DocumentCatalog
                 'signatory_title' => 'Barangay Chairman',
                 'resident_fields' => ['first_name', 'middle_name', 'last_name', 'address', 'purpose'],
                 'body' => "This certification is issued to {{resident_name}}, a resident of {{address}}, {{barangay_name}}, upon request for {{purpose}}.",
-            ],
-            [
-                'key' => 'working_permit',
-                'name' => 'Working Permit Application',
-                'sort_order' => 9,
-                'is_system' => true,
-                'is_enabled' => true,
-                'signatory_title' => 'Barangay Chairman',
-                'resident_fields' => ['name', 'middle_name', 'surname', 'address', 'position'],
-                'body' => "This records the Working Permit application of {{resident_name}}, a resident of {{address}}, {{barangay_name}}, for the position of {{position}}.",
             ],
         ];
     }

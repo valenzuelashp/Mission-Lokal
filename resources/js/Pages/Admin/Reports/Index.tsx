@@ -55,21 +55,11 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
 
     const [filter, setFilter] = useState<FilterKey>(tabs.some(tab => tab.key === requestedFilter) ? requestedFilter as FilterKey : 'all');
     const [search, setSearch] = useState(initialFilters.search ?? '');
-    const [scoreDisplay, setScoreDisplay] = useState<ScoreDisplay>('severity');
+    const [scoreDisplay, setScoreDisplay] = useState<ScoreDisplay>(initialFilters.sort === 'community' ? 'priority' : 'severity');
     const maxUpvotes = reports.reduce(
         (maxCount, report) => Math.max(maxCount, report.upvotes_count ?? 0),
         0,
     );
-
-    const rankedReports = useMemo(() => {
-        if (scoreDisplay !== 'priority') {
-            return reports;
-        }
-
-        return [...reports]
-            .sort((a, b) => (b.upvotes_count ?? 0) - (a.upvotes_count ?? 0))
-            .map((report, index) => ({ ...report, rank: index + 1 }));
-    }, [reports, scoreDisplay]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -92,6 +82,15 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
     const visitPage = (page: number) => {
         const params = new URLSearchParams(url.split('?')[1] ?? '');
         if (page > 1) params.set('page', String(page)); else params.delete('page');
+        router.replace({ url: `/admin/reports${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
+    };
+
+    const setScoreDisplayServer = (next: ScoreDisplay) => {
+        setScoreDisplay(next);
+        const params = new URLSearchParams(url.split('?')[1] ?? '');
+        if (next === 'priority') params.set('sort', 'community');
+        else params.delete('sort');
+        params.delete('page');
         router.replace({ url: `/admin/reports${params.size ? `?${params.toString()}` : ''}`, preserveState: true, preserveScroll: true });
     };
 
@@ -168,7 +167,7 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                                 aria-label="Score to display"
                                 className="h-full bg-transparent text-xs font-bold text-slate-900 outline-none"
                                 value={scoreDisplay}
-                                onChange={(e) => setScoreDisplay(e.target.value as ScoreDisplay)}
+                                onChange={(e) => setScoreDisplayServer(e.target.value as ScoreDisplay)}
                             >
                                 <option value="severity">AI-suggested severity</option>
                                 <option value="priority">Community support</option>
@@ -185,7 +184,7 @@ export default function Index(props: Partial<AdminReportQueuePageProps & { count
                     </div>
                     <div className="overflow-x-auto">
                         <ReportQueueTable
-                            reports={rankedReports}
+                            reports={reports}
                             scoreDisplay={scoreDisplay}
                             maxUpvotes={maxUpvotes}
                         />

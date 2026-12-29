@@ -253,6 +253,10 @@ Route::middleware(['auth', 'role:resident,admin'])->group(function () {
     Route::post('/password/prompt/dismiss', [TemporaryPasswordController::class, 'dismiss'])->name('password.prompt.dismiss');
 });
 
+Route::middleware(['auth', 'role:resident'])->group(function () {
+    Route::get('/password/change', [TemporaryPasswordController::class, 'edit'])->name('password.custom.edit');
+});
+
 // Segmented Routing Files
 require __DIR__.'/personnel.php';
 require __DIR__.'/admin.php';

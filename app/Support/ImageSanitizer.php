@@ -45,7 +45,7 @@ class ImageSanitizer
             return $this->stripPngMetadata($bytes);
         }
         if ($mime === 'image/webp') {
-            return $this->stripWebpExif($bytes);
+            return $this->stripWebpMetadata($bytes);
         }
         return $bytes;
     }
@@ -117,7 +117,7 @@ class ImageSanitizer
         return $output;
     }
 
-    private function stripWebpExif(string $bytes): string
+    private function stripWebpMetadata(string $bytes): string
     {
         if (substr($bytes, 0, 4) !== 'RIFF' || substr($bytes, 8, 4) !== 'WEBP') {
             return $bytes;
@@ -135,7 +135,7 @@ class ImageSanitizer
                 break;
             }
 
-            if ($type !== 'EXIF') {
+            if (! in_array($type, ['EXIF', 'XMP '], true)) {
                 $output .= substr($bytes, $offset, 8 + $paddedLength);
             }
             $offset += 8 + $paddedLength;

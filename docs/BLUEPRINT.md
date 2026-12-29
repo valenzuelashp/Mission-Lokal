@@ -1,5 +1,7 @@
 # Mission-Lokal — System Blueprint
 
+This document records proposed product and architecture direction, not the current runtime contract. The implemented application uses Laravel with MySQL 8; PostgreSQL/PostGIS and other alternatives below are future design options only. For current behavior, prefer executable code and [SYSTEM_REFERENCE.txt](../SYSTEM_REFERENCE.txt).
+
 **AI-Based Barangay Residents' Concern and Response Management System**
 
 Version: 1.0  

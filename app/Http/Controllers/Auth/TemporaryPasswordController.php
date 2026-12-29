@@ -6,10 +6,18 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class TemporaryPasswordController extends Controller
 {
+    public function edit(): Response
+    {
+        return Inertia::render('Auth/PasswordChangeRequired');
+    }
+
     public function update(Request $request): RedirectResponse
     {
         $request->validate([
@@ -17,6 +25,12 @@ class TemporaryPasswordController extends Controller
                 'required',
                 'confirmed',
                 Password::min(8)->numbers()->symbols(),
+                function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                    $currentPassword = $request->user()->password;
+                    if ($currentPassword && Hash::check($value, $currentPassword)) {
+                        $fail('Choose a password different from your temporary password.');
+                    }
+                },
             ],
         ]);
 

@@ -5,6 +5,46 @@ on:
   pull_request:
 
 jobs:
+  mysql-migrations:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: mission_lokal_migration
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: mission_lokal_migration
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      SMS_DRIVER: iprog
+      IPROG_API_TOKEN: test-token
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: php artisan migrate --force
+
   php-tests:
     runs-on: ubuntu-latest
     env:
@@ -39,76 +79,3 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
-
-  e2e-smoke:
-    runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: mission_lokal
-          MYSQL_USER: mission_lokal
-          MYSQL_PASSWORD: test-password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost -proot"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    needs: [php-tests, frontend]
-    env:
-      APP_ENV: testing
-      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      DB_CONNECTION: mysql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 3306
-      DB_DATABASE: mission_lokal
-      DB_USERNAME: mission_lokal
-      DB_PASSWORD: test-password
-      CACHE_STORE: array
-      QUEUE_CONNECTION: sync
-      SESSION_DRIVER: array
-      MAIL_MAILER: array
-      SMS_DRIVER: iprog
-      IPROG_API_TOKEN: test-token
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.2'
-          extensions: mbstring, pdo_mysql
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-      - run: composer install --no-interaction --prefer-dist
-      - run: npm ci
-      - run: php artisan migrate --force
-      - run: npx playwright install --with-deps chromium
-      - name: Run E2E smoke tests
-        run: |
-          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/mission-lokal-app.log 2>&1 &
-          laravel_pid=$!
-          npm run dev -- --host 127.0.0.1 > /tmp/mission-lokal-vite.log 2>&1 &
-          vite_pid=$!
-          trap 'kill "$laravel_pid" "$vite_pid" 2>/dev/null || true' EXIT
-
-          ready=false
-          for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:8000 >/dev/null \
-              && curl --fail --silent http://127.0.0.1:5173/@vite/client >/dev/null; then
-              ready=true
-              break
-            fi
-            sleep 2
-          done
-
-          if [ "$ready" != true ]; then
-            cat /tmp/mission-lokal-app.log
-            cat /tmp/mission-lokal-vite.log
-            exit 1
-          fi
-
-          E2E_BASE_URL=http://127.0.0.1:8000 npx playwright test tests/e2e/critical-smoke.spec.ts

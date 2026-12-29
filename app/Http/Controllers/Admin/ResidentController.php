@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\ResidentTemporaryPassword;
 use App\Models\User;
 use App\Models\ResidentProfile;
 use App\Models\Notification;
-use App\Models\ResidentDocument;
 use App\Services\LocalIdentifier;
 use App\Services\ResidentReportWarningService;
 use App\Services\GovernmentIdStorage;
@@ -18,9 +18,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -254,7 +254,7 @@ class ResidentController extends Controller
             'province' => 'required|string|max:255',
             'birthday' => 'required|date',
             'mobile' => 'nullable|string|max:20',
-            'email' => 'nullable|email|max:255|unique:users,email',
+            'email' => ['nullable', 'email', 'max:255', 'not_regex:/@system\\.local$/i', 'unique:users,email'],
             'government_id' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
             'parent_name' => 'nullable|string|max:255',
             'parent_contact' => 'nullable|string|max:20',
@@ -293,10 +293,14 @@ class ResidentController extends Controller
                 'email' => $email,
                 'mobile' => $request->mobile ?: null,
                 'password' => $rawPassword,
-                'is_active' => true,
+                'is_active' => filled($email),
+                'must_change_password' => true,
                 'parent_name' => $isMinor ? mb_strtoupper(trim($request->parent_name), 'UTF-8') : null,        
                 'parent_contact' => $isMinor ? $request->parent_contact : null,   
             ]);
+            $user->forceFill([
+                'active_session_token' => filled($email) ? Str::random(64) : null,
+            ])->save();
 
             $user->residentProfile()->create([
                 'verification_status' => VerificationStatus::Approved,
@@ -322,24 +326,29 @@ class ResidentController extends Controller
             ]);
 
             DB::commit();
-
-            $hasMiddleClean = !empty($cleanMiddle);
-            $formattedFullName = trim($user->first_name . ' ' . ($hasMiddleClean ? $cleanMiddle . ' ' : '') . $user->last_name . ($user->name_extension ? ' ' . $user->name_extension : ''));
-
-            return redirect()->back()->with([
-                'success' => 'Resident successfully registered and approved!',
-                'new_credentials' => [
-                    'account_id' => $accountId,
-                    'name' => $formattedFullName,
-                    'username' => $email ?: 'None (Use Account ID to login)',
-                    'has_email' => !empty($email),
-                    'password' => $rawPassword,
-                ]
-            ]);
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->withErrors(['error' => 'Failed to register resident in-person: ' . $e->getMessage()]);
         }
+
+        if ($email) {
+            Mail::to($email)->send(new ResidentTemporaryPassword($user, $rawPassword));
+        }
+
+        $hasMiddleClean = !empty($cleanMiddle);
+        $formattedFullName = trim($user->first_name . ' ' . ($hasMiddleClean ? $cleanMiddle . ' ' : '') . $user->last_name . ($user->name_extension ? ' ' . $user->name_extension : ''));
+
+        return redirect()->back()->with([
+            'success' => $email
+                ? "Resident registered. Temporary credentials were emailed to {$email}; email verification and a password change are required before portal access."
+                : 'Resident record created without portal access because no verified email is available.',
+            'new_credentials' => [
+                'account_id' => $accountId,
+                'name' => $formattedFullName,
+                'username' => $email ?: 'No verified email — sign-in disabled',
+                'has_email' => filled($email),
+            ],
+        ]);
     }
 
     public function importCsv(Request $request): RedirectResponse
@@ -398,7 +407,8 @@ class ResidentController extends Controller
                     'email' => null,
                     'mobile' => $mobile,
                     'password' => $accountId . '!' . ucfirst(strtolower($lastName)),
-                    'is_active' => true,
+                    'is_active' => false,
+                    'must_change_password' => true,
                 ]);
 
                 $newUser->residentProfile()->create([
@@ -453,22 +463,6 @@ class ResidentController extends Controller
             ->first();
         $mapCoordinates = MapHelpers::normalizeLatLng($coords?->lat, $coords?->lng);
 
-        $documents = [];
-        if (class_exists(\App\Models\ResidentDocument::class)) {
-            $documents = \App\Models\ResidentDocument::where('user_id', $user->id)
-                ->latest()
-                ->get()
-                ->map(function ($doc) {
-                    return [
-                        'id' => $doc->id,
-                        'name' => $doc->name,
-                        'meta' => $doc->created_at ? $doc->created_at->format('M d, Y') : 'Recent',
-                        'size' => $doc->file_size ?? '—',
-                        'status' => $doc->status ?? 'verified',
-                    ];
-                })->toArray();
-        }
-
         $profileStatus = $user->residentProfile?->verification_status;
         $profile = $user->residentProfile;
 
@@ -521,7 +515,6 @@ class ResidentController extends Controller
                     'created_at' => $concern->created_at ? $concern->created_at->format('M d, Y') : 'Just now',
                 ];
             })->toArray(),
-            'documents' => $documents,
             'government_id_url' => $profile?->government_id_storage_key
                 ? '/admin/view-id/resident/'.rawurlencode((string) $user->id)
                 : null,
@@ -532,52 +525,6 @@ class ResidentController extends Controller
         return Inertia::render('Admin/Residents/Show', [
             'resident' => $profileDetail,
         ]);
-    }
-
-    public function uploadDocument(Request $request, string $id): RedirectResponse
-    {
-        if (! $request->user()->canModifySystem()) {
-            return back()->with('error', 'Your account has view-only access and cannot modify system records.');
-        }
-
-        $barangayId = $request->user()->barangay_id;
-        $user = User::where('barangay_id', $barangayId)->where('role', 'resident')->findOrFail($id);
-
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'file' => 'required|file|max:5120',
-        ]);
-
-        $file = $request->file('file');
-        $path = $file->store('resident-documents', 'public');
-        $sizeBytes = $file->getSize();
-        $sizeFormatted = $sizeBytes > 1048576 
-            ? round($sizeBytes / 1048576, 1) . ' MB' 
-            : round($sizeBytes / 1024, 1) . ' KB';
-
-        if (class_exists(\App\Models\ResidentDocument::class)) {
-            \App\Models\ResidentDocument::create([
-                'id' => Str::uuid()->toString(),
-                'user_id' => $user->id,
-                'name' => $request->name,
-                'file_path' => $path,
-                'file_size' => $sizeFormatted,
-                'status' => 'verified',
-            ]);
-        }
-
-        DB::table('audit_logs')->insert([
-            'barangay_id' => $barangayId,
-            'actor_id' => Auth::id(),
-            'action' => 'UPLOAD',
-            'entity_type' => 'ResidentDocument',
-            'entity_id' => $user->id,
-            'metadata' => json_encode(['details' => 'Uploaded document verification file: ' . $request->name . ' for resident ID: ' . $user->account_id]),
-            'ip_address' => $request->ip(),
-            'created_at' => now(),
-        ]);
-
-        return redirect()->back()->with('success', 'Document successfully uploaded.');
     }
 
     public function update(Request $request, string $id): RedirectResponse
@@ -593,20 +540,54 @@ class ResidentController extends Controller
             'first_name' => 'required|string|max:255',
             'middle_name' => 'nullable|string|max:255',
             'last_name' => 'required|string|max:255',
-            'email' => 'nullable|email|max:255|unique:users,email,' . $user->id,
+            'email' => ['nullable', 'email', 'max:255', 'not_regex:/@system\\.local$/i', 'unique:users,email,'.$user->id],
             'mobile' => 'nullable|string|max:20',
         ]);
 
         $rawMiddle = trim($request->middle_name ?? '');
         $cleanMiddle = (!empty($rawMiddle) && strtoupper($rawMiddle) !== 'N/A') ? mb_strtoupper($rawMiddle, 'UTF-8') : null;
 
-        $user->update([
+        $newEmail = $request->email ? strtolower(trim($request->email)) : null;
+        $oldEmail = strtolower(trim((string) $user->email));
+        $isAddingContact = $newEmail && (! $oldEmail || str_ends_with($oldEmail, '@system.local'));
+        $emailChanged = $oldEmail !== strtolower(trim((string) $newEmail));
+        $userUpdates = [
             'first_name' => mb_strtoupper(trim($request->first_name), 'UTF-8'),
             'middle_name' => $cleanMiddle,
             'last_name' => mb_strtoupper(trim($request->last_name), 'UTF-8'),
-            'email' => $request->email ? strtolower(trim($request->email)) : null,
+            'email' => $newEmail,
             'mobile' => $request->mobile,
-        ]);
+        ];
+        $securityUpdates = [];
+        $temporaryPassword = null;
+
+        if ($emailChanged) {
+            $securityUpdates['email_verified_at'] = null;
+            $securityUpdates['active_session_token'] = $newEmail ? Str::random(64) : null;
+            $securityUpdates['session_locked_at'] = null;
+            $securityUpdates['session_away_at'] = null;
+            $securityUpdates['remember_token'] = Str::random(60);
+
+            if (! $newEmail) {
+                $userUpdates['is_active'] = false;
+                $userUpdates['must_change_password'] = true;
+            } elseif ($isAddingContact || ! $user->is_active) {
+                $userUpdates['is_active'] = true;
+                $userUpdates['must_change_password'] = true;
+                $userUpdates['password_prompt_snoozed_on'] = null;
+                $wasLegacyPassword = $user->usesLegacyResidentPassword();
+                if (! $user->password || $wasLegacyPassword) {
+                    $lastName = preg_replace('/[^a-zA-Z0-9]/', '', (string) $request->last_name);
+                    $temporaryPassword = $user->account_id.'!'.ucfirst(strtolower($lastName ?: 'Resident'));
+                    $userUpdates['password'] = $temporaryPassword;
+                }
+            }
+        }
+
+        $user->update($userUpdates);
+        if ($securityUpdates !== []) {
+            $user->forceFill($securityUpdates)->save();
+        }
 
         DB::table('audit_logs')->insert([
             'barangay_id' => $barangayId,
@@ -619,7 +600,13 @@ class ResidentController extends Controller
             'created_at' => now(),
         ]);
 
-        return redirect()->back()->with('success', 'Resident information updated successfully.');
+        if ($newEmail && $temporaryPassword) {
+            Mail::to($newEmail)->send(new ResidentTemporaryPassword($user, $temporaryPassword));
+        }
+
+        return redirect()->back()->with('success', $newEmail && $emailChanged
+            ? 'Resident information updated. The new email must be verified by one-time code before portal access.'
+            : 'Resident information updated successfully.');
     }
 
     public function suspend(Request $request, string $id): RedirectResponse

@@ -2,7 +2,7 @@
 
 Run each item before initial deployment and for significant environment changes.
 
-Status snapshot (2026-12-27): items checked below have repository or CI
+Status snapshot (2026-12-29): items checked below have repository or CI
 implementation; environment-specific items remain unchecked until the deployment
 host is configured and the checks are executed. The current workspace environment
 is local, with debug mode enabled.
@@ -27,6 +27,7 @@ is local, with debug mode enabled.
 
 - [ ] Replace `MAIL_MAILER=log` with a real mail provider.
 - [ ] Test password, verification, and login-approval mail delivery.
+- [ ] Ensure resident contact emails are valid and monitored; existing residents will need email OTP verification after the email-verification migration, and accounts without email cannot sign in until staff adds one.
 - [ ] Set `SMS_DRIVER=iprog`.
 - [ ] Configure `IPROG_API_TOKEN`.
 - [ ] Test SMS delivery and failure reporting.
@@ -39,8 +40,9 @@ is local, with debug mode enabled.
 - [ ] Confirm queue workers are supervised.
 - [ ] Confirm `php artisan schedule:run` is invoked at least every minute.
 - [ ] Verify storage permissions and private-file paths.
-- [x] Verify private media is not publicly served. (Private-media migration, protected media controller, and migration tests are implemented.)
-- [x] Run application smoke tests and role-route authorization checks. (CI runs PHPUnit, frontend tests, type/build checks, and Playwright smoke tests.)
+- [ ] Set the web-server document root to the application `public/` directory; ensure no Nginx `alias`, symlink, or other mapping exposes `storage/app/private/`.
+- [ ] Probe direct HTTP access to private government-ID, concern, and proof file paths; each must return 403/404. Access should use only the authorized application routes.
+- [ ] Run application smoke tests and role-route authorization checks. (CI runs PHPUnit, frontend tests, and type/build checks; browser E2E tests are not currently automated.)
 
 ## Monitoring and rollback
 

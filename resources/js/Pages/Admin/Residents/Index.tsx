@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Search, Users, UserPlus, X, ShieldAlert, Copy, ArrowRight, ChevronDown, ChevronUp, FolderKanban } from 'lucide-react';
+import { Search, Users, UserPlus, X, ShieldAlert, ArrowRight, ChevronDown, ChevronUp, FolderKanban } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import ResidentsTable from '@/Components/admin/ResidentsTable';
 import { Input } from '@/Components/ui/input';
@@ -33,7 +33,6 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
     const [showAddForm, setShowAddForm] = useState(false);
     const [credentialsData, setCredentialsData] = useState<any>(null);
     const [isManualMinor, setIsManualMinor] = useState(false);
-    const [copied, setCopied] = useState(false);
 
     const manualForm = useForm({
         first_name: '',
@@ -99,12 +98,6 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
         });
     };
 
-    const copyToClipboard = (text: string) => {
-        navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
-
     const visitWithFilters = (next: { search?: string; filter?: FilterKey; sort?: string; page?: number }) => {
         const params = new URLSearchParams();
         const nextSearch = next.search ?? search;
@@ -147,8 +140,8 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
                             <div className="flex items-center gap-4 border-b border-slate-100 pb-4">
                                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 font-black text-lg">✓</span>
                                 <div>
-                                    <h3 className="text-base font-black text-emerald-950">Resident Successfully Registered!</h3>
-                                    <p className="text-xs text-slate-500 font-medium mt-0.5">Account created & approved for <strong>{credentialsData.name}</strong>.</p>
+                                    <h3 className="text-base font-black text-emerald-950">Resident Record Created</h3>
+                                    <p className="text-xs text-slate-500 font-medium mt-0.5">Record created for <strong>{credentialsData.name}</strong>.</p>
                                 </div>
                             </div>
 
@@ -161,26 +154,15 @@ export default function Index(props: Partial<AdminResidentsPageProps>) {
                                     <span className="text-[10px] text-slate-400 uppercase font-black tracking-widest block">Registered Email</span>
                                     <span className="font-mono text-xs font-bold text-slate-700">{credentialsData.username}</span>
                                 </div>
-                                <div className="border-t border-slate-200/60 pt-2.5">
-                                    <span className="text-[10px] text-slate-400 uppercase font-black tracking-widest block">Generated Temporary Password</span>
-                                    <span className="font-mono text-xl font-black text-rose-600 bg-rose-50 px-3.5 py-2 rounded-xl border border-rose-200 inline-block mt-1 shadow-2xs">{credentialsData.password}</span>
-                                </div>
                             </div>
 
                             <p className="text-xs text-amber-900 bg-amber-50 p-4 rounded-2xl border border-amber-200 font-semibold leading-relaxed">
-                                ⚠️ Please copy or write down these secure login credentials and hand them to the resident before closing this window.
+                                {credentialsData.has_email
+                                    ? 'Temporary credentials were sent to this email. The resident must verify the email with a one-time code and change the temporary password before portal access.'
+                                    : 'No verified email is on file. Sign-in is disabled for this account; staff can record walk-in or call-in concerns from the admin portal.'}
                             </p>
 
                             <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
-                                <Button 
-                                    size="sm" 
-                                    variant="outline"
-                                    className="cursor-pointer text-xs font-bold rounded-xl h-10 px-4 border-slate-200"
-                                    onClick={() => copyToClipboard(`Account ID: ${credentialsData.account_id}\nUsername: ${credentialsData.username}\nPassword: ${credentialsData.password}`)}
-                                >
-                                    <Copy className="h-4 w-4 mr-1.5 text-slate-500" />
-                                    {copied ? 'Copied to Clipboard!' : 'Copy Credentials'}
-                                </Button>
                                 <Button 
                                     size="sm" 
                                     onClick={() => setCredentialsData(null)}

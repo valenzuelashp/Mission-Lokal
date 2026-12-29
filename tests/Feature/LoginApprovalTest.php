@@ -34,9 +34,18 @@ class LoginApprovalTest extends TestCase
             $table->string('last_name');
             $table->string('role');
             $table->string('password');
+            $table->boolean('is_active')->default(true);
+            $table->boolean('must_change_password')->default(false);
+            $table->date('password_prompt_snoozed_on')->nullable();
+            $table->timestamp('email_verified_at')->nullable();
             $table->rememberToken();
             $table->timestamp('last_login_at')->nullable();
             $table->timestamps();
+        });
+        Schema::create('resident_profiles', function (Blueprint $table) {
+            $table->id();
+            $table->uuid('user_id');
+            $table->string('verification_status');
         });
         (require database_path('migrations/2026_11_28_000002_add_session_security.php'))->up();
         (require database_path('migrations/2026_11_28_000003_add_session_lock_version.php'))->up();
@@ -51,6 +60,7 @@ class LoginApprovalTest extends TestCase
         Schema::dropIfExists('trusted_device_pairings');
         Schema::dropIfExists('trusted_push_subscriptions');
         Schema::dropIfExists('login_activities');
+        Schema::dropIfExists('resident_profiles');
         Schema::dropIfExists('users');
         parent::tearDown();
     }
@@ -71,6 +81,25 @@ class LoginApprovalTest extends TestCase
         ])->save();
 
         return $user;
+    }
+
+    private function resident(array $overrides = []): User
+    {
+        $resident = User::create(array_replace([
+            'account_id' => 'RES'.Str::random(8),
+            'email' => 'resident@example.test',
+            'first_name' => 'Test',
+            'last_name' => 'Resident',
+            'role' => 'resident',
+            'password' => 'RES-TEMP!Resident',
+            'is_active' => true,
+        ], $overrides));
+        DB::table('resident_profiles')->insert([
+            'user_id' => $resident->id,
+            'verification_status' => 'approved',
+        ]);
+
+        return $resident;
     }
 
     public function test_email_code_approval_keeps_old_session_until_new_login_is_completed(): void
@@ -110,6 +139,98 @@ class LoginApprovalTest extends TestCase
         $this->assertNotNull($user->fresh()->session_locked_at);
         $this->assertNull(session('trusted_device_prompt_pending_until'));
         $this->get(route('admin.dashboard'))->assertRedirect(route('session.lock'));
+    }
+
+    public function test_unverified_resident_must_verify_email_then_change_legacy_temporary_password(): void
+    {
+        Mail::fake();
+        $resident = $this->resident([
+            'account_id' => 'RES-TEMP',
+            'last_name' => 'Resident',
+            'password' => 'RES-TEMP!Resident',
+        ]);
+
+        $this->post('/login', [
+            'account_id' => $resident->account_id,
+            'password' => 'RES-TEMP!Resident',
+        ])->assertRedirect(route('login.confirmation'));
+
+        $this->assertGuest();
+        self::assertTrue($resident->fresh()->must_change_password);
+        self::assertNotNull($resident->fresh()->active_session_token);
+
+        $code = null;
+        Mail::assertSent(LoginVerificationMail::class, function (LoginVerificationMail $mail) use (&$code): bool {
+            $code = $mail->code;
+
+            return $mail->hasTo('resident@example.test');
+        });
+        self::assertIsString($code);
+
+        $this->postJson('/login/confirmation/verify-email', ['code' => $code])
+            ->assertOk()->assertJson(['verified' => true]);
+        $this->post('/login/confirmation/complete')->assertRedirect(route('feed'));
+
+        $this->assertAuthenticatedAs($resident);
+        self::assertNotNull($resident->fresh()->email_verified_at);
+
+        $resident = $resident->fresh();
+        $resident->forceFill([
+            'session_pin_hash' => Hash::make('123456'),
+            'session_locked_at' => null,
+        ])->save();
+        $this->actingAs($resident);
+
+        $this->get('/feed')->assertRedirect(route('password.custom.edit'));
+        $this->post('/password/prompt/dismiss')->assertRedirect(route('password.custom.edit'));
+        $this->get(route('password.custom.edit'))->assertOk();
+
+        $this->post(route('password.custom.store'), [
+            'password' => 'RES-TEMP!Resident',
+            'password_confirmation' => 'RES-TEMP!Resident',
+        ])->assertSessionHasErrors('password');
+
+        $this->post(route('password.custom.store'), [
+            'password' => 'ChangedPassword!123',
+            'password_confirmation' => 'ChangedPassword!123',
+        ])->assertRedirect(route('feed'));
+
+        self::assertTrue(Hash::check('ChangedPassword!123', $resident->fresh()->password));
+        self::assertFalse($resident->fresh()->must_change_password);
+    }
+
+    public function test_resident_without_email_cannot_start_a_portal_session(): void
+    {
+        $resident = $this->resident([
+            'email' => null,
+            'is_active' => false,
+        ]);
+
+        $this->post('/login', [
+            'account_id' => $resident->account_id,
+            'password' => 'RES-TEMP!Resident',
+        ])->assertSessionHasErrors('account_id');
+
+        $this->assertGuest();
+        self::assertNull($resident->fresh()->active_session_token);
+    }
+
+    public function test_existing_resident_session_is_revoked_until_email_is_verified(): void
+    {
+        $resident = $this->resident([
+            'email_verified_at' => null,
+        ]);
+        $resident->forceFill([
+            'active_session_token' => Str::random(64),
+            'session_pin_hash' => Hash::make('123456'),
+        ])->save();
+
+        $this->actingAs($resident)
+            ->withSession(['active_session_token' => $resident->active_session_token])
+            ->get('/feed')
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
     }
 
     public function test_phone_approval_replaces_session_only_after_the_trusted_device_approves(): void

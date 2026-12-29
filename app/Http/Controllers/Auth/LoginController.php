@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,7 +37,12 @@ class LoginController extends Controller
         $resolvedId = LocalIdentifier::resolveAccountId($credentials['account_id']);
 
         $user = User::where('account_id', $resolvedId)->first();
-        if (! $user || ! $user->password || ! Hash::check($credentials['password'], $user->password)) {
+        if (
+            ! $user
+            || (array_key_exists('is_active', $user->getAttributes()) && ! $user->is_active)
+            || ! $user->password
+            || ! Hash::check($credentials['password'], $user->password)
+        ) {
             throw ValidationException::withMessages([
                 'account_id' => 'Invalid Account ID or password.',
             ]);
@@ -55,6 +61,31 @@ class LoginController extends Controller
             throw ValidationException::withMessages([
                 'account_id' => 'This account is suspended. Contact your barangay administrator.',
             ]);
+        }
+
+        if (
+            $role === UserRole::Resident->value
+            && (! filled($user->email) || str_ends_with(strtolower((string) $user->email), '@system.local'))
+        ) {
+            throw ValidationException::withMessages([
+                'account_id' => 'A verified email address is required before this account can sign in. Contact your barangay administrator.',
+            ]);
+        }
+
+        if ($role === UserRole::Resident->value && ! $user->email_verified_at) {
+            $user->forceFill([
+                'active_session_token' => $user->active_session_token ?: Str::random(64),
+            ])->save();
+        }
+
+        $usesLegacyDefault = $user->usesLegacyResidentPassword()
+            || Hash::check('password', $user->password);
+        if ($usesLegacyDefault && ! $user->must_change_password) {
+            $user->forceFill([
+                'must_change_password' => true,
+                'password_prompt_snoozed_on' => null,
+                'active_session_token' => $user->active_session_token ?: Str::random(64),
+            ])->save();
         }
 
         if ($user->active_session_token) {

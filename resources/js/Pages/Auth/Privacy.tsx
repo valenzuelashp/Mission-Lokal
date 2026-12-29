@@ -49,10 +49,10 @@ export default function Privacy() {
 
                             <section className="space-y-2">
                                 <h2 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                                    <Lock className="h-4 w-4 text-indigo-500" /> 3. Government ID Encryption at Rest
+                                    <Lock className="h-4 w-4 text-indigo-500" /> 3. Government ID Storage and Encryption
                                 </h2>
                                 <p className="text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                                    Uploaded government identification files are encrypted using robust AES-256-GCM encryption at rest on secure private server storage. Only authorized verifying officers can decrypt and inspect documents during onboarding. IDs are never published publicly.
+                                    Government ID uploads are encrypted by Laravel with the configured AES-256-CBC cipher before they are saved to private application storage. Authorized verification routes decrypt and serve them only to permitted staff. The files are not published publicly; deployment must also protect the private storage directory and encryption key.
                                 </p>
                             </section>
 

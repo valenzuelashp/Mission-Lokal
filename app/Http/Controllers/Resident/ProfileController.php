@@ -206,7 +206,7 @@ class ProfileController extends Controller
             'barangay_name' => 'required|string|max:100',
             'city'          => 'required|string|max:100',
             'province'      => 'required|string|max:100',
-            'email'         => 'required|email|max:255|unique:users,email,'.$user->id,
+            'email'         => ['required', 'email', 'max:255', 'not_regex:/@system\\.local$/i', 'unique:users,email,'.$user->id],
             'mobile'        => 'required|string|max:20',
         ];
 

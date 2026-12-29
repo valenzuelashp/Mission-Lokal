@@ -7,6 +7,7 @@ use App\Models\DocumentRequest as DocumentRequestModel;
 use App\Models\DocumentTemplate;
 use App\Services\Documents\DocumentCatalog;
 use App\Services\Documents\DocumentRenderer;
+use App\Support\ImageSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -287,12 +288,17 @@ class DocumentController extends Controller
         ]);
 
         $barangay = $request->user()->barangay;
-        if ($barangay->signature_path) {
-            Storage::disk('public')->delete($barangay->signature_path);
+        $sanitized = app(ImageSanitizer::class)->sanitize($request->file('signature'));
+        $path = 'barangay-signatures/'.Str::random(40).'.'.$sanitized['extension'];
+        if (! Storage::disk('public')->put($path, $sanitized['bytes'])) {
+            return back()->withErrors(['signature' => 'The signature image could not be saved. Please try again.']);
         }
 
-        $path = $request->file('signature')->store('barangay-signatures', 'public');
+        $previousPath = $barangay->signature_path;
         $barangay->update(['signature_path' => $path]);
+        if ($previousPath && $previousPath !== $path) {
+            Storage::disk('public')->delete($previousPath);
+        }
 
         return back()->with('success', 'Barangay signature saved.');
     }

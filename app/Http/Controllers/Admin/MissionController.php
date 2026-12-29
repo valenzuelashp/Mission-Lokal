@@ -56,7 +56,11 @@ class MissionController extends Controller
                 fn ($query) => $query->whereNull('archived_at'),
             )
             ->whereHas('mission', fn ($mission) => $mission->where('barangay_id', $barangayId))
-            ->with(['votes', 'category', 'duplicates.reporter', 'duplicateOf', 'mission.personnel.user']);
+            ->with(['category', 'duplicateOf', 'mission.personnel.user'])
+            ->withCount([
+                'votes as priority_upvotes_count' => fn ($votes) => $votes->where('vote', 1),
+                'duplicates as priority_duplicate_count',
+            ]);
 
         if ($search !== '') {
             $concerns->where(function ($query) use ($search) {
@@ -97,7 +101,7 @@ class MissionController extends Controller
                 ->orderByDesc('created_at')
                 ->orderBy('id');
         } else {
-            $concerns->orderByRaw("CASE severity WHEN 'critical' THEN 400 WHEN 'high' THEN 300 WHEN 'medium' THEN 200 WHEN 'low' THEN 100 ELSE 150 END DESC")
+            $concerns->orderByRaw("(CASE severity WHEN 'critical' THEN 400 WHEN 'high' THEN 300 WHEN 'medium' THEN 200 WHEN 'low' THEN 100 ELSE 150 END + priority_upvotes_count * 30 + priority_duplicate_count * 10) DESC")
                 ->orderByDesc('created_at')
                 ->orderBy('id');
         }
@@ -126,10 +130,9 @@ class MissionController extends Controller
                 'low' => 100,
                 default => 150,
             };
-            $upvotes = $concern->relationLoaded('votes') ? $concern->votes->where('vote', 1)->count() : 0;
-            $mergedCount = $concern->duplicates->count();
-            $duplicateBoost = $mergedCount * 10; // Boost missions that consolidate multiple resident reports
-            $priorityScore = $severityScore + ($upvotes * 30) + $duplicateBoost;
+            $upvotes = (int) $concern->priority_upvotes_count;
+            $mergedCount = (int) $concern->priority_duplicate_count;
+            $priorityScore = $severityScore + ($upvotes * 30) + ($mergedCount * 10);
 
             return [
                 'id' => $rawId,

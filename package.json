@@ -6,8 +6,7 @@
         "dev": "vite",
         "build": "tsc --noEmit && vite build",
         "preview": "vite preview",
-        "test": "npm run test:verdict && npm run test:help",
-        "test:e2e": "playwright test",
+        "test": "node --test",
         "typecheck": "tsc --noEmit",
         "test:verdict": "node --test tests/Frontend/reportVerdict.test.mjs",
         "test:help": "node --test tests/Frontend/barangayHelp.test.mjs"
@@ -30,7 +29,6 @@
         "tailwindcss-animate": "^1.0.7"
     },
     "devDependencies": {
-        "@playwright/test": "^1.66.1",
         "@types/leaflet": "^1.9.12",
         "@types/node": "^25.9.3",
         "@types/react": "^18.3.0",

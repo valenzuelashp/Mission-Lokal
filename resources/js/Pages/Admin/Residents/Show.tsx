@@ -2,7 +2,6 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, BookOpen, IdCard, ShieldAlert, User, X, FileText, Award, Hash } from 'lucide-react';
 import { useState } from 'react';
 import ResidentActivityTable from '@/Components/admin/ResidentActivityTable';
-import ResidentDocumentsList from '@/Components/admin/ResidentDocumentsList';
 import ResidentMiniMap from '@/Components/admin/ResidentMiniMap';
 import ResidentProfileHeader from '@/Components/admin/ResidentProfileHeader';
 import { Button } from '@/Components/ui/button';
@@ -27,7 +26,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 export default function Show({ resident: data }: Props) {
 
-    const [modalMode, setModalMode] = useState<'none' | 'edit' | 'message' | 'upload' | 'view_all_activities'>('none');
+    const [modalMode, setModalMode] = useState<'none' | 'edit' | 'message' | 'view_all_activities'>('none');
     const [isSuspensionProcessing, setIsSuspensionProcessing] = useState(false);
 
     const editForm = useForm({
@@ -40,11 +39,6 @@ export default function Show({ resident: data }: Props) {
 
     const messageForm = useForm({
         message: '',
-    });
-
-    const uploadForm = useForm<{ name: string; file: File | null }>({
-        name: '',
-        file: null,
     });
 
     const handleSuspend = () => {
@@ -86,16 +80,6 @@ export default function Show({ resident: data }: Props) {
             onSuccess: () => {
                 setModalMode('none');
                 messageForm.reset();
-            },
-        });
-    };
-
-    const handleUploadSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        uploadForm.post(`/admin/residents/${data.id}/documents`, {
-            onSuccess: () => {
-                setModalMode('none');
-                uploadForm.reset();
             },
         });
     };
@@ -196,45 +180,6 @@ export default function Show({ resident: data }: Props) {
                                         <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
                                             <Button type="button" variant="outline" onClick={() => setModalMode('none')} className="cursor-pointer text-xs font-bold rounded-xl h-10 px-4">Cancel</Button>
                                             <Button type="submit" disabled={messageForm.processing} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-sm rounded-xl h-10 px-5">Send Notification</Button>
-                                        </div>
-                                    </form>
-                                </>
-                            )}
-
-                            {modalMode === 'upload' && (
-                                <>
-                                    <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                                        <div>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                                                File Archive
-                                            </span>
-                                            <h3 className="text-lg font-black text-slate-900 mt-1">Upload Resident Record File</h3>
-                                        </div>
-                                        <button onClick={() => setModalMode('none')} className="rounded-full p-2 hover:bg-slate-100 transition-colors cursor-pointer text-slate-400 hover:text-slate-700"><X className="h-5 w-5" /></button>
-                                    </div>
-                                    <form onSubmit={handleUploadSubmit} className="space-y-4">
-                                        <div className="space-y-1.5">
-                                            <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">Document Designation</label>
-                                            <Input 
-                                                placeholder="e.g., Verified Barangay Clearance, Indigency Certificate" 
-                                                value={uploadForm.data.name} 
-                                                onChange={e => uploadForm.setData('name', e.target.value)} 
-                                                required 
-                                                className="rounded-xl h-11 text-xs"
-                                            />
-                                        </div>
-                                        <div className="space-y-1.5">
-                                            <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">Select File (Max 5MB)</label>
-                                            <input 
-                                                type="file" 
-                                                onChange={e => uploadForm.setData('file', e.target.files ? e.target.files[0] : null)}
-                                                className="w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-extrabold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer border border-slate-200 rounded-xl bg-slate-50/50"
-                                                required 
-                                            />
-                                        </div>
-                                        <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
-                                            <Button type="button" variant="outline" onClick={() => setModalMode('none')} className="cursor-pointer text-xs font-bold rounded-xl h-10 px-4">Cancel</Button>
-                                            <Button type="submit" disabled={uploadForm.processing} className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs cursor-pointer shadow-sm rounded-xl h-10 px-5">Upload File</Button>
                                         </div>
                                     </form>
                                 </>
@@ -418,10 +363,6 @@ export default function Show({ resident: data }: Props) {
                     <ResidentActivityTable 
                         activities={data.activities || []} 
                         onViewAllClick={() => setModalMode('view_all_activities')} 
-                    />
-                    <ResidentDocumentsList 
-                        documents={data.documents || []} 
-                        onUploadClick={() => setModalMode('upload')} 
                     />
                 </div>
             </div>

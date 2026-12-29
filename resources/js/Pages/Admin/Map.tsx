@@ -10,6 +10,7 @@ import type { AdminMapPageProps, IncidentTypeIcon, MapPinStatus, Severity } from
 export default function MapPage(props: Partial<AdminMapPageProps>) {
     const allPins = props.pins ?? [];
     const hotspots = props.hotspots ?? [];
+    const totalPins = props.total_pins ?? allPins.length;
     const { url } = usePage();
     const queryParams = new URLSearchParams(url.split('?')[1] ?? '');
     const [serverFrom, setServerFrom] = useState(queryParams.get('from') ?? '');
@@ -39,8 +40,8 @@ export default function MapPage(props: Partial<AdminMapPageProps>) {
         });
     }, [allPins, severity, status, type, search]);
 
-    const counts = useMemo(() => mapFilterCounts(allPins), [allPins]);
-    const activeCount = allPins.filter((p) => p.status === 'active').length;
+    const counts = props.counts ?? mapFilterCounts(allPins);
+    const activeCount = counts.status_active ?? allPins.filter((p) => p.status === 'active').length;
 
     const visitMapBounds = (from: string, to: string) => {
         const params = new URLSearchParams(url.split('?')[1] ?? '');
@@ -75,10 +76,16 @@ export default function MapPage(props: Partial<AdminMapPageProps>) {
                         <Layers className="h-4 w-4 text-blue-600" />
                         <span>
                             <strong className="text-slate-900">{activeCount}</strong> active pins ·{' '}
+                            <strong className="text-slate-900">{totalPins}</strong> reports with coordinates ·{' '}
                             <strong className="text-rose-600">{hotspots.length}</strong> risk zones
                         </span>
                     </div>
                 </div>
+                {totalPins > allPins.length && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900" role="status">
+                        Showing the {allPins.length} newest map pins out of {totalPins} reports with coordinates. Narrow the date range to view a smaller set; filter counts include all matching reports.
+                    </p>
+                )}
 
                 <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
                     <label className="text-xs font-bold text-slate-600">From

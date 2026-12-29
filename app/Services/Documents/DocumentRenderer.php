@@ -17,30 +17,49 @@ class DocumentRenderer
     {
         $resident->loadMissing(['residentProfile', 'barangay']);
         $profile = $resident->residentProfile;
-        $address = trim((string) ($profile?->address ?: $profile?->house_street));
-        
-        $rawMiddle = trim((string) ($answers['middle_name'] ?? $resident->middle_name));
-        $cleanMiddle = (!empty($rawMiddle) && strtoupper($rawMiddle) !== 'N/A') ? $rawMiddle : null;
+        $answer = static function (string $key, ?string $fallback = null) use ($answers): ?string {
+            $value = trim((string) ($answers[$key] ?? ''));
+            if ($value !== '') {
+                return $value;
+            }
 
-        $submittedName = trim((string) ($answers['name'] ?? ''));
-        $name = trim(implode(' ', array_filter([
-            $submittedName !== '' ? $submittedName : ($answers['first_name'] ?? $resident->first_name),
-            $cleanMiddle,
-            $answers['last_name'] ?? $answers['surname'] ?? $resident->last_name,
-            $submittedName !== '' ? null : $resident->name_extension,
-        ])));
+            $fallback = trim((string) $fallback);
+
+            return $fallback !== '' ? $fallback : null;
+        };
+
+        $submittedName = $answer('name');
+        $firstName = $submittedName ?? $answer('first_name', $resident->first_name);
+        $rawMiddle = $answer('middle_name', $resident->middle_name);
+        $middleName = $rawMiddle !== null && strcasecmp($rawMiddle, 'N/A') !== 0 ? $rawMiddle : null;
+        $lastName = $answer('last_name', $answer('surname', $resident->last_name));
+        $address = $answer('address', $profile?->address ?: $profile?->house_street) ?? 'the address on record';
+        $name = trim(implode(' ', array_filter($submittedName !== null
+            ? [$submittedName]
+            : [$firstName, $middleName, $lastName, $resident->name_extension])));
 
         $replacements = [
             'resident_name' => $name !== '' ? mb_strtoupper($name) : 'THE REQUESTING RESIDENT',
-            'address' => trim((string) ($answers['address'] ?? $address)) ?: 'the address on record',
+            'address' => $address,
             'barangay_name' => $resident->barangay?->name ?: 'this barangay',
             'date' => ($issuedOn ?? now())->timezone(config('app.timezone'))->format('F j, Y'),
             'signatory_name' => trim((string) $template->signatory_name) !== '' ? $template->signatory_name : '________________',
             'signatory_title' => trim((string) $template->signatory_title) !== '' ? $template->signatory_title : 'Barangay Chairman',
         ];
 
+        $profileValues = [
+            'first_name' => $resident->first_name,
+            'middle_name' => $middleName,
+            'last_name' => $resident->last_name,
+            'surname' => $resident->last_name,
+            'name' => $resident->first_name,
+            'address' => $address,
+            'birthday' => $profile?->birthday?->format('Y-m-d'),
+            'age' => $profile?->birthday?->age === null ? null : (string) $profile->birthday->age,
+        ];
+
         foreach (array_keys(DocumentCatalog::fields()) as $field) {
-            $value = trim((string) ($answers[$field] ?? ''));
+            $value = $answer($field, $profileValues[$field] ?? null) ?? '';
             if ($value !== '' && $field === 'business_name') {
                 $value = mb_strtoupper($value);
             }

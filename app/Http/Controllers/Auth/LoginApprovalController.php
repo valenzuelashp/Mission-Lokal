@@ -66,6 +66,11 @@ class LoginApprovalController extends Controller
                 return null;
             }
 
+            $role = $user->role instanceof \UnitEnum ? $user->role->value : $user->role;
+            if ($role === 'resident' && ! $user->email_verified_at) {
+                $user->forceFill(['email_verified_at' => now()])->save();
+            }
+
             $sessions->activate($request, $user, lockForPin: true);
             DB::table('login_approvals')->where('id', $current->id)->update([
                 'status' => 'consumed',

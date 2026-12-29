@@ -5,32 +5,6 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
-    build: {
-        rollupOptions: {
-            output: {
-                manualChunks(id) {
-                    const normalizedId = id.replaceAll('\\', '/');
-                    if (
-                        normalizedId.includes('/node_modules/react/') ||
-                        normalizedId.includes('/node_modules/react-dom/') ||
-                        normalizedId.includes('/node_modules/scheduler/') ||
-                        normalizedId.includes('/node_modules/@inertiajs/')
-                    ) {
-                        return 'react-vendor';
-                    }
-                    if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-')) {
-                        return 'charts';
-                    }
-                    if (id.includes('node_modules/leaflet') || id.includes('node_modules/react-leaflet')) {
-                        return 'maps';
-                    }
-                    if (id.includes('node_modules/@radix-ui') || id.includes('node_modules/lucide-react')) {
-                        return 'ui-vendor';
-                    }
-                },
-            },
-        },
-    },
     optimizeDeps: {
         exclude: [
             '@/Lib/jsx-dev-runtime',

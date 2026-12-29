@@ -67,7 +67,7 @@ The script will:
 3. Run `npm install`
 4. Copy `.env.example` → `.env` (if missing)
 5. Generate `APP_KEY`
-6. Create the MySQL database (if possible)
+6. Confirm MySQL 8.0+ is running and create the configured database (the script does not create databases)
 7. Run migrations + local development sample data
 8. Create the storage symlink
 
@@ -80,7 +80,7 @@ cp .env.example .env          # Windows: copy .env.example .env
 php artisan key:generate
 ```
 
-Create the database in MySQL:
+Create the `mission_lokal` database in MySQL before running migrations:
 
 ```sql
 CREATE DATABASE mission_lokal CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -147,6 +147,8 @@ After seeding, use these credentials (password for all: **`password`**). These a
 | Admin | `TAMBO_ADM_0001` | [/admin-personnel/login](http://localhost:8000/admin-personnel/login) |
 | Personnel | `TAMBO_PER_0001` | [/admin-personnel/login](http://localhost:8000/admin-personnel/login) |
 | Resident | `TAMBO_RES_0001` | [/login](http://localhost:8000/login) |
+
+The seeded resident must verify an email OTP and change the initial password before using the portal. With the example `MAIL_MAILER=log` configuration, inspect `storage/logs/laravel.log` for the code; if you configure a real mail provider, use only a demo account whose inbox you control.
 
 Department portal demo logins (password for all: **`password`**):
 
@@ -339,6 +341,8 @@ php artisan config:clear
 | Resident | `TAMBO_RES_0001` | `password` | `/login` → `/feed` |
 | Admin | `TAMBO_ADM_0001` | `password` | `/admin-personnel/login` → `/admin` |
 | Personnel | `TAMBO_PER_0001` | `password` | `/admin-personnel/login` |
+
+Resident first sign-in requires email OTP verification and a password change. The example mailer logs the verification message to `storage/logs/laravel.log`; a configured external mailer sends it to the seeded resident email.
 
 ---
 

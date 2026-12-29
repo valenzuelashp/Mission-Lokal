@@ -10,14 +10,19 @@ use App\Models\User;
 use App\Services\BarangayHelpAnswer;
 use App\Services\Documents\DocumentCatalog;
 use App\Services\Documents\DocumentRenderer;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DocumentCatalogTest extends TestCase
 {
     public function test_barangay_request_templates_include_the_published_required_fields(): void
     {
-        $templates = collect(DocumentCatalog::defaults())->keyBy('key');
+        $defaults = DocumentCatalog::defaults();
+        $this->assertCount(count($defaults), array_unique(array_column($defaults, 'key')));
+        $templates = collect($defaults)->keyBy('key');
 
         $this->assertSame(
             ['first_name', 'middle_name', 'last_name', 'address', 'age', 'length_of_stay', 'education_attainment', 'contact_number', 'facebook_account', 'birthday'],
@@ -64,6 +69,87 @@ class DocumentCatalogTest extends TestCase
         ]);
 
         $this->assertSame('LIZA CRUZ SANTOS lives at Zone 1, Tambo.', $result);
+    }
+
+    public function test_profile_details_are_used_when_the_request_does_not_override_them(): void
+    {
+        $resident = new User;
+        $resident->forceFill([
+            'first_name' => 'Profile',
+            'last_name' => 'Resident',
+        ]);
+        $resident->setRelation('residentProfile', (new ResidentProfile)->forceFill([
+            'address' => 'Address on file',
+        ]));
+
+        $template = (new DocumentTemplate)->forceFill([
+            'body' => '{{resident_name}} lives at {{address}}.',
+        ]);
+
+        $result = (new DocumentRenderer)->render($template, $resident, []);
+
+        $this->assertSame('PROFILE RESIDENT lives at Address on file.', $result);
+    }
+
+    public function test_catalog_upgrade_updates_only_the_untouched_clearance_field_list(): void
+    {
+        Schema::create('document_templates', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('barangay_id');
+            $table->string('key');
+            $table->string('name');
+            $table->text('body');
+            $table->string('signatory_name')->nullable();
+            $table->string('signatory_title');
+            $table->string('paper_size')->nullable();
+            $table->json('resident_fields');
+            $table->boolean('is_enabled')->default(true);
+            $table->boolean('is_system')->default(true);
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+            $table->unique(['barangay_id', 'key']);
+        });
+
+        try {
+            $untouchedBarangayId = (string) Str::uuid();
+            $customBodyBarangayId = (string) Str::uuid();
+            $customizedBarangayId = (string) Str::uuid();
+            $previousClearanceBody = 'This is to certify that {{resident_name}}, a resident of {{address}}, {{barangay_name}}, is a person of good standing in this barangay. This clearance is issued for {{purpose}} and is valid only for that stated purpose.';
+            foreach ([
+                [$untouchedBarangayId, ['purpose'], $previousClearanceBody],
+                [$customBodyBarangayId, ['purpose'], 'Locally configured certificate body.'],
+                [$customizedBarangayId, ['first_name', 'purpose'], $previousClearanceBody],
+            ] as [$barangayId, $fields, $body]) {
+                DocumentTemplate::query()->create([
+                    'barangay_id' => $barangayId,
+                    'key' => 'barangay_clearance',
+                    'name' => 'Barangay Clearance Certificate',
+                    'body' => $body,
+                    'signatory_title' => 'Barangay Chairman',
+                    'resident_fields' => $fields,
+                    'is_system' => true,
+                ]);
+            }
+
+            DocumentCatalog::ensureForBarangay($untouchedBarangayId);
+            DocumentCatalog::ensureForBarangay($customBodyBarangayId);
+            DocumentCatalog::ensureForBarangay($customizedBarangayId);
+
+            $this->assertSame(
+                ['first_name', 'middle_name', 'surname', 'alias', 'address', 'gender', 'birthday', 'age', 'birthplace', 'civil_status', 'citizenship', 'purpose'],
+                DocumentTemplate::query()->where('barangay_id', $untouchedBarangayId)->where('key', 'barangay_clearance')->value('resident_fields'),
+            );
+            $this->assertSame(
+                ['purpose'],
+                DocumentTemplate::query()->where('barangay_id', $customBodyBarangayId)->where('key', 'barangay_clearance')->value('resident_fields'),
+            );
+            $this->assertSame(
+                ['first_name', 'purpose'],
+                DocumentTemplate::query()->where('barangay_id', $customizedBarangayId)->where('key', 'barangay_clearance')->value('resident_fields'),
+            );
+        } finally {
+            Schema::dropIfExists('document_templates');
+        }
     }
 
     public function test_known_document_questions_use_the_actual_form_fields_without_ai(): void

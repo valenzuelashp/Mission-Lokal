@@ -123,6 +123,12 @@ class ForgotPasswordController extends Controller
             }
 
             $user->password = $request->password;
+            $user->must_change_password = false;
+            $user->password_prompt_snoozed_on = null;
+            $role = $user->role instanceof \BackedEnum ? $user->role->value : $user->role;
+            if ($role === 'resident') {
+                $user->email_verified_at = now();
+            }
             $user->save();
 
             return true;

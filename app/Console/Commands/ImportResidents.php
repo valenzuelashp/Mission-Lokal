@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 use App\Models\User;
 use App\Enums\VerificationStatus;
@@ -126,28 +127,52 @@ class ImportResidents extends Command
                 $birthday = Carbon::parse($row['birthday'])->format('Y-m-d');
                 $address = $row['address'] ?? 'No address listed';
                 $mobile = $row['mobile'] ?? null;
-                $email = strtolower($accountId) . '@system.local';
                 $rawPassword = $accountId . '!' . ucfirst(strtolower($lastName));
 
                 // Find default barangay id from existing users or system
                 $defaultBarangayId = DB::table('barangays')->value('id') ?? DB::table('users')->value('barangay_id');
 
-                // Upsert/Create user directly into active users and profile tables
-                $user = User::updateOrCreate(
-                    ['account_id' => $accountId],
-                    [
-                        'barangay_id' => $defaultBarangayId,
+                $userAttributes = [
+                    'barangay_id' => $defaultBarangayId,
+                    'first_name' => $firstName,
+                    'middle_name' => $middleName,
+                    'last_name' => $lastName,
+                    'name_extension' => $nameExtension,
+                    'mobile' => $mobile,
+                ];
+                $user = User::where('account_id', $accountId)->first();
+                if ($user && ($user->role instanceof \BackedEnum ? $user->role->value : $user->role) !== 'resident') {
+                    $this->warn("Row {$rowNumber}: account ID belongs to a non-resident account. Skipping.");
+                    $skippedCount++;
+                    continue;
+                }
+
+                if (! $user) {
+                    $user = User::create([
+                        ...$userAttributes,
+                        'account_id' => $accountId,
                         'role' => 'resident',
-                        'first_name' => $firstName,
-                        'middle_name' => $middleName,
-                        'last_name' => $lastName,
-                        'name_extension' => $nameExtension,
-                        'email' => $email,
-                        'mobile' => $mobile,
+                        'email' => null,
                         'password' => $rawPassword,
-                        'is_active' => true,
-                    ]
-                );
+                        'is_active' => false,
+                        'must_change_password' => true,
+                    ]);
+                } else {
+                    unset($userAttributes['barangay_id']);
+                    $user->fill($userAttributes)->save();
+                    if (! filled($user->email) || str_ends_with(strtolower((string) $user->email), '@system.local')) {
+                        $user->forceFill([
+                            'email' => null,
+                            'email_verified_at' => null,
+                            'is_active' => false,
+                            'must_change_password' => true,
+                            'active_session_token' => null,
+                            'session_locked_at' => null,
+                            'session_away_at' => null,
+                            'remember_token' => Str::random(60),
+                        ])->save();
+                    }
+                }
 
                 $user->residentProfile()->updateOrCreate(
                     ['user_id' => $user->id],

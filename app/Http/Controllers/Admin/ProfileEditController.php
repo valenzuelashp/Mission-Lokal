@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -131,6 +132,15 @@ class ProfileEditController extends Controller
                 }
 
                 User::where('id', $editRequest->user_id)->update($userUpdates);
+                if (array_key_exists('email', $userUpdates)) {
+                    User::where('id', $editRequest->user_id)->update([
+                        'email_verified_at' => null,
+                        'active_session_token' => Str::random(64),
+                        'session_locked_at' => null,
+                        'session_away_at' => null,
+                        'remember_token' => Str::random(60),
+                    ]);
+                }
 
                 if (!empty($profileUpdates)) {
                     DB::table('resident_profiles')

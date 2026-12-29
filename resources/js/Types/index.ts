@@ -105,6 +105,8 @@ export interface AdminMapHotspot {
 export interface AdminMapPageProps extends PageProps {
     pins: AdminMapPin[];
     hotspots: AdminMapHotspot[];
+    counts: Record<string, number>;
+    total_pins: number;
 }
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
@@ -630,14 +632,6 @@ export interface AdminResidentActivity {
     status: 'resolved' | 'acknowledged' | 'complete' | 'pending' | 'active';
 }
 
-export interface AdminResidentDocument {
-    id: string;
-    name: string;
-    meta: string;
-    size: string;
-    status: 'verified' | 'pending' | 'updated';
-}
-
 export interface AdminResidentEmergencyContact {
     name: string;
     relationship: string;
@@ -668,7 +662,6 @@ export interface AdminResidentDetail extends AdminResident {
     reports: AdminResidentReport[];
     xp_events: AdminResidentXpEvent[];
     activities: AdminResidentActivity[];
-    documents: AdminResidentDocument[];
 }
 
 export interface AdminResidentsPageProps extends PageProps {
@@ -723,7 +716,7 @@ export interface SecurityComplianceConfig {
     dpa_consent_version: string;
     rate_limit_remaining?: number;
     vawc_safeguard_active: boolean;
-    encryption_standard: 'AES-256-GCM';
+    encryption_standard: 'AES-256-CBC';
 }
 
 export interface DataBreachIncidentLog {

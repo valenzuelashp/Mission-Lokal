@@ -56,7 +56,7 @@ function formatDateInputForPH(date: Date) {
 }
 
 
-export default function PersonnelIndex({ personnel = [], next_account_id, departments = [], department_roles = {}, current_department, shift_options = [], current_shift = 'morning', pagination, filters }: { personnel: PersonnelMember[], next_account_id: string, departments: string[], department_roles: Record<string, PersonnelRoleOption[]>, current_department: string | null, shift_options: ShiftOption[], current_shift: string, pagination?: { current_page: number; last_page: number; per_page: number; total: number }, filters?: { search?: string; department?: string | null } }) {
+export default function PersonnelIndex({ personnel = [], next_account_id, departments = [], department_roles = {}, current_department, shift_options = [], current_shift = 'morning', pagination, counts, filters }: { personnel: PersonnelMember[], next_account_id: string, departments: string[], department_roles: Record<string, PersonnelRoleOption[]>, current_department: string | null, shift_options: ShiftOption[], current_shift: string, pagination?: { current_page: number; last_page: number; per_page: number; total: number }, counts?: { active: number }, filters?: { search?: string; department?: string | null } }) {
     const { flash } = usePage<PageProps>().props;
     const currentShiftLabel = shift_options.find((shift) => shift.value === current_shift)?.label ?? 'Current shift unavailable';
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -234,7 +234,7 @@ export default function PersonnelIndex({ personnel = [], next_account_id, depart
                                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                                         <ShieldCheck className="h-3.5 w-3.5 text-sky-600" /> Active
                                     </div>
-                                    <p className="mt-2 text-2xl font-black tracking-tight text-slate-950">{personnel.filter((member) => member.is_active).length}</p>
+                                    <p className="mt-2 text-2xl font-black tracking-tight text-slate-950">{counts?.active ?? personnel.filter((member) => member.is_active).length}</p>
                                 </div>
                             </div>
                             <Button size="sm" className="h-11 w-full rounded-xl bg-blue-600 px-5 font-bold text-white shadow-lg shadow-blue-900/15 transition hover:-translate-y-0.5 hover:bg-blue-700 sm:w-auto" onClick={openModal}>

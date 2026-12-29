@@ -26,7 +26,7 @@ type Letterhead = {
 };
 
 const sample: Record<string, string> = {
-    resident_name: 'MARIA CLARA RESIDENT',
+    resident_name: 'MARIA CLARA DELA CRUZ',
     address: '124 Quirino Avenue, Tambo',
     barangay_name: 'Barangay Tambo',
     date: 'October 23, 2026',
@@ -42,18 +42,19 @@ const sample: Record<string, string> = {
     middle_name: 'Clara',
     last_name: 'Dela Cruz',
     surname: 'Dela Cruz',
+    name: 'Maria',
+    alias: 'N/A',
     age: '25',
     length_of_stay: '10 years',
     education_attainment: 'College graduate',
     contact_number: '0917-000-0000',
     facebook_account: 'Maria Dela Cruz',
     birthday: 'January 1, 2001',
+    birth_place: 'Paranaque City',
     birthplace: 'Paranaque City',
-    alias: 'N/A',
     gender: 'Female',
     civil_status: 'Single',
     citizenship: 'Filipino',
-    name: 'Maria',
     position: 'Staff',
 };
 

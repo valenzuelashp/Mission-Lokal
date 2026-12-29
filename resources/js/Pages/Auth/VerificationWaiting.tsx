@@ -20,7 +20,7 @@ export default function VerificationWaiting({ status, rejection_reason, full_nam
         ? 'The barangay asked you to correct your details before an account can be approved.'
         : status === 'unverified'
             ? 'Your name is in the barangay list, but you still need to submit a registration with your email, phone number, and government ID.'
-            : 'An administrator will compare your details with barangay records. Login credentials will be emailed to you after approval.';
+            : 'An administrator will compare your details with barangay records. If approved, temporary login credentials will be emailed. You must verify your email at sign-in and change the temporary password before entering the portal.';
 
     const handleLogout = (e: React.FormEvent) => {
         e.preventDefault();

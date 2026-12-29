@@ -29,6 +29,11 @@ class SecurityOtpVerificationTest extends TestCase
             $table->char('id', 36)->primary();
             $table->string('email')->unique();
             $table->string('password')->nullable();
+            $table->string('role')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->boolean('must_change_password')->default(false);
+            $table->date('password_prompt_snoozed_on')->nullable();
+            $table->timestamp('email_verified_at')->nullable();
             $table->timestamps();
         });
 
@@ -113,7 +118,7 @@ class SecurityOtpVerificationTest extends TestCase
     public function test_opening_the_security_request_page_does_not_send_an_otp(): void
     {
         $user = $this->createUser();
-        $user->role = 'resident';
+        $user->forceFill(['email_verified_at' => now()])->save();
         Mail::fake();
 
         $this->actingAs($user)
@@ -169,6 +174,7 @@ class SecurityOtpVerificationTest extends TestCase
     public function test_password_reset_otp_is_consumed_only_when_the_password_changes(): void
     {
         $user = $this->createUser();
+        $user->forceFill(['must_change_password' => true])->save();
         $this->createOtp($user, '654321', 'password_reset');
 
         $this->post(route('password.verify'), [
@@ -189,6 +195,8 @@ class SecurityOtpVerificationTest extends TestCase
 
         $this->post(route('password.update'), $payload)->assertRedirect(route('login'));
         $this->assertTrue(Hash::check('NewPassword123!', $user->fresh()->password));
+        $this->assertFalse($user->fresh()->must_change_password);
+        $this->assertNotNull($user->fresh()->email_verified_at);
 
         $this->post(route('password.update'), $payload)->assertSessionHasErrors('otp');
     }
@@ -197,6 +205,7 @@ class SecurityOtpVerificationTest extends TestCase
     {
         $user = new User;
         $user->email = 'resident@example.test';
+        $user->role = 'resident';
         $user->password = 'CurrentPassword123!';
         $user->save();
 

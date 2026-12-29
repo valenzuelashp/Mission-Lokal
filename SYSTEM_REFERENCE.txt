@@ -21,11 +21,11 @@ The core process is:
 
 2. TECHNOLOGY AND APPLICATION SHELL
 -----------------------------------
-Backend: PHP/Laravel, Inertia.js, MySQL/PostgreSQL-compatible migrations using UUID and spatial fields. DomPDF generates civic-recognition certificates and quarterly operational report PDFs.
+Backend: PHP/Laravel, Inertia.js, and MySQL migrations using UUID and spatial fields. PostgreSQL/PostGIS appears in the aspirational blueprint and is not supported by the current runtime configuration. DomPDF generates civic-recognition certificates and quarterly operational report PDFs.
 Frontend: React + TypeScript, Vite, Tailwind CSS, and shadcn-style UI components.
 Maps: Leaflet components and map utilities.
 Queues/cache: Laravel cache, queue, and database-backed queue tables. The database cache store is the default in config/cache.php. The base queue-tables migration creates cache and cache_locks alongside jobs, job_batches, and failed_jobs; do not generate a second cache-table migration for a database that already records this migration.
-Storage: Local/public Laravel storage for uploaded IDs, concern media, proof, avatars, documents, signatures, and resolution media.
+Storage: Encrypted government IDs and private concern/proof media use Laravel private storage; public assets use the public disk. ID payloads use the configured Laravel cipher, currently AES-256-CBC.
 PWA: public service worker, web manifest, installable assets, and offline-oriented library behavior.
 
 3. USER ROLES AND ACCESS
@@ -85,14 +85,17 @@ Verification flow:
 - Admin views resident verification queue and individual verification records.
 - Admin can approve the resident after confirming supplied identity details.
 - Admin can reject with a rejection reason.
-- Approval permits access to protected resident routes.
+- Approval enables portal access only when the resident has an email address; residents must verify that email with a one-time code before receiving an authenticated portal session.
+- Residents without an email remain unable to sign in until staff adds a real contact email.
+- Newly issued temporary passwords and detected legacy temporary passwords require a password change before protected resident pages are available.
 - Government ID viewing uses a private admin route rather than exposing public media URLs.
 
 Password and security:
 - Forgot password requests email OTP; OTP verification then allows password reset.
 - OTP request, verification, and reset routes are throttled.
-- Temporary generated passwords can be replaced through /password/custom.
-- Password prompts may be dismissed temporarily through /password/prompt/dismiss.
+- Newly issued temporary passwords must be replaced through /password/custom after email verification; the mandatory change cannot be dismissed.
+- Legacy resident passwords derived from account ID and surname, and the literal default password `password`, are detected and require replacement before portal access.
+- Non-mandatory password prompts may still be dismissed temporarily through /password/prompt/dismiss.
 - Resident security OTPs are sent only by an explicit, throttled POST; security-change and password-reset codes are purpose-scoped, expire after 15 minutes, and are consumed once.
 - Resident security settings support OTP request, OTP verification, and password update.
 - Admin security settings can request OTP or a super-admin security-clearance key before sensitive password changes.
@@ -101,7 +104,7 @@ Session actions:
 - /logout logs out authenticated users.
 - A sign-in attempt from a second browser/device requests approval through a paired trusted device using web push. If push is not configured, no trusted subscription exists, or delivery fails, a one-time email code is sent automatically; email fallback can also be requested if a delivered push is unanswered.
 - Approval leaves the current session active until the new browser completes confirmation. The newly activated session is PIN-locked before any protected page is available; if no PIN exists yet, the session security screen requires PIN setup.
-- Trusted-device approval is available only when web push is configured and the phone/browser has been paired. Email verification codes are short-lived and attempt-limited.
+- First-time resident email verification uses a short-lived, attempt-limited email code. Trusted-device approval is available only when web push is configured and the phone/browser has been paired.
 - Profile photos can be uploaded or deleted.
 - Theme preferences are supported in the resident frontend.
 

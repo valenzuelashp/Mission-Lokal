@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureBarangayIsActive;
 use App\Http\Middleware\EnsureResidentIsNotSuspended;
+use App\Http\Middleware\EnsureResidentPasswordChanged;
 use App\Http\Middleware\EnsureResidentIsVerified;
 use App\Http\Middleware\EnsureSessionIsCurrent;
 use App\Http\Middleware\EnsureSessionIsUnlocked;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             EnsureBarangayIsActive::class,
+            EnsureResidentPasswordChanged::class,
         ]);
 
         // --- CSRF Exemptions ---

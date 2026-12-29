@@ -18,7 +18,7 @@
         </p>
         
         <p style="font-size: 15px; color: #475569; line-height: 1.6;">
-            Great news! Your government ID has been reviewed and successfully approved by the barangay administration. Your resident account is now fully verified.
+            Great news! Your registration has been approved by the barangay administration. Verify access to this email with the one-time code sent when you sign in.
         </p>
         
         <!-- Credentials Box -->
@@ -27,17 +27,20 @@
                 <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #1d4ed8; font-weight: 700; display: block; margin-bottom: 4px;">Your Account ID</span>
                 <span style="font-size: 20px; font-weight: 800; font-family: monospace; color: #1e3a8a; letter-spacing: 2px;">{{ $user->account_id }}</span>
             </div>
-            
-            <div style="border-top: 1px solid #cbd5e1; padding-top: 16px;">
-                <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #1d4ed8; font-weight: 700; display: block; margin-bottom: 4px;">Your Temporary Password</span>
-                <span style="font-size: 20px; font-weight: 800; font-family: monospace; color: #1e3a8a; letter-spacing: 1px;">{{ $rawPassword }}</span>
-            </div>
+            @if ($rawPassword)
+                <div style="border-top: 1px solid #cbd5e1; padding-top: 16px;">
+                    <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #1d4ed8; font-weight: 700; display: block; margin-bottom: 4px;">Your Temporary Password</span>
+                    <span style="font-size: 20px; font-weight: 800; font-family: monospace; color: #1e3a8a; letter-spacing: 1px;">{{ $rawPassword }}</span>
+                </div>
+            @else
+                <p style="border-top: 1px solid #cbd5e1; padding-top: 16px;">Your existing password was not changed.</p>
+            @endif
         </div>
 
         <!-- Security Warning -->
         <div style="background-color: #fefce8; border-left: 3px solid #ca8a04; padding: 12px 16px; border-radius: 4px; margin-bottom: 24px;">
             <p style="font-size: 13px; color: #854d0e; margin: 0; line-height: 1.5;">
-                🔒 <strong>Security Tip:</strong> For your protection, please change your password immediately through your profile security settings after logging in.
+                🔒 <strong>Security:</strong> Verify access to this email address with the one-time sign-in code. If a temporary password is shown above, you must replace it before entering the portal.
             </p>
         </div>
 

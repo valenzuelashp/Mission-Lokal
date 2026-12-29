@@ -24,13 +24,57 @@ class MapController extends Controller
         ]);
         $limit = (int) ($validated['limit'] ?? 500);
 
+        $pinQuery = Concern::query()
+            ->where('barangay_id', $barangayId)
+            ->whereNotNull('location')
+            ->when(isset($validated['from']), fn ($q) => $q->whereDate('created_at', '>=', $validated['from']))
+            ->when(isset($validated['to']), fn ($q) => $q->whereDate('created_at', '<=', $validated['to']))
+            ->when(isset($validated['severity']), fn ($q) => $q->where('severity', $validated['severity']))
+            ->when(isset($validated['status']), fn ($q) => $q->where('status', $validated['status']));
+
+        $typeIconSql = MapHelpers::typeIconSqlExpression();
+        $aggregateRows = (clone $pinQuery)
+            ->selectRaw("CASE WHEN severity IN ('low', 'medium', 'high', 'critical') THEN severity ELSE 'medium' END AS map_severity")
+            ->selectRaw("CASE WHEN status = 'active' THEN 'active' WHEN status IN ('resolved', 'closed') THEN 'resolved' ELSE 'pending' END AS map_status")
+            ->selectRaw("{$typeIconSql} AS map_type, COUNT(*) AS pin_count")
+            ->groupBy('map_severity', 'map_status')
+            ->groupByRaw($typeIconSql)
+            ->get();
+        $counts = [
+            'sev_all' => 0,
+            'sev_critical' => 0,
+            'sev_high' => 0,
+            'sev_medium' => 0,
+            'sev_low' => 0,
+            'status_all' => 0,
+            'status_active' => 0,
+            'status_pending' => 0,
+            'status_resolved' => 0,
+            'type_all' => 0,
+            'type_fire' => 0,
+            'type_flood' => 0,
+            'type_drainage' => 0,
+            'type_waste' => 0,
+            'type_noise' => 0,
+            'type_light' => 0,
+        ];
+        foreach ($aggregateRows as $row) {
+            $count = (int) $row->pin_count;
+            $counts['sev_all'] += $count;
+            $counts['sev_'.$row->map_severity] += $count;
+            $counts['status_all'] += $count;
+            $counts['status_'.$row->map_status] += $count;
+            $counts['type_all'] += $count;
+            $counts['type_'.$row->map_type] += $count;
+        }
+
         $activeMissions = DB::table('missions')
             ->select('concern_id', DB::raw('MIN(id) as id'))
             ->where('barangay_id', $barangayId)
             ->whereIn('status', ['assigned', 'acknowledged', 'in_progress'])
             ->groupBy('concern_id');
 
-        $pins = Concern::with(['media'])
+        $pins = (clone $pinQuery)->with(['media'])
             ->leftJoinSub($activeMissions, 'active_missions', function ($join) {
                 $join->on('active_missions.concern_id', '=', 'concerns.id');
             })
@@ -39,12 +83,6 @@ class MapController extends Controller
                 'active_missions.id as active_mission_id',
                 DB::raw('ST_X(location) as raw_x, ST_Y(location) as raw_y'),
             )
-            ->where('barangay_id', $barangayId)
-            ->whereNotNull('location')
-            ->when(isset($validated['from']), fn ($q) => $q->whereDate('concerns.created_at', '>=', $validated['from']))
-            ->when(isset($validated['to']), fn ($q) => $q->whereDate('concerns.created_at', '<=', $validated['to']))
-            ->when(isset($validated['severity']), fn ($q) => $q->where('concerns.severity', $validated['severity']))
-            ->when(isset($validated['status']), fn ($q) => $q->where('concerns.status', $validated['status']))
             ->orderByDesc('concerns.created_at')
             ->orderBy('concerns.id')
             ->limit($limit)
@@ -57,6 +95,11 @@ class MapController extends Controller
                 $status = $concern->status instanceof \App\Enums\ConcernStatus
                     ? $concern->status->value
                     : $concern->status;
+                $status = match ($status) {
+                    'active' => 'active',
+                    'resolved', 'closed' => 'resolved',
+                    default => 'pending',
+                };
 
                 // Robust coordinate orientation check
                 $x = (float) $concern->raw_x;
@@ -133,6 +176,8 @@ class MapController extends Controller
         return Inertia::render('Admin/Map', [
             'pins' => $pins,
             'hotspots' => $hotspots,
+            'counts' => $counts,
+            'total_pins' => $counts['sev_all'],
         ]);
     }
 }

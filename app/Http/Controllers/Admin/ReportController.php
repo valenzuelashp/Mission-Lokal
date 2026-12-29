@@ -105,10 +105,12 @@ class ReportController extends Controller
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'filter' => ['nullable', 'string', 'max:30'],
+            'sort' => ['nullable', 'in:priority,community'],
             'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
         ]);
         $search = trim((string) ($validated['search'] ?? ''));
         $filter = $validated['filter'] ?? 'all';
+        $sort = $validated['sort'] ?? 'priority';
         $perPage = (int) ($validated['per_page'] ?? 25);
         $concerns = Concern::where('barangay_id', $barangayId)
             ->when(
@@ -133,6 +135,9 @@ class ReportController extends Controller
             ])
             ->withExists([
                 'withdrawalRequests as has_pending_withdrawal_request' => fn ($query) => $query->where('status', 'pending'),
+            ])
+            ->withCount([
+                'votes as upvotes_count' => fn ($query) => $query->where('vote', 1),
             ]);
 
         if ($search !== '') {
@@ -163,15 +168,20 @@ class ReportController extends Controller
             $concerns->whereHas('withdrawalRequests', fn ($q) => $q->where('status', 'pending'));
         }
 
+        [$priorityOrderSql, $priorityOrderBindings] = $this->priorityOrderExpression();
+        if ($sort === 'community') {
+            $concerns->orderByDesc('upvotes_count');
+        }
         $concernPage = $concerns
-            ->orderByRaw("CASE severity WHEN 'critical' THEN 400 WHEN 'high' THEN 300 WHEN 'medium' THEN 200 WHEN 'low' THEN 100 ELSE 150 END DESC")
+            ->orderByRaw($priorityOrderSql, $priorityOrderBindings)
             ->orderByDesc('created_at')
             ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
         $concerns = $concernPage->getCollection();
 
-        $reports = $concerns->map(function ($c) {
+        $rankOffset = ($concernPage->currentPage() - 1) * $concernPage->perPage();
+        $reports = $concerns->values()->map(function ($c, $index) use ($rankOffset) {
             $status = $c->status->value ?? $c->status;
             $priority = $this->priorityFor($c);
             $hasAiAnalysis = $c->currentAiAnalysis !== null;
@@ -181,6 +191,7 @@ class ReportController extends Controller
             $hasDuplicateCandidate = ! empty($c->currentAiAnalysis?->duplicate_candidate_id);
 
             return [
+                'rank' => $rankOffset + $index + 1,
                 'id' => substr($c->id, 0, 8),
                 'concern_id' => $c->id,
                 'incident_type' => $c->title,
@@ -226,7 +237,7 @@ class ReportController extends Controller
                 'has_pending_withdrawal_request' => (bool) $c->has_pending_withdrawal_request,
                 'mission_status' => $c->mission?->status?->value ?? $c->mission?->status,
             ];
-        })->sortByDesc('priority_score')->values();
+        })->values();
 
         $countBase = Concern::query()
             ->where('barangay_id', $barangayId)
@@ -268,8 +279,40 @@ class ReportController extends Controller
                 'per_page' => $concernPage->perPage(),
                 'total' => $concernPage->total(),
             ],
-            'filters' => ['search' => $search, 'filter' => $filter, 'per_page' => $perPage],
+            'filters' => ['search' => $search, 'filter' => $filter, 'sort' => $sort, 'per_page' => $perPage],
         ]);
+    }
+
+    /**
+     * Keep SQL pagination ordered by the same severity, safety-keyword, and wait-time score shown to staff.
+     *
+     * @return array{string, array<int, string>}
+     */
+    private function priorityOrderExpression(): array
+    {
+        $safetyTerms = ['fire', 'flood', 'live wire', 'electrical', 'collapse', 'injury', 'danger', 'gas leak', 'outbreak'];
+        $safetyParts = array_fill(0, count($safetyTerms), "(CASE WHEN (LOWER(COALESCE(title, '')) LIKE ? OR LOWER(COALESCE(description, '')) LIKE ?) THEN 25 ELSE 0 END)");
+        $safetyBindings = [];
+        foreach ($safetyTerms as $term) {
+            $safetyBindings[] = '%'.$term.'%';
+            $safetyBindings[] = '%'.$term.'%';
+        }
+
+        $now = now()->format('Y-m-d H:i:s.u');
+        $driver = DB::getDriverName();
+        if ($driver === 'mysql') {
+            $ageScoreSql = "CASE WHEN created_at IS NULL OR created_at > ? THEN 0 WHEN created_at <= DATE_SUB(?, INTERVAL 24 HOUR) THEN 48 ELSE TIMESTAMPDIFF(MICROSECOND, created_at, ?) / 1800000000 END";
+        } elseif ($driver === 'sqlite') {
+            $ageScoreSql = "CASE WHEN created_at IS NULL OR julianday(created_at) > julianday(?) THEN 0 WHEN julianday(created_at) <= julianday(?) - 1 THEN 48 ELSE (julianday(?) - julianday(created_at)) * 48 END";
+        } else {
+            $ageScoreSql = "CASE WHEN created_at IS NULL OR created_at > ?::timestamp THEN 0 WHEN created_at <= (?::timestamp - INTERVAL '24 hours') THEN 48 ELSE EXTRACT(EPOCH FROM (?::timestamp - created_at)) / 1800.0 END";
+        }
+
+        $bindings = [...$safetyBindings, $now, $now, $now];
+        $severityScoreSql = "CASE severity WHEN 'critical' THEN 400 WHEN 'high' THEN 300 WHEN 'medium' THEN 200 WHEN 'low' THEN 100 ELSE 150 END";
+        $scoreSql = "({$severityScoreSql} + ".implode(' + ', $safetyParts)." + {$ageScoreSql}) DESC";
+
+        return [$scoreSql, $bindings];
     }
 
     private function priorityFor(Concern $concern): array

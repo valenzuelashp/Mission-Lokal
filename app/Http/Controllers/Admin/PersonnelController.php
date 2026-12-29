@@ -236,6 +236,9 @@ class PersonnelController extends Controller
         $currentShift = PersonnelShift::current();
         $roster = app(PersonnelRosterService::class);
         $today = now(config('app.timezone'))->toDateString();
+        $activePersonnelCount = (clone $query)
+            ->whereHas('user', fn ($user) => $user->where('is_active', true))
+            ->count();
         $personnelPage = $query->orderByDesc('created_at')->orderBy('id')->paginate($perPage)->withQueryString();
         $personnel = $personnelPage->getCollection()->map(function ($p) use ($roster, $today) {
             $middle = trim($p->user?->middle_name ?? '');
@@ -278,6 +281,7 @@ class PersonnelController extends Controller
             'current_shift' => PersonnelShift::current()->value,
             'next_account_id' => $nextAccountId,
             'current_department' => $request->department,
+            'counts' => ['active' => $activePersonnelCount],
             'pagination' => [
                 'current_page' => $personnelPage->currentPage(),
                 'last_page' => max(1, $personnelPage->lastPage()),
