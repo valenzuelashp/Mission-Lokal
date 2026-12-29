@@ -23,6 +23,7 @@ class LoginApprovalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         $this->withoutMiddleware(HandleInertiaRequests::class);
         Queue::fake();
         Schema::create('users', function (Blueprint $table) {
